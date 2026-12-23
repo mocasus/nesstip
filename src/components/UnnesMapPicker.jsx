@@ -29,6 +29,7 @@ function resolveSpotLabel(lat, lng) {
 export function UnnesMapPicker({
   pickup,
   dropoff,
+  liveCustomerPoint = null,
   activeTarget = 'pickup',
   onPickPoint,
   onUseGps,
@@ -40,6 +41,7 @@ export function UnnesMapPicker({
   const mapRef = useRef(null);
   const pickupMarkerRef = useRef(null);
   const dropoffMarkerRef = useRef(null);
+  const liveMarkerRef = useRef(null);
   const lineRef = useRef(null);
   const activeTargetRef = useRef(activeTarget);
   const onPickRef = useRef(onPickPoint);
@@ -131,6 +133,7 @@ export function UnnesMapPicker({
       mapRef.current = null;
       pickupMarkerRef.current = null;
       dropoffMarkerRef.current = null;
+      liveMarkerRef.current = null;
       lineRef.current = null;
       didInitialFitRef.current = false;
     };
@@ -241,7 +244,47 @@ export function UnnesMapPicker({
       map.removeLayer(lineRef.current);
       lineRef.current = null;
     }
-  }, [pickup?.lat, pickup?.lng, pickup?.label, dropoff?.lat, dropoff?.lng, dropoff?.label, readOnly]);
+
+    // Optional live pulsing GPS dot of customer for assigned driver
+    const lLat = Number(liveCustomerPoint?.lat);
+    const lLng = Number(liveCustomerPoint?.lng);
+    if (Number.isFinite(lLat) && Number.isFinite(lLng) && lLat !== 0) {
+      if (!liveMarkerRef.current) {
+        liveMarkerRef.current = L.marker([lLat, lLng], {
+          icon: L.divIcon({
+            className: '',
+            html: '<div class="relative flex h-5 w-5 items-center justify-center"><span class="absolute inline-flex h-5 w-5 animate-ping rounded-full bg-emerald-400 opacity-75"></span><span class="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-white bg-emerald-600 shadow"></span></div>',
+            iconSize: [20, 20],
+            iconAnchor: [10, 10]
+          }),
+          zIndexOffset: 900
+        }).addTo(map);
+      } else {
+        liveMarkerRef.current.setLatLng([lLat, lLng]);
+      }
+      liveMarkerRef.current.bindTooltip(liveCustomerPoint.label || 'Lokasi live pemesan', {
+        direction: 'top',
+        offset: [0, -10]
+      });
+      if (!hasP && !hasD) {
+        map.setView([lLat, lLng], 16, { animate: true });
+      }
+    } else if (liveMarkerRef.current) {
+      map.removeLayer(liveMarkerRef.current);
+      liveMarkerRef.current = null;
+    }
+  }, [
+    pickup?.lat,
+    pickup?.lng,
+    pickup?.label,
+    dropoff?.lat,
+    dropoff?.lng,
+    dropoff?.label,
+    liveCustomerPoint?.lat,
+    liveCustomerPoint?.lng,
+    liveCustomerPoint?.label,
+    readOnly
+  ]);
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-[#0a3566]/15 bg-[#e9eff6]">

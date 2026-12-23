@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Award, BadgeCheck, Bike, CheckCircle2, QrCode, Upload } from 'lucide-react';
+import { Award, BadgeCheck, Bike, CheckCircle2, FileCheck2, QrCode, ShieldAlert, Upload } from 'lucide-react';
 import { getDriverBadges } from '../data/unnes';
-import { uploadImage } from '../lib/nesstipApi';
+import { uploadImage, uploadPrivateKtm } from '../lib/nesstipApi';
 import { decodeQrisFromImageFile, isValidQrisPayload } from '../lib/qris';
 import { VerificationBadges } from './VerificationBadges';
 
@@ -13,10 +13,61 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
   const [qrisUrl, setQrisUrl] = useState(profile.qris_url || '');
   const [qrisPayload, setQrisPayload] = useState(profile.qris_payload || '');
   const [uploading, setUploading] = useState(false);
+  const [ktmUploading, setKtmUploading] = useState(false);
+  const [ktmPath, setKtmPath] = useState(profile.admin_verify_doc_url || '');
+  const [verifyNote, setVerifyNote] = useState(profile.admin_verify_note || '');
   const [saving, setSaving] = useState(false);
 
   const validDynamic = isValidQrisPayload(qrisPayload);
   const badges = getDriverBadges(profile);
+  const adminStatus = badges.isAdminRecommended ? 'approved' : (profile.admin_verify_status || 'none');
+
+  const handleUploadKtm = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setKtmUploading(true);
+    try {
+      const path = await uploadPrivateKtm(profile.id, file);
+      setKtmPath(path);
+      onToast?.('Foto KTM terunggah secara privat.');
+    } catch (err) {
+      onToast?.(err?.message || 'Gagal mengunggah foto KTM.');
+    } finally {
+      setKtmUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleRequestAdminVerify = async () => {
+    if (!phone.trim() || !vehicle.trim()) {
+      onToast?.('Wajib isi No. WhatsApp dan kendaraan terlebih dahulu.');
+      return;
+    }
+    if (!ktmPath) {
+      onToast?.('Wajib unggah foto KTM / identitas untuk review admin.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await onUpdateProfile(profile.id, {
+        full_name: fullName.trim() || profile.full_name,
+        phone: phone.trim(),
+        vehicle_info: vehicle.trim(),
+        bio: bio.trim(),
+        qris_url: qrisUrl,
+        qris_payload: qrisPayload.trim(),
+        admin_verify_status: 'pending',
+        admin_verify_doc_url: ktmPath,
+        admin_verify_note: verifyNote.trim(),
+        admin_verify_requested_at: new Date().toISOString()
+      });
+      onToast?.('Pengajuan Rekomendasi Admin terkirim! Pantau statusnya di sini.');
+    } catch (err) {
+      onToast?.(err?.message || 'Gagal mengirim pengajuan verifikasi.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -85,7 +136,12 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
       <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5">
         <div className="flex items-center gap-3.5">
           {profile.avatar_url ? (
-            <img src={profile.avatar_url} alt="" className="h-14 w-14 rounded-2xl border border-slate-200 object-cover" />
+            <img
+              src={profile.avatar_url}
+              alt={profile.full_name}
+              referrerPolicy="no-referrer"
+              className="h-14 w-14 rounded-2xl border border-slate-200 object-cover"
+            />
           ) : (
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0a3566] text-xl font-extrabold text-[#f7ca14]">
               {(profile.full_name || 'N').charAt(0).toUpperCase()}
@@ -229,6 +285,107 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
             )}
           </div>
         </form>
+      </div>
+
+      {/* Tier 2 Rekomendasi Admin Request & Progress Tracker */}
+      <div className="space-y-4 rounded-3xl border border-[#f7ca14]/70 bg-[#fffdf4] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Award className="h-5 w-5 text-[#b78900]" />
+            <h3 className="text-sm font-extrabold text-[#022638]">Pengajuan Badge Rekomendasi Admin</h3>
+          </div>
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+              adminStatus === 'approved'
+                ? 'bg-emerald-100 text-emerald-800'
+                : adminStatus === 'pending'
+                  ? 'bg-[#f7ca14] text-[#022638]'
+                  : adminStatus === 'rejected'
+                    ? 'bg-rose-100 text-rose-700'
+                    : 'bg-slate-200 text-slate-700'
+            }`}
+          >
+            {adminStatus === 'approved'
+              ? 'Disetujui'
+              : adminStatus === 'pending'
+                ? 'Menunggu review'
+                : adminStatus === 'rejected'
+                  ? 'Ditolak'
+                  : 'Belum diajukan'}
+          </span>
+        </div>
+
+        {/* 3-Step Visual Progress */}
+        <div className="grid grid-cols-3 gap-2 text-center text-[10px] font-bold">
+          {[
+            { id: 'draft', label: '1. Kirim data & KTM', active: true },
+            { id: 'pending', label: '2. Review admin', active: adminStatus === 'pending' || adminStatus === 'approved' || adminStatus === 'rejected' },
+            { id: 'done', label: adminStatus === 'rejected' ? '3. Ditolak' : '3. Badge aktif', active: adminStatus === 'approved' || adminStatus === 'rejected' }
+          ].map((step) => (
+            <div key={step.id} className="space-y-1">
+              <div
+                className={`h-1.5 rounded-full ${
+                  step.id === 'done' && adminStatus === 'rejected'
+                    ? 'bg-rose-500'
+                    : step.active
+                      ? 'bg-[#0a3566]'
+                      : 'bg-slate-200'
+                }`}
+              />
+              <span className={step.active ? 'text-[#022638]' : 'text-slate-400'}>{step.label}</span>
+            </div>
+          ))}
+        </div>
+
+        {adminStatus === 'approved' ? (
+          <p className="flex items-center gap-2 rounded-2xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            Selamat! Akunmu sudah memiliki badge emas <strong>Rekomendasi Admin</strong> dan tampil paling atas di daftar driver.
+          </p>
+        ) : (
+          <div className="space-y-3 text-xs">
+            {adminStatus === 'rejected' && (
+              <p className="flex items-start gap-2 rounded-xl bg-rose-50 p-3 font-semibold text-rose-700">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>Pengajuan sebelumnya ditolak. Pastikan No. WA aktif, info kendaraan jelas, dan foto KTM terbaca sebelum mengajukan ulang.</span>
+              </p>
+            )}
+
+            <p className="text-slate-600">
+              Wajib melengkapi <strong>No. WA</strong>, <strong>kendaraan</strong> (di form profil atas), dan <strong>foto KTM/identitas</strong>. Foto disimpan di bucket privat — hanya kamu &amp; admin yang bisa melihat.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="anim-press inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[#0a3566] bg-white px-3 font-bold text-[#0a3566]">
+                <Upload className="h-3.5 w-3.5" />
+                {ktmUploading ? 'Mengunggah...' : ktmPath ? 'Ganti foto KTM' : 'Upload foto KTM'}
+                <input type="file" accept="image/*" hidden disabled={ktmUploading} onChange={handleUploadKtm} />
+              </label>
+              {ktmPath && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                  <FileCheck2 className="h-3.5 w-3.5" /> Foto KTM siap
+                </span>
+              )}
+            </div>
+
+            <input
+              value={verifyNote}
+              onChange={(e) => setVerifyNote(e.target.value)}
+              placeholder="Catatan tambahan opsional (cth: jurusan / jam rutin)"
+              className="h-10 w-full rounded-xl border border-amber-200 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
+            />
+
+            <button
+              type="button"
+              disabled={saving || ktmUploading || adminStatus === 'pending'}
+              onClick={handleRequestAdminVerify}
+              className="anim-press inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] disabled:opacity-55"
+            >
+              <Award className="h-4 w-4" />
+              {adminStatus === 'pending' ? 'Menunggu review admin...' : 'Ajukan Rekomendasi Admin'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -161,3 +161,35 @@ export function playOrderChime() {
     // ignore audio restriction errors before user gesture
   }
 }
+
+export async function geocodeUnnesPlace(query) {
+  const clean = String(query || '').trim();
+  if (clean.length < 3) return null;
+  const q = /unnes|semarang|sekaran|gunungpati/i.test(clean)
+    ? clean
+    : `${clean}, Sekaran, Gunungpati, Semarang`;
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=id&viewbox=110.34,-7.01,110.46,-7.10&q=${encodeURIComponent(q)}`;
+  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  if (!res.ok) return null;
+  const rows = await res.json();
+  if (!Array.isArray(rows) || !rows.length) return null;
+  const lat = Number(rows[0].lat);
+  const lng = Number(rows[0].lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return {
+    lat,
+    lng,
+    label: clean,
+    area: 'Area UNNES'
+  };
+}
+
+export function getZoneFee(zones, zoneId, serviceType, extraStops = 0) {
+  const list = Array.isArray(zones) && zones.length ? zones : DEFAULT_ZONES;
+  const found = list.find((z) => z.id === zoneId) || list[0];
+  const stops = Math.max(0, Math.round(Number(extraStops) || 0));
+  if (serviceType === 'jastip') {
+    return (Number(found?.jastip_fee) || JASTIP_BASE_FEE) + stops * JASTIP_EXTRA_STOP_FEE;
+  }
+  return Number(found?.base_fare) || ANJEM_BASE_FEE;
+}

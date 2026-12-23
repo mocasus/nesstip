@@ -68,14 +68,33 @@ export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount =
             })}
           </nav>
 
-          <button
-            type="button"
-            onClick={onSignOut}
-            title="Keluar"
-            className="anim-press inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onTabChange('profile')}
+              title={profile?.full_name || 'Profil'}
+              className="anim-press flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#0a3566]/15 bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]"
+            >
+              {profile?.avatar_url ? (
+                <img
+                  src={profile.avatar_url}
+                  alt={profile.full_name || 'Profil'}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                (profile?.full_name || 'N').charAt(0).toUpperCase()
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onSignOut}
+              title="Keluar"
+              className="anim-press inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </header>
 

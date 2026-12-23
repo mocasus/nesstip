@@ -173,6 +173,16 @@ export function App() {
     };
   }, [profile?.id]);
 
+  // Keep profiles & orders synced when switching back to tab or device
+  useEffect(() => {
+    if (!profile) return undefined;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshData();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [profile?.id, refreshData]);
+
   useEffect(() => {
     const onPop = () => setPathname(window.location.pathname);
     window.addEventListener('popstate', onPop);
@@ -480,7 +490,16 @@ export function App() {
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
                             <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]">
-                              {(d.full_name || 'D').charAt(0).toUpperCase()}
+                              {d.avatar_url ? (
+                                <img
+                                  src={d.avatar_url}
+                                  alt={d.full_name}
+                                  referrerPolicy="no-referrer"
+                                  className="h-full w-full rounded-xl object-cover"
+                                />
+                              ) : (
+                                (d.full_name || 'D').charAt(0).toUpperCase()
+                              )}
                               <span
                                 title={isOnline ? 'Online' : 'Offline'}
                                 className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white ${
@@ -577,6 +596,7 @@ export function App() {
             onToggleSound={handleToggleSound}
             onSelectOrder={(o) => setSelectedOrderId(o.id)}
             onAcceptOrder={handleAcceptOrder}
+            onCreateOrder={(type) => { setRepeatOrder(null); setCreateType(type); setCreateOpen(true); }}
             onToggleOnline={async (nextOnline) => {
               await handleUpdateProfile(profile.id, { is_online: nextOnline });
               showToast(nextOnline ? 'Status driver: Online.' : 'Status driver: Offline.');
@@ -608,6 +628,7 @@ export function App() {
         open={createOpen}
         initialType={createType}
         initialOrder={repeatOrder}
+        zones={zones}
         onClose={() => { setCreateOpen(false); setRepeatOrder(null); }}
         onSubmit={handleCreateOrder}
         onToast={showToast}

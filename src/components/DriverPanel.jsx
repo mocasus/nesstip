@@ -9,7 +9,8 @@ export function DriverPanel({
   onToggleSound,
   onSelectOrder,
   onAcceptOrder,
-  onToggleOnline
+  onToggleOnline,
+  onCreateOrder
 }) {
   const [filter, setFilter] = useState('all');
   const [toggling, setToggling] = useState(false);
@@ -53,6 +54,15 @@ export function DriverPanel({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onCreateOrder && (
+            <button
+              type="button"
+              onClick={() => onCreateOrder('anjem')}
+              className="anim-press inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#f7ca14] px-3.5 text-xs font-extrabold text-[#022638] hover:bg-[#f8ce31]"
+            >
+              <ShoppingBag className="h-3.5 w-3.5" /> Pesan juga
+            </button>
+          )}
           {onToggleSound && (
             <button
               type="button"

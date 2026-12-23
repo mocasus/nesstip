@@ -115,13 +115,21 @@ export async function signOutAccount() {
 
 export async function getOrCreateProfile(user) {
   requireSupabase();
-  const email = user.email || '';
-  const isAdmin = Boolean(ADMIN_EMAIL && email.toLowerCase() === ADMIN_EMAIL);
+  const email = (user.email || '').trim().toLowerCase();
+  const metaAvatar = user.user_metadata?.avatar_url || user.user_metadata?.picture || '';
+  const metaName = user.user_metadata?.full_name || user.user_metadata?.name || '';
+  const isAdmin = Boolean(ADMIN_EMAIL && email === ADMIN_EMAIL);
   const isUnnes = isUnnesEmail(email);
 
   const { data } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (data) {
     const patch = {};
+    if (metaAvatar && metaAvatar !== data.avatar_url) {
+      patch.avatar_url = metaAvatar;
+    }
+    if (metaName && (!data.full_name || data.full_name === email.split('@')[0])) {
+      patch.full_name = metaName;
+    }
     if (isAdmin && data.role !== 'admin') {
       patch.role = 'admin';
       patch.driver_status = 'approved';
@@ -148,8 +156,8 @@ export async function getOrCreateProfile(user) {
   const insertRow = {
     id: user.id,
     email,
-    full_name: user.user_metadata?.full_name || user.user_metadata?.name || email.split('@')[0] || 'Mahasiswa UNNES',
-    avatar_url: user.user_metadata?.avatar_url || user.user_metadata?.picture || '',
+    full_name: metaName || email.split('@')[0] || 'Mahasiswa UNNES',
+    avatar_url: metaAvatar,
     role: isAdmin ? 'admin' : isUnnes ? 'driver' : 'customer',
     driver_status: isAdmin || isUnnes ? 'approved' : 'none',
     is_unnes_verified: isUnnes,
@@ -293,4 +301,26 @@ export async function uploadImage(bucket, file, prefix = 'img') {
   if (error) return dataUrl;
   const { data } = supabase.storage.from(bucket).getPublicUrl(path);
   return data?.publicUrl || dataUrl;
+}
+
+export async function uploadPrivateKtm(userId, file) {
+  requireSupabase();
+  const { blob } = await fileToCompressedDataUrl(file, 1200, 0.84);
+  const path = `${userId}/ktm-${Date.now()}.webp`;
+  const { error } = await supabase.storage.from('driver-ktm').upload(path, blob, {
+    contentType: 'image/webp',
+    upsert: true
+  });
+  if (error) {
+    throw new Error('Bucket driver-ktm belum tersedia. Jalankan migrate_v5.sql di Supabase SQL Editor.');
+  }
+  return path;
+}
+
+export async function getSignedKtmUrl(path) {
+  if (!path || !supabase) return '';
+  if (/^https?:\/\//i.test(path) || path.startsWith('data:')) return path;
+  const { data, error } = await supabase.storage.from('driver-ktm').createSignedUrl(path, 3600);
+  if (error) return '';
+  return data?.signedUrl || '';
 }

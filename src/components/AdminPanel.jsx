@@ -1,14 +1,23 @@
 import { useState } from 'react';
-import { Award, Check, MapPin, Shield, X } from 'lucide-react';
+import { Award, Check, Eye, MapPin, Shield, X } from 'lucide-react';
 import { fmtRp, getDriverBadges } from '../data/unnes';
+import { getSignedKtmUrl } from '../lib/nesstipApi';
 import { VerificationBadges } from './VerificationBadges';
 
 export function AdminPanel({ profiles, zones, orders, onUpdateProfile, onUpdateZone, onSelectOrder }) {
   const [tab, setTab] = useState('drivers');
+  const [ktmPreview, setKtmPreview] = useState({ name: '', url: '' });
   const pendingDrivers = profiles.filter((p) => p.driver_status === 'pending');
+  const pendingVerify = profiles.filter((p) => p.admin_verify_status === 'pending');
   const approvedDrivers = profiles
     .filter((p) => p.driver_status === 'approved' && p.role !== 'admin')
     .sort((a, b) => Number(Boolean(b.is_admin_recommended)) - Number(Boolean(a.is_admin_recommended)));
+
+  const handleOpenKtm = async (driver) => {
+    const url = await getSignedKtmUrl(driver.admin_verify_doc_url);
+    if (!url) return;
+    setKtmPreview({ name: driver.full_name, url });
+  };
 
   return (
     <div className="anim-dialog space-y-5">
@@ -19,7 +28,7 @@ export function AdminPanel({ profiles, zones, orders, onUpdateProfile, onUpdateZ
         </div>
         <div className="inline-flex rounded-xl bg-[#e9eff6] p-1">
           {[
-            { id: 'drivers', label: `Driver (${pendingDrivers.length})` },
+            { id: 'drivers', label: `Driver (${pendingDrivers.length + pendingVerify.length})` },
             { id: 'zones', label: 'Tarif' },
             { id: 'orders', label: `Order (${orders.length})` }
           ].map((t) => (
@@ -37,6 +46,62 @@ export function AdminPanel({ profiles, zones, orders, onUpdateProfile, onUpdateZ
 
       {tab === 'drivers' && (
         <div className="space-y-5">
+          {pendingVerify.length > 0 && (
+            <section className="space-y-2.5">
+              <h3 className="text-sm font-extrabold text-[#b78900]">Pengajuan Rekomendasi Admin ({pendingVerify.length})</h3>
+              <div className="grid gap-3 md:grid-cols-2">
+                {pendingVerify.map((d) => (
+                  <div key={d.id} className="space-y-2.5 rounded-2xl border border-[#f7ca14] bg-[#fffdf4] p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-extrabold text-[#022638]">{d.full_name}</div>
+                        <div className="truncate text-xs text-slate-500">{d.email} · {d.phone || '-'}</div>
+                        <div className="mt-1 text-xs font-semibold text-[#333333]">{d.vehicle_info || '-'}</div>
+                        {d.admin_verify_note && <p className="mt-1 text-[11px] text-slate-600">{d.admin_verify_note}</p>}
+                        <VerificationBadges profile={d} compact className="mt-1.5" />
+                      </div>
+                      {d.admin_verify_doc_url && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenKtm(d)}
+                          className="anim-press inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-[#0a3566]/20 bg-white px-2.5 text-[11px] font-bold text-[#0a3566]"
+                        >
+                          <Eye className="h-3.5 w-3.5" /> KTM
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateProfile(d.id, {
+                            admin_verify_status: 'approved',
+                            is_admin_recommended: true
+                          })
+                        }
+                        className="anim-press inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]"
+                      >
+                        <Check className="h-3.5 w-3.5" /> Setujui Rekomendasi
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateProfile(d.id, {
+                            admin_verify_status: 'rejected',
+                            is_admin_recommended: false
+                          })
+                        }
+                        className="anim-press inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-xl border border-rose-200 bg-rose-50 text-xs font-bold text-rose-700"
+                      >
+                        <X className="h-3.5 w-3.5" /> Tolak
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           <section className="space-y-2.5">
             <h3 className="text-sm font-extrabold text-[#9a7200]">Menunggu persetujuan ({pendingDrivers.length})</h3>
             {pendingDrivers.length === 0 ? (
@@ -175,6 +240,24 @@ export function AdminPanel({ profiles, zones, orders, onUpdateProfile, onUpdateZ
               </div>
             </button>
           ))}
+        </div>
+      )}
+
+      {ktmPreview.url && (
+        <div className="anim-fade fixed inset-0 z-50 flex items-center justify-center bg-[#022638]/70 p-4 backdrop-blur-xs">
+          <div className="anim-dialog w-full max-w-lg space-y-3 rounded-3xl bg-white p-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-[#022638]">KTM / Identitas — {ktmPreview.name}</h3>
+              <button
+                type="button"
+                onClick={() => setKtmPreview({ name: '', url: '' })}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <img src={ktmPreview.url} alt={`KTM ${ktmPreview.name}`} className="max-h-[70vh] w-full rounded-2xl border border-slate-200 object-contain" />
+          </div>
         </div>
       )}
     </div>

@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
+  LocateFixed,
   MapPin,
   MessageCircle,
   Phone,
@@ -46,6 +47,9 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
   const [editFee, setEditFee] = useState(String(order?.service_fee || 0));
   const [editBudget, setEditBudget] = useState(String(order?.item_budget || 0));
   const [savingFee, setSavingFee] = useState(false);
+  const [sharingLive, setSharingLive] = useState(false);
+  const liveWatchRef = useRef(null);
+  const lastLivePushRef = useRef(0);
   const endRef = useRef(null);
 
   const isCustomer = order?.customer_id === profile?.id;
@@ -82,6 +86,55 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length]);
 
+  useEffect(() => {
+    return () => {
+      if (liveWatchRef.current !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(liveWatchRef.current);
+        liveWatchRef.current = null;
+      }
+    };
+  }, [order?.id]);
+
+  const stopLiveShare = () => {
+    if (liveWatchRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(liveWatchRef.current);
+      liveWatchRef.current = null;
+    }
+    setSharingLive(false);
+  };
+
+  const toggleLiveShare = () => {
+    if (!order) return;
+    if (sharingLive) {
+      stopLiveShare();
+      onToast?.('Berbagi lokasi live dihentikan.');
+      return;
+    }
+    if (!navigator.geolocation) {
+      onToast?.('GPS tidak tersedia di browser ini.');
+      return;
+    }
+    setSharingLive(true);
+    onToast?.('Mengirim lokasi live ke driver...');
+    liveWatchRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        const now = Date.now();
+        if (now - lastLivePushRef.current < 5000) return;
+        lastLivePushRef.current = now;
+        onUpdateOrder(order.id, {
+          customer_live_lat: pos.coords.latitude,
+          customer_live_lng: pos.coords.longitude,
+          customer_live_updated_at: new Date().toISOString()
+        }).catch(() => {});
+      },
+      () => {
+        stopLiveShare();
+        onToast?.('Izin lokasi ditolak. Aktifkan GPS browser.');
+      },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+    );
+  };
+
   const dynamicQris = useMemo(() => {
     if (!order || order.payment_method !== 'qris') return null;
     const basePayload =
@@ -103,11 +156,25 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
   const statusMeta = ORDER_STATUS_META[order.status] || ORDER_STATUS_META.open;
   const payMeta = PAYMENT_STATUS_META[order.payment_status] || PAYMENT_STATUS_META.unpaid;
   const currentStepIdx = Math.max(0, STEPS.findIndex((s) => s.id === order.status));
-  const hasMapCoords = Number.isFinite(Number(order.pickup_lat)) && Number.isFinite(Number(order.dropoff_lat)) && Number(order.pickup_lat) !== 0;
+  const hasMapCoords =
+    Number.isFinite(Number(order.pickup_lat)) &&
+    Number.isFinite(Number(order.dropoff_lat)) &&
+    Number(order.pickup_lat) !== 0;
 
-  const gmapsUrl = hasMapCoords
-    ? `https://www.google.com/maps/dir/?api=1&origin=${order.pickup_lat},${order.pickup_lng}&destination=${order.dropoff_lat},${order.dropoff_lng}`
-    : null;
+  const hasLiveCustomer =
+    Number.isFinite(Number(order.customer_live_lat)) &&
+    Number.isFinite(Number(order.customer_live_lng)) &&
+    Number(order.customer_live_lat) !== 0;
+
+  const gmapsUrl = hasLiveCustomer && (isAssignedDriver || isAdmin)
+    ? `https://www.google.com/maps/dir/?api=1&destination=${order.customer_live_lat},${order.customer_live_lng}`
+    : hasMapCoords
+      ? `https://www.google.com/maps/dir/?api=1&origin=${order.pickup_lat},${order.pickup_lng}&destination=${order.dropoff_lat},${order.dropoff_lng}`
+      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${order.pickup_detail}, UNNES Sekaran Semarang`)}`;
+
+  const liveUpdatedLabel = order.customer_live_updated_at
+    ? `Update ${fmtTime(order.customer_live_updated_at)}`
+    : 'Aktif';
 
   const counterpartyId = isCustomer ? order.driver_id : order.customer_id;
   const counterparty = counterpartyId ? profiles.find((p) => p.id === counterpartyId) : null;
@@ -226,27 +293,63 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
             </div>
           )}
 
-          {/* Embedded Route Map */}
-          {hasMapCoords && (
+          {/* Embedded Route / Live Customer Map */}
+          {(hasMapCoords || hasLiveCustomer) && (
             <div className="space-y-2">
               <UnnesMapPicker
-                pickup={{ lat: Number(order.pickup_lat), lng: Number(order.pickup_lng), label: order.pickup_detail }}
-                dropoff={{ lat: Number(order.dropoff_lat), lng: Number(order.dropoff_lng), label: order.dropoff_detail }}
+                pickup={hasMapCoords ? { lat: Number(order.pickup_lat), lng: Number(order.pickup_lng), label: order.pickup_detail } : null}
+                dropoff={hasMapCoords ? { lat: Number(order.dropoff_lat), lng: Number(order.dropoff_lng), label: order.dropoff_detail } : null}
+                liveCustomerPoint={
+                  hasLiveCustomer
+                    ? {
+                        lat: Number(order.customer_live_lat),
+                        lng: Number(order.customer_live_lng),
+                        label: `Lokasi live ${order.customer_name}`
+                      }
+                    : null
+                }
                 readOnly
-                height={170}
+                height={180}
               />
-              {gmapsUrl && (
-                <a
-                  href={gmapsUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="anim-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-[#0a3566] hover:bg-[#e9eff6]"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" /> Buka rute di Google Maps
-                </a>
+              {hasLiveCustomer && (
+                <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  Lokasi live pemesan tersedia ({liveUpdatedLabel})
+                </p>
               )}
             </div>
           )}
+
+          {/* Live GPS Share (for customer) + Google Maps navigation (for driver/customer) */}
+          <div className="flex flex-wrap gap-2">
+            {isCustomer && order.status !== 'completed' && order.status !== 'cancelled' && (
+              <button
+                type="button"
+                onClick={toggleLiveShare}
+                className={`anim-press inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold ${
+                  sharingLive
+                    ? 'bg-emerald-600 text-white'
+                    : 'border border-[#0a3566]/20 bg-[#e9eff6] text-[#0a3566]'
+                }`}
+              >
+                <LocateFixed className="h-3.5 w-3.5" />
+                {sharingLive ? 'Live GPS aktif (Stop)' : 'Bagikan lokasi live (GPS)'}
+              </button>
+            )}
+            <a
+              href={gmapsUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-[#0a3566] hover:bg-[#e9eff6]"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              {hasLiveCustomer && (isAssignedDriver || isAdmin)
+                ? 'Navigasi ke lokasi live'
+                : hasMapCoords
+                  ? 'Buka rute di Google Maps'
+                  : 'Cari alamat di Google Maps'}
+            </a>
+          </div>
 
           {/* Summary */}
           <div className="space-y-2 rounded-2xl border border-slate-200 bg-[#f5f7fa] p-3.5 text-sm">
