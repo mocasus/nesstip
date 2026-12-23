@@ -27,6 +27,7 @@ import {
   UNNES_SPOTS
 } from './data/unnes';
 import {
+  checkGoogleAuthEnabled,
   createOrder,
   fetchInitialData,
   getOrCreateProfile,
@@ -44,6 +45,7 @@ export function App() {
   const [authReady, setAuthReady] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginErr, setLoginErr] = useState('');
+  const [googleEnabled, setGoogleEnabled] = useState(true);
   const [pathname, setPathname] = useState(() => window.location.pathname);
   const [profile, setProfile] = useState(null);
   const [profiles, setProfiles] = useState([]);
@@ -81,8 +83,11 @@ export function App() {
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
       setAuthReady(true);
+      setGoogleEnabled(false);
       return undefined;
     }
+
+    checkGoogleAuthEnabled().then(setGoogleEnabled).catch(() => {});
 
     let mounted = true;
     const syncSession = async (session) => {
@@ -295,6 +300,7 @@ export function App() {
         onSendOtp={handleSendOtp}
         onVerifyOtp={handleVerifyOtp}
         onNavigate={navigatePath}
+        googleEnabled={googleEnabled}
         busy={loginBusy}
         error={loginErr}
       />

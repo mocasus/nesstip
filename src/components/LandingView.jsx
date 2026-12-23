@@ -29,7 +29,15 @@ function GoogleIcon() {
   );
 }
 
-export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate, busy, error }) {
+export function LandingView({
+  onGoogleLogin,
+  onSendOtp,
+  onVerifyOtp,
+  onNavigate,
+  googleEnabled = true,
+  busy,
+  error
+}) {
   const [serviceType, setServiceType] = useState('anjem');
   const [activeTarget, setActiveTarget] = useState('dropoff');
   const [pickup, setPickup] = useState(UNNES_SPOTS[1]); // FMIPA
@@ -120,7 +128,7 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
     try {
       const sentEmail = await onSendOtp(email);
       setOtpSentTo(sentEmail);
-      setOtpMsg(`Tautan masuk terkirim ke ${sentEmail}. Klik tautan di inbox, atau isi kode OTP 6 digit bila tersedia.`);
+      setOtpMsg(`Tautan masuk terkirim ke ${sentEmail}. Klik tautan di inbox, atau isi kode 6 digit bila tersedia.`);
     } catch (err) {
       setOtpErr(err?.message || 'Gagal mengirim email masuk.');
     } finally {
@@ -159,18 +167,12 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
 
   return (
     <div className="min-h-screen bg-white text-[#022638]">
-      {/* Minimal Header */}
+      {/* Header */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5">
           <a href="#top" className="flex items-center gap-2.5">
-            <img
-              src="/logo-unnes-emblem.png"
-              alt="Logo UNNES"
-              className="h-9 w-9 object-contain"
-            />
-            <span className="text-[17px] font-extrabold tracking-tight text-[#022638]">
-              Nesstip
-            </span>
+            <img src="/logo-unnes-emblem.png" alt="Logo UNNES" className="h-9 w-9 object-contain" />
+            <span className="text-[17px] font-extrabold tracking-tight text-[#022638]">Nesstip</span>
           </a>
 
           <nav className="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex" aria-label="Navigasi utama">
@@ -189,29 +191,29 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
         </div>
       </header>
 
-      {/* Open Editorial Hero + Live Interactive Campus Map */}
-      <section id="top" className="mx-auto max-w-6xl px-5 pb-16 pt-10 lg:pb-24 lg:pt-14">
-        <div className="grid items-start gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-14">
-          {/* Left: Clean Headline + Uncluttered Auth */}
-          <div className="anim-dialog space-y-8 lg:pt-4">
-            <div className="space-y-4">
+      {/* Balanced Hero + Live Campus Map */}
+      <section id="top" className="mx-auto max-w-6xl px-5 pb-14 pt-8 lg:pb-16 lg:pt-12">
+        <div className="grid items-center gap-10 lg:grid-cols-[1fr_1.06fr] lg:gap-12">
+          {/* Left: Clean Editorial Headline + Full-Width Auth */}
+          <div className="anim-dialog space-y-6">
+            <div className="space-y-3.5">
               <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0a3566]">
-                <MapPin className="h-4 w-4 text-[#d4a400]" />
-                Komunitas UNNES Sekaran
+                <MapPin className="h-4 w-4 shrink-0 text-[#d4a400]" />
+                <span>Komunitas UNNES Sekaran</span>
               </p>
-              <h1 className="max-w-md text-[2.45rem] font-extrabold leading-[1.06] tracking-[-0.03em] text-[#022638] sm:text-5xl">
-                Antar jemput dan jastip sekitar kampus.
+              <h1 className="max-w-lg text-4xl font-extrabold leading-[1.08] tracking-[-0.03em] text-[#022638] sm:text-[2.85rem]">
+                Antar jemput &amp; jastip sekitar UNNES.
               </h1>
-              <p className="max-w-[42ch] text-base leading-relaxed text-slate-600">
-                Pilih titik di peta, cek acuan ongkir, lalu bayar langsung ke driver lewat QRIS dinamis atau tunai.
+              <p className="max-w-[46ch] text-base leading-relaxed text-slate-600">
+                Pilih titik di peta kampus, cek acuan ongkir otomatis, lalu bayar langsung ke driver lewat QRIS dinamis atau tunai.
               </p>
             </div>
 
             {isSupabaseConfigured ? (
-              <div className="max-w-md space-y-4">
+              <div className="max-w-lg space-y-3.5">
                 <form onSubmit={otpSentTo ? handleVerifyOtpSubmit : handleSendOtpSubmit} className="space-y-2.5">
                   <label htmlFor="login-email" className="block text-xs font-semibold text-slate-700">
-                    {otpSentTo ? `Masukkan kode OTP (atau klik link di ${otpSentTo})` : 'Masuk dengan email kampus atau Gmail'}
+                    {otpSentTo ? `Verifikasi untuk ${otpSentTo}` : 'Masuk pakai email kampus atau Gmail'}
                   </label>
 
                   {!otpSentTo ? (
@@ -223,15 +225,15 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="nama@students.unnes.ac.id"
-                        className="h-12 flex-1 rounded-xl border border-slate-300 bg-white px-4 text-sm text-[#022638] outline-none placeholder:text-slate-400 focus:border-[#0a3566] focus:ring-2 focus:ring-[#0a3566]/10"
+                        className="h-12 w-full flex-1 rounded-xl border border-slate-300 bg-white px-4 text-sm text-[#022638] outline-none placeholder:text-slate-400 focus:border-[#0a3566] focus:ring-2 focus:ring-[#0a3566]/10"
                       />
                       <button
                         type="submit"
                         disabled={otpBusy}
-                        className="anim-press inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#0a3566] px-5 text-sm font-bold text-white hover:bg-[#022638] disabled:opacity-60"
+                        className="anim-press inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0a3566] px-5 text-sm font-bold text-white hover:bg-[#022638] disabled:opacity-60"
                       >
                         <Mail className="h-4 w-4 text-[#f7ca14]" />
-                        <span>{otpBusy ? 'Mengirim' : 'Kirim link'}</span>
+                        <span>{otpBusy ? 'Mengirim...' : 'Kirim link'}</span>
                       </button>
                     </div>
                   ) : (
@@ -242,15 +244,15 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
                           inputMode="numeric"
                           value={otpCode}
                           onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
-                          placeholder="Kode 6 digit"
-                          className="num h-12 flex-1 rounded-xl border border-slate-300 bg-white px-4 text-sm tracking-[0.2em] outline-none focus:border-[#0a3566] focus:ring-2 focus:ring-[#0a3566]/10"
+                          placeholder="Kode OTP 6 digit"
+                          className="num h-12 flex-1 rounded-xl border border-slate-300 bg-white px-4 text-sm tracking-[0.18em] outline-none focus:border-[#0a3566] focus:ring-2 focus:ring-[#0a3566]/10"
                         />
                         <button
                           type="submit"
                           disabled={otpBusy || otpCode.length < 6}
                           className="anim-press h-12 shrink-0 rounded-xl bg-[#0a3566] px-5 text-sm font-bold text-white hover:bg-[#022638] disabled:opacity-50"
                         >
-                          {otpBusy ? 'Memeriksa' : 'Verifikasi'}
+                          {otpBusy ? 'Memeriksa...' : 'Verifikasi'}
                         </button>
                       </div>
                       <button
@@ -258,7 +260,7 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
                         onClick={() => { setOtpSentTo(''); setOtpCode(''); setOtpMsg(''); setOtpErr(''); }}
                         className="text-xs font-semibold text-[#0a3566] hover:underline"
                       >
-                        Pakai email lain atau kirim ulang
+                        Ganti email atau kirim ulang
                       </button>
                     </div>
                   )}
@@ -267,32 +269,40 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
                   {otpErr && <p className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">{otpErr}</p>}
                 </form>
 
-                <div className="flex items-center gap-3 text-xs text-slate-400">
-                  <span className="h-px flex-1 bg-slate-200" />
-                  <span>atau</span>
-                  <span className="h-px flex-1 bg-slate-200" />
-                </div>
+                {googleEnabled ? (
+                  <>
+                    <div className="flex items-center gap-3 text-xs text-slate-400">
+                      <span className="h-px flex-1 bg-slate-200" />
+                      <span>atau</span>
+                      <span className="h-px flex-1 bg-slate-200" />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={onGoogleLogin}
+                      className="anim-press inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-[#022638] hover:border-slate-400 disabled:opacity-60"
+                    >
+                      <GoogleIcon />
+                      <span>{busy ? 'Membuka Google...' : 'Lanjutkan dengan Google'}</span>
+                    </button>
+                  </>
+                ) : (
+                  <p className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+                    <GoogleIcon />
+                    <span>Login Google segera aktif. Saat ini gunakan <strong>Kirim link</strong> email di atas.</span>
+                  </p>
+                )}
 
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={onGoogleLogin}
-                  className="anim-press inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-[#022638] hover:border-slate-400 disabled:opacity-60"
-                >
-                  <GoogleIcon />
-                  <span>{busy ? 'Membuka Google...' : 'Lanjutkan dengan Google'}</span>
-                </button>
-
-                <p className="flex items-start gap-2 pt-1 text-xs leading-relaxed text-slate-500">
+                <p className="flex items-start gap-2 text-xs leading-relaxed text-slate-500">
                   <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
                   <span>
-                    Email resmi <span className="font-semibold text-[#022638]">@students.unnes.ac.id</span> atau{' '}
-                    <span className="font-semibold text-[#022638]">@mail.unnes.ac.id</span> otomatis menjadi driver Terverifikasi UNNES.
+                    Email <strong className="text-[#022638]">@students.unnes.ac.id</strong> /{' '}
+                    <strong className="text-[#022638]">@mail.unnes.ac.id</strong> otomatis menjadi driver Terverifikasi UNNES.
                   </span>
                 </p>
               </div>
             ) : (
-              <div id="setup-notice" className="max-w-md space-y-2 border-l-4 border-[#f7ca14] bg-[#fffdf2] px-4 py-3 text-sm text-[#022638]">
+              <div id="setup-notice" className="max-w-lg space-y-2 border-l-4 border-[#f7ca14] bg-[#fffdf2] px-4 py-3 text-sm text-[#022638]">
                 <p className="font-bold">Menunggu koneksi Supabase</p>
                 <p className="text-xs leading-relaxed text-slate-600">
                   Isi <code>VITE_SUPABASE_URL</code> dan <code>VITE_SUPABASE_ANON_KEY</code> di Vercel untuk mengaktifkan login, order live, chat, dan QRIS dinamis.
@@ -301,32 +311,52 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
             )}
 
             {error && (
-              <p className="max-w-md rounded-xl bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700">
+              <p className="max-w-lg rounded-xl bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700">
                 {error}
               </p>
             )}
+
+            {/* Quiet 3-item summary row balancing left column */}
+            <div className="grid max-w-lg grid-cols-3 gap-4 border-t border-slate-200 pt-5 text-xs">
+              <div>
+                <div className="num text-base font-extrabold text-[#0a3566]">Rp 4.000</div>
+                <div className="text-slate-500">Acuan anjem</div>
+              </div>
+              <div>
+                <div className="num text-base font-extrabold text-[#0a3566]">Rp 6.000</div>
+                <div className="text-slate-500">Acuan jastip</div>
+              </div>
+              <div>
+                <div className="text-base font-extrabold text-[#022638]">QRIS</div>
+                <div className="text-slate-500">Nominal otomatis</div>
+              </div>
+            </div>
           </div>
 
-          {/* Right: Dominant Live Interactive Map (Single Bold Focal Element) */}
+          {/* Right: Clean Interactive UNNES Map */}
           <div className="space-y-3">
-            <div className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-[#e9eff6] shadow-[0_24px_60px_-30px_rgba(2,38,56,0.28)]">
-              <UnnesMapPicker
-                pickup={pickup}
-                dropoff={dropoff}
-                activeTarget={activeTarget}
-                onPickPoint={handleMapPick}
-                onUseGps={toggleLiveGps}
-                height={330}
-              />
+            <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_20px_50px_-30px_rgba(2,38,56,0.28)]">
+              <div className="relative">
+                <UnnesMapPicker
+                  pickup={pickup}
+                  dropoff={dropoff}
+                  activeTarget={activeTarget}
+                  onPickPoint={handleMapPick}
+                  height={330}
+                  hideTopOverlay
+                />
+                <div className="pointer-events-none absolute left-3 top-3 z-[400] rounded-full bg-[#022638]/90 px-3 py-1 text-[11px] font-bold text-[#f7ca14] shadow-sm backdrop-blur-sm">
+                  Ketuk peta: titik {activeTarget === 'pickup' ? 'A (Jemput)' : 'B (Tujuan)'}
+                </div>
+              </div>
 
-              {/* Attached Route Summary Dock (never covers pins) */}
               <div className="border-t border-slate-200/80 bg-white p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                   <div className="flex items-center gap-1 rounded-full bg-slate-100 p-0.5 text-xs font-bold">
                     <button
                       type="button"
                       onClick={() => setServiceType('anjem')}
-                      className={`anim-press rounded-full px-3 py-1 ${
+                      className={`anim-press rounded-full px-3.5 py-1 ${
                         serviceType === 'anjem' ? 'bg-[#0a3566] text-white' : 'text-slate-600'
                       }`}
                     >
@@ -335,7 +365,7 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
                     <button
                       type="button"
                       onClick={() => setServiceType('jastip')}
-                      className={`anim-press rounded-full px-3 py-1 ${
+                      className={`anim-press rounded-full px-3.5 py-1 ${
                         serviceType === 'jastip' ? 'bg-[#f7ca14] text-[#022638]' : 'text-slate-600'
                       }`}
                     >
@@ -363,13 +393,13 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
                   </button>
                 </div>
 
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">
                     <button
                       type="button"
                       onClick={() => setActiveTarget('pickup')}
-                      className={`min-w-0 flex-1 rounded-lg px-2 py-1 text-left ${
-                        activeTarget === 'pickup' ? 'bg-[#e9eff6] text-[#0a3566]' : 'text-slate-700 hover:bg-slate-50'
+                      className={`min-w-0 flex-1 rounded-xl px-2.5 py-1.5 text-left ${
+                        activeTarget === 'pickup' ? 'bg-[#e9eff6]' : 'hover:bg-slate-50'
                       }`}
                     >
                       <span className="block text-[10px] font-bold text-slate-400">
@@ -381,8 +411,8 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
                     <button
                       type="button"
                       onClick={() => setActiveTarget('dropoff')}
-                      className={`min-w-0 flex-1 rounded-lg px-2 py-1 text-left ${
-                        activeTarget === 'dropoff' ? 'bg-[#fff6cf] text-[#022638]' : 'text-slate-700 hover:bg-slate-50'
+                      className={`min-w-0 flex-1 rounded-xl px-2.5 py-1.5 text-left ${
+                        activeTarget === 'dropoff' ? 'bg-[#fff6cf]' : 'hover:bg-slate-50'
                       }`}
                     >
                       <span className="block text-[10px] font-bold text-slate-400">Tujuan (B)</span>
@@ -402,17 +432,17 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
               </div>
             </div>
 
-            {/* Quiet Single-Line Spot Picker */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              <span className="shrink-0 pr-1 text-[11px] font-semibold text-slate-400">
+            {/* Wrapped Clean Spot Pills (no cut-off edges) */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="pr-1 text-[11px] font-semibold text-slate-400">
                 Pilih {activeTarget === 'pickup' ? 'A' : 'B'}:
               </span>
-              {UNNES_SPOTS.slice(0, 10).map((spot) => (
+              {UNNES_SPOTS.slice(0, 8).map((spot) => (
                 <button
                   key={spot.id}
                   type="button"
                   onClick={() => handleMapPick(activeTarget, spot)}
-                  className="anim-press shrink-0 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:border-[#0a3566] hover:text-[#0a3566]"
+                  className="anim-press rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-[#0a3566] hover:text-[#0a3566]"
                 >
                   {spot.label}
                 </button>
@@ -422,37 +452,37 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
         </div>
       </section>
 
-      {/* Open 3-Step Flow (No card clutter) */}
-      <section id="cara-pesan" className="border-y border-slate-200/80 bg-[#f4f6f9] py-20">
+      {/* Open 3-Step Flow */}
+      <section id="cara-pesan" className="border-y border-slate-200/80 bg-[#f4f6f9] py-14">
         <div className="mx-auto max-w-6xl px-5">
-          <div className="mb-12 max-w-lg space-y-2">
+          <div className="mb-10 max-w-lg space-y-1.5">
             <h2 className="text-3xl font-extrabold tracking-[-0.025em] text-[#022638]">
               Tiga langkah sampai tujuan
             </h2>
             <p className="text-base text-slate-600">
-              Dirancang ringkas agar pemesanan di sela jam kuliah selesai kurang dari semenit.
+              Ringkas agar pemesanan di sela jam kuliah selesai kurang dari semenit.
             </p>
           </div>
 
-          <div className="grid gap-10 md:grid-cols-3 md:gap-12">
+          <div className="grid gap-8 md:grid-cols-3 md:gap-10">
             {[
               {
                 num: '1',
                 title: 'Tentukan rute di peta',
-                desc: 'Pakai GPS live, ketuk peta Sekaran, atau pilih dari 12 titik cepat kampus. Tambahkan jumlah tempat beli bila jastip lebih dari satu lokasi.'
+                desc: 'Pakai GPS live, ketuk peta Sekaran, atau pilih titik cepat kampus. Jastip bisa tambah beberapa tempat beli (+Rp 2.000/tempat).'
               },
               {
                 num: '2',
                 title: 'Sepakati ongkir & bayar',
-                desc: 'Ongkir awal hanya acuan. Driver bisa menyesuaikan harga akhir lalu QRIS dinamis otomatis mengunci nominal tepat tanpa salah transfer.'
+                desc: 'Tarif awal hanya acuan. Driver bisa menyesuaikan harga akhir lalu QRIS dinamis mengunci nominal tepat tanpa salah transfer.'
               },
               {
                 num: '3',
                 title: 'Pantau & chat di satu layar',
-                desc: 'Hubungi driver langsung lewat chat pesanan dari status diterima sampai selesai, lalu tinggalkan rating.'
+                desc: 'Hubungi driver langsung lewat chat pesanan dari diterima sampai selesai, lalu tinggalkan rating.'
               }
             ].map((item) => (
-              <div key={item.num} className="space-y-3 border-t-2 border-[#0a3566] pt-5">
+              <div key={item.num} className="space-y-2.5 border-t-2 border-[#0a3566] pt-4">
                 <span className="num text-sm font-extrabold text-[#0a3566]">{item.num}</span>
                 <h3 className="text-lg font-extrabold text-[#022638]">{item.title}</h3>
                 <p className="text-sm leading-relaxed text-slate-600">{item.desc}</p>
@@ -462,9 +492,9 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
         </div>
       </section>
 
-      {/* 2-Tier Verification (Clean editorial split) */}
-      <section id="verifikasi" className="mx-auto max-w-6xl px-5 py-20">
-        <div className="mb-12 max-w-xl space-y-2">
+      {/* 2-Tier Verification */}
+      <section id="verifikasi" className="mx-auto max-w-6xl px-5 py-14">
+        <div className="mb-10 max-w-xl space-y-1.5">
           <h2 className="text-3xl font-extrabold tracking-[-0.025em] text-[#022638]">
             Dua tingkat verifikasi driver
           </h2>
@@ -474,7 +504,7 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
         </div>
 
         <div className="grid gap-8 md:grid-cols-2 md:gap-0 md:divide-x md:divide-slate-200">
-          <div className="space-y-4 md:pr-12">
+          <div className="space-y-3.5 md:pr-12">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e9eff6] px-3 py-1 text-xs font-extrabold text-[#0a3566]">
               <BadgeCheck className="h-4 w-4" />
               Terverifikasi UNNES
@@ -482,21 +512,21 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
             <h3 className="text-xl font-extrabold text-[#022638]">Otomatis lewat email kampus</h3>
             <p className="text-sm leading-relaxed text-slate-600">
               Masuk dengan <span className="font-semibold text-[#022638]">@students.unnes.ac.id</span> atau{' '}
-              <span className="font-semibold text-[#022638]">@mail.unnes.ac.id</span> langsung membuka akses driver dan jastiper tanpa menunggu persetujuan. Status diverifikasi langsung di server database.
+              <span className="font-semibold text-[#022638]">@mail.unnes.ac.id</span> langsung membuka akses driver dan jastiper tanpa menunggu persetujuan.
             </p>
             <p className="text-xs font-semibold text-[#0a3566]">
               Ini saja sudah cukup untuk mulai mengambil order.
             </p>
           </div>
 
-          <div className="space-y-4 border-t border-slate-200 pt-8 md:border-t-0 md:pl-12 md:pt-0">
+          <div className="space-y-3.5 border-t border-slate-200 pt-8 md:border-t-0 md:pl-12 md:pt-0">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f7ca14] px-3 py-1 text-xs font-extrabold text-[#022638]">
               <Award className="h-4 w-4" />
               Rekomendasi Admin
             </span>
             <h3 className="text-xl font-extrabold text-[#022638]">Tingkat lanjutan pilihan admin</h3>
             <p className="text-sm leading-relaxed text-slate-600">
-              Diberikan langsung oleh admin Nesstip kepada driver yang aktif, responsif, dan terpercaya. Profil berbadge emas diprioritaskan di urutan atas daftar driver aktif.
+              Diberikan langsung oleh admin Nesstip kepada driver yang aktif, responsif, dan terpercaya. Profil berbadge emas diprioritaskan di urutan atas.
             </p>
             <p className="text-xs font-semibold text-[#755800]">
               Opsional — tidak bisa diaktifkan sendiri oleh pengguna.
@@ -505,18 +535,16 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
         </div>
       </section>
 
-      {/* Clean Printed-Style Tariff Sheet */}
-      <section id="tarif" className="border-t border-slate-200/80 bg-[#f4f6f9] py-20">
+      {/* Tariff Reference Table */}
+      <section id="tarif" className="border-t border-slate-200/80 bg-[#f4f6f9] py-14">
         <div className="mx-auto max-w-6xl px-5">
-          <div className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div className="space-y-2">
-              <h2 className="text-3xl font-extrabold tracking-[-0.025em] text-[#022638]">
-                Acuan tarif sekitar UNNES
-              </h2>
-              <p className="max-w-lg text-sm leading-relaxed text-slate-600">
-                Harga akhir bersifat opsional dan ditentukan bersama driver. Jastip dimulai dari <strong className="text-[#022638]">Rp 6.000</strong> dengan tambahan <strong className="text-[#022638]">+Rp 2.000</strong> untuk setiap tempat beli ekstra.
-              </p>
-            </div>
+          <div className="mb-8 max-w-xl space-y-1.5">
+            <h2 className="text-3xl font-extrabold tracking-[-0.025em] text-[#022638]">
+              Acuan tarif sekitar UNNES
+            </h2>
+            <p className="text-sm leading-relaxed text-slate-600">
+              Harga akhir bersifat opsional dan ditentukan bersama driver. Jastip dimulai dari <strong className="text-[#022638]">Rp 6.000</strong> (+<strong className="text-[#022638]">Rp 2.000</strong> per tambahan tempat beli).
+            </p>
           </div>
 
           <div className="overflow-x-auto">
@@ -532,17 +560,17 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
               <tbody className="divide-y divide-slate-200">
                 {DEFAULT_ZONES.map((z) => (
                   <tr key={z.id}>
-                    <td className="py-3.5 pr-4 font-semibold text-[#022638]">{z.name}</td>
-                    <td className="py-3.5 pr-4 text-slate-500">{z.area_group}</td>
-                    <td className="num py-3.5 pr-4 text-right font-bold text-[#0a3566]">{fmtRp(z.base_fare)}</td>
-                    <td className="num py-3.5 text-right font-bold text-[#022638]">{fmtRp(z.jastip_fee)}</td>
+                    <td className="py-3 pr-4 font-semibold text-[#022638]">{z.name}</td>
+                    <td className="py-3 pr-4 text-slate-500">{z.area_group}</td>
+                    <td className="num py-3 pr-4 text-right font-bold text-[#0a3566]">{fmtRp(z.base_fare)}</td>
+                    <td className="num py-3 text-right font-bold text-[#022638]">{fmtRp(z.jastip_fee)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
 
-          <div className="mt-10 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+          <div className="mt-8 flex flex-wrap items-center gap-2 text-xs text-slate-500">
             <span className="font-semibold text-[#022638]">Jastip populer:</span>
             {POPULAR_JASTIP_SPOTS.map((spot) => (
               <span key={spot} className="rounded-full border border-slate-200 bg-white px-3 py-1 text-slate-700">
@@ -553,8 +581,8 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
         </div>
       </section>
 
-      {/* Focused Bottom Band */}
-      <section className="bg-[#0a3566] py-16 text-white">
+      {/* Bottom CTA */}
+      <section className="bg-[#0a3566] py-14 text-white">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-5 sm:flex-row sm:items-center">
           <div className="space-y-1.5">
             <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
@@ -575,9 +603,9 @@ export function LandingView({ onGoogleLogin, onSendOtp, onVerifyOtp, onNavigate,
         </div>
       </section>
 
-      {/* Quiet Footer */}
+      {/* Footer */}
       <footer className="bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-5 py-8 text-xs text-slate-500 sm:flex-row sm:items-center">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-5 py-7 text-xs text-slate-500 sm:flex-row sm:items-center">
           <div className="flex items-center gap-2.5">
             <img src="/logo-unnes-emblem.png" alt="Logo UNNES" className="h-7 w-7 object-contain" />
             <span>

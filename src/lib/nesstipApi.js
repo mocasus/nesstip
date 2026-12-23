@@ -9,6 +9,22 @@ function requireSupabase() {
   }
 }
 
+export async function checkGoogleAuthEnabled() {
+  const url = import.meta.env.VITE_SUPABASE_URL?.trim();
+  const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
+  if (!url || !key) return false;
+  try {
+    const res = await fetch(`${url}/auth/v1/settings`, {
+      headers: { apikey: key }
+    });
+    if (!res.ok) return true;
+    const json = await res.json();
+    return Boolean(json?.external?.google);
+  } catch {
+    return true;
+  }
+}
+
 export async function signInWithGoogle() {
   requireSupabase();
   const { error } = await supabase.auth.signInWithOAuth({
@@ -17,7 +33,12 @@ export async function signInWithGoogle() {
       redirectTo: `${window.location.origin}${window.location.pathname}`
     }
   });
-  if (error) throw error;
+  if (error) {
+    if (/provider is not enabled|unsupported provider/i.test(error.message || '')) {
+      throw new Error('Login Google belum diaktifkan di Supabase Dashboard. Gunakan login Email di atas.');
+    }
+    throw error;
+  }
 }
 
 export async function signInWithEmailOtp(email) {
@@ -121,6 +142,10 @@ export async function fetchInitialData() {
     supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(120),
     supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(120)
   ]);
+
+  if (zonesRes.error) console.warn('Nesstip zones warning:', zonesRes.error.message);
+  if (ordersRes.error) console.warn('Nesstip orders warning:', ordersRes.error.message);
+  if (profilesRes.error) console.warn('Nesstip profiles warning:', profilesRes.error.message);
 
   return {
     zones: zonesRes.data?.length ? zonesRes.data : DEFAULT_ZONES,

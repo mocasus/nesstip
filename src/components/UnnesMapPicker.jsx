@@ -19,7 +19,8 @@ export function UnnesMapPicker({
   onPickPoint,
   onUseGps,
   height = 240,
-  readOnly = false
+  readOnly = false,
+  hideTopOverlay = false
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -37,9 +38,13 @@ export function UnnesMapPicker({
     const map = L.map(containerRef.current, {
       center: [UNNES_CENTER.lat, UNNES_CENTER.lng],
       zoom: 15,
-      zoomControl: !readOnly,
+      zoomControl: false,
       attributionControl: false
     });
+
+    if (!readOnly) {
+      L.control.zoom({ position: 'bottomright' }).addTo(map);
+    }
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19
@@ -133,7 +138,7 @@ export function UnnesMapPicker({
   return (
     <div className="relative overflow-hidden rounded-2xl border border-[#0a3566]/15 bg-[#e9eff6]">
       <div ref={containerRef} style={{ height: `${height}px`, width: '100%' }} />
-      {!readOnly && (
+      {!readOnly && !hideTopOverlay && (
         <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-[400] flex items-center justify-between gap-2">
           <span className="rounded-full bg-[#022638]/90 px-3 py-1 text-[11px] font-bold text-[#f7ca14] shadow-sm backdrop-blur-sm">
             Ketuk peta untuk titik {activeTarget === 'pickup' ? 'A (Jemput)' : 'B (Tujuan)'}
