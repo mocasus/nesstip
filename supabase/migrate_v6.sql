@@ -26,6 +26,14 @@ create trigger trg_prevent_self_accept_order
   for each row execute procedure public.prevent_self_accept_order();
 
 -- 2. User baru (termasuk UNNES) mulai sebagai customer; is_unnes_verified tetap otomatis true
+alter table public.profiles add column if not exists admin_verify_status text not null default 'none';
+alter table public.profiles add column if not exists admin_verify_note text not null default '';
+alter table public.profiles add column if not exists admin_verify_doc_url text not null default '';
+alter table public.profiles add column if not exists admin_verify_requested_at timestamptz;
+alter table public.orders add column if not exists customer_live_lat double precision;
+alter table public.orders add column if not exists customer_live_lng double precision;
+alter table public.orders add column if not exists customer_live_updated_at timestamptz;
+
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
