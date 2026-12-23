@@ -1,11 +1,15 @@
 {
+  "id": "/",
   "name": "Nesstip — Anjem & Jastip UNNES",
-  "short_name": "Nesstip UNNES",
+  "short_name": "Nesstip",
   "description": "Antar jemput dan jasa titip kampus Universitas Negeri Semarang dengan peta interaktif dan QRIS dinamis.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#f5f7fa",
+  "orientation": "portrait",
+  "background_color": "#0a3566",
   "theme_color": "#0a3566",
+  "categories": ["lifestyle", "transportation", "shopping"],
   "icons": [
     {
       "src": "/favicon-48.png",
@@ -22,7 +26,13 @@
       "src": "/logo-unnes-icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/logo-unnes-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

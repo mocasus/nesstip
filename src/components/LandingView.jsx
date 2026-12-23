@@ -17,6 +17,7 @@ import {
 } from '../data/unnes';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { fetchLobbySnapshot } from '../lib/nesstipApi';
+import { InstallPwaButton } from './InstallPwaButton';
 import { LobbyFeed } from './LobbyFeed';
 import { UnnesMapPicker } from './UnnesMapPicker';
 
@@ -210,13 +211,16 @@ export function LandingView({
             <a href="#tarif" className="transition-colors hover:text-[#0a3566]">Acuan tarif</a>
           </nav>
 
-          <button
-            type="button"
-            onClick={focusLogin}
-            className="anim-press h-9 rounded-full bg-[#0a3566] px-4 text-xs font-bold text-white hover:bg-[#022638]"
-          >
-            {isSupabaseConfigured ? 'Masuk' : 'Info setup'}
-          </button>
+          <div className="flex items-center gap-2">
+            <InstallPwaButton />
+            <button
+              type="button"
+              onClick={focusLogin}
+              className="anim-press h-9 rounded-full bg-[#0a3566] px-4 text-xs font-bold text-white hover:bg-[#022638]"
+            >
+              {isSupabaseConfigured ? 'Masuk' : 'Info setup'}
+            </button>
+          </div>
         </div>
       </header>
 

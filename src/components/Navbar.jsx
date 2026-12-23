@@ -1,4 +1,5 @@
 import { Bike, ClipboardList, LogOut, Shield, ShoppingBag, User } from 'lucide-react';
+import { InstallPwaButton } from './InstallPwaButton';
 
 export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount = 0, onlineCount = 1 }) {
   const isDriver = profile?.driver_status === 'approved' || profile?.role === 'admin';
@@ -79,6 +80,7 @@ export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount =
               </span>
               <span className="num">{Math.max(1, onlineCount)} online</span>
             </span>
+            <InstallPwaButton compact />
             <button
               type="button"
               onClick={() => onTabChange('profile')}
