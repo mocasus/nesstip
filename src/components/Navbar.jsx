@@ -21,8 +21,12 @@ export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount =
             onClick={() => onTabChange('home')}
             className="anim-press flex items-center gap-2.5 text-left"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14] shadow-sm">
-              <span className="text-base font-extrabold tracking-tight">N</span>
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#0a3566]/10 bg-white p-1 shadow-sm">
+              <img
+                src="/logo-unnes-emblem.png"
+                alt="Logo UNNES"
+                className="h-full w-full object-contain"
+              />
             </div>
             <div>
               <div className="flex items-center gap-1.5">

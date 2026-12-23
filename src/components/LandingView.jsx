@@ -8,14 +8,21 @@ export function LandingView({ onGoogleLogin, busy, error }) {
     <div className="min-h-screen bg-[#f5f7fa] text-[#022638]">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-5">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#0a3566] text-[#f7ca14] shadow-sm">
-            <span className="text-lg font-extrabold">N</span>
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#0a3566]/10 bg-white p-1 shadow-sm">
+            <img
+              src="/logo-unnes-emblem.png"
+              alt="Logo UNNES"
+              className="h-full w-full object-contain"
+            />
           </div>
           <div>
-            <span className="text-lg font-extrabold tracking-tight text-[#022638]">Nesstip</span>
-            <span className="ml-2 rounded-md bg-[#f7ca14] px-2 py-0.5 text-[10px] font-extrabold text-[#022638]">
-              UNNES
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-lg font-extrabold tracking-tight text-[#022638]">Nesstip</span>
+              <span className="rounded-md bg-[#f7ca14] px-2 py-0.5 text-[10px] font-extrabold text-[#022638]">
+                UNNES
+              </span>
+            </div>
+            <p className="text-[11px] font-medium text-slate-500">Universitas Negeri Semarang</p>
           </div>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0a3566]/15 bg-white px-3 py-1.5 text-xs font-bold text-[#0a3566]">

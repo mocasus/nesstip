@@ -320,7 +320,7 @@ export function OrderDetailModal({ order, profile, onClose, onUpdateOrder, onToa
                   </div>
                   <a
                     href={dynamicQris.dataUrl}
-                    download={`QRIS-Nesstip-${order.id}.png`}
+                    download={`QRIS-Nesstip-${order.id}.gif`}
                     className="anim-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#0a3566]/20 bg-white px-3 text-xs font-bold text-[#0a3566]"
                   >
                     <Download className="h-3.5 w-3.5" /> Simpan gambar QRIS

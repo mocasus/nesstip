@@ -62,15 +62,16 @@ export function buildDynamicQris(staticPayload, amountIdr) {
   const amount = Math.max(0, Math.round(Number(amountIdr) || 0));
   if (amount <= 0) return clean;
 
-  // Strip existing CRC value after "6304"
-  const crcIdx = clean.lastIndexOf('6304');
-  const body = crcIdx >= 0 ? clean.slice(0, crcIdx) : clean;
+  // Strip existing CRC trailer ("6304XXXX") safely from the end of the payload
+  const tailIdx = clean.lastIndexOf('6304');
+  const body = tailIdx >= 0 && clean.length - tailIdx === 8 ? clean.slice(0, tailIdx) : clean;
   const tags = parseTlv(body);
   if (!tags.length) {
     throw new Error('Gagal membaca struktur TLV QRIS.');
   }
 
   const out = [];
+  const hasExistingAmount = tags.some((t) => t.id === '54');
   let amountWritten = false;
   let merchantName = '';
 
@@ -84,14 +85,16 @@ export function buildDynamicQris(staticPayload, amountIdr) {
     }
 
     if (tag.id === '54') {
-      out.push(serializeTag('54', String(amount)));
-      amountWritten = true;
+      if (!amountWritten) {
+        out.push(serializeTag('54', String(amount)));
+        amountWritten = true;
+      }
       continue;
     }
 
-    // Place Tag 54 cleanly right after Tag 53 (Currency 360) if not present yet
+    // Place Tag 54 cleanly right after Tag 53 (Currency 360) only if no Tag 54 exists yet
     out.push(serializeTag(tag.id, tag.value));
-    if (tag.id === '53' && !amountWritten) {
+    if (tag.id === '53' && !hasExistingAmount && !amountWritten) {
       out.push(serializeTag('54', String(amount)));
       amountWritten = true;
     }
