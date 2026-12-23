@@ -225,7 +225,7 @@ export function LandingView({
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="nama@students.unnes.ac.id"
-                        className="h-12 w-full flex-1 rounded-xl border border-slate-300 bg-white px-4 text-sm text-[#022638] outline-none placeholder:text-slate-400 focus:border-[#0a3566] focus:ring-2 focus:ring-[#0a3566]/10"
+                        className="h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm text-[#022638] outline-none placeholder:text-slate-400 focus:border-[#0a3566] focus:ring-2 focus:ring-[#0a3566]/10 sm:flex-1"
                       />
                       <button
                         type="submit"
@@ -245,7 +245,7 @@ export function LandingView({
                           value={otpCode}
                           onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
                           placeholder="Kode OTP 6 digit"
-                          className="num h-12 flex-1 rounded-xl border border-slate-300 bg-white px-4 text-sm tracking-[0.18em] outline-none focus:border-[#0a3566] focus:ring-2 focus:ring-[#0a3566]/10"
+                          className="num h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm tracking-[0.18em] outline-none focus:border-[#0a3566] focus:ring-2 focus:ring-[#0a3566]/10 sm:flex-1"
                         />
                         <button
                           type="submit"
