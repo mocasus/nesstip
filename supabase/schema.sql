@@ -238,6 +238,15 @@ begin
   end if;
 end $$;
 
+-- Migrasi v2: Koordinat peta Leaflet & payload QRIS Dinamis EMVCo
+alter table public.profiles add column if not exists qris_payload text not null default '';
+alter table public.orders add column if not exists driver_qris_payload text not null default '';
+alter table public.orders add column if not exists pickup_lat double precision;
+alter table public.orders add column if not exists pickup_lng double precision;
+alter table public.orders add column if not exists dropoff_lat double precision;
+alter table public.orders add column if not exists dropoff_lng double precision;
+alter table public.orders add column if not exists distance_km real not null default 0;
+
 -- =========================================================================
 -- CARA JADIKAN DIRIMU ADMIN PERTAMA (jalankan setelah login Google sekali):
 -- update public.profiles set role = 'admin', driver_status = 'approved'

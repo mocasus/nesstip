@@ -1,3 +1,20 @@
+export const UNNES_CENTER = { lat: -7.0505, lng: 110.3924 };
+
+export const UNNES_SPOTS = [
+  { id: 'rektorat', label: 'Rektorat / Utama', area: 'Kampus UNNES', lat: -7.0505, lng: 110.3924 },
+  { id: 'fmipa', label: 'FMIPA (D6)', area: 'Kampus UNNES', lat: -7.0522, lng: 110.3901 },
+  { id: 'fbs', label: 'FBS (B)', area: 'Kampus UNNES', lat: -7.0493, lng: 110.3903 },
+  { id: 'fis', label: 'FIS / FH', area: 'Kampus UNNES', lat: -7.0497, lng: 110.3941 },
+  { id: 'ft', label: 'FT (Teknik)', area: 'Kampus UNNES', lat: -7.0531, lng: 110.3947 },
+  { id: 'fe', label: 'FEB / Ekonomi', area: 'Kampus UNNES', lat: -7.0518, lng: 110.3963 },
+  { id: 'fik', label: 'FIK / Lap. Pancasila', area: 'Kampus UNNES', lat: -7.0481, lng: 110.3960 },
+  { id: 'sekaran', label: 'Sekaran / Gg. Mangga', area: 'Sekaran', lat: -7.0454, lng: 110.3919 },
+  { id: 'banaran', label: 'Banaran / Gg. Pete', area: 'Banaran', lat: -7.0558, lng: 110.3991 },
+  { id: 'patemon', label: 'Patemon', area: 'Patemon', lat: -7.0616, lng: 110.3886 },
+  { id: 'kalisegoro', label: 'Kalisegoro', area: 'Kalisegoro', lat: -7.0419, lng: 110.3845 },
+  { id: 'nowosari', label: 'Nowosari / Sampangan', area: 'Nowosari', lat: -7.0315, lng: 110.3972 }
+];
+
 export const DEFAULT_ZONES = [
   { id: 'kampus', name: 'Kampus UNNES (Fakultas / Rektorat)', area_group: 'Inti', base_fare: 4000, jastip_fee: 5000, sort_order: 1, active: true },
   { id: 'sekaran', name: 'Sekaran / Gang Mangga / Gang Pisang', area_group: 'Sekaran', base_fare: 5000, jastip_fee: 6000, sort_order: 2, active: true },
@@ -10,29 +27,55 @@ export const DEFAULT_ZONES = [
 ];
 
 export const ORDER_STATUS_META = {
-  open: { label: 'Mencari Driver', short: 'Terbuka', color: 'bg-amber-50 text-amber-800 border-amber-200' },
-  accepted: { label: 'Diterima Driver', short: 'Diterima', color: 'bg-sky-50 text-sky-800 border-sky-200' },
-  heading: { label: 'Menuju Lokasi', short: 'Otw Jemput', color: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
-  in_progress: { label: 'Sedang Berjalan', short: 'Berjalan', color: 'bg-teal-50 text-teal-800 border-teal-200' },
+  open: { label: 'Mencari driver', short: 'Terbuka', color: 'bg-amber-50 text-amber-900 border-amber-300' },
+  accepted: { label: 'Diterima driver', short: 'Diterima', color: 'bg-sky-50 text-sky-900 border-sky-200' },
+  heading: { label: 'Menuju lokasi', short: 'Otw', color: 'bg-indigo-50 text-indigo-900 border-indigo-200' },
+  in_progress: { label: 'Sedang berjalan', short: 'Berjalan', color: 'bg-blue-50 text-[#0a3566] border-blue-200' },
   completed: { label: 'Selesai', short: 'Selesai', color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
   cancelled: { label: 'Dibatalkan', short: 'Batal', color: 'bg-rose-50 text-rose-700 border-rose-200' }
 };
 
 export const PAYMENT_STATUS_META = {
-  unpaid: { label: 'Belum Dibayar', color: 'bg-stone-100 text-stone-700 border-stone-200' },
-  pending_verification: { label: 'Menunggu Konfirmasi', color: 'bg-amber-50 text-amber-800 border-amber-200' },
+  unpaid: { label: 'Belum bayar', color: 'bg-slate-100 text-slate-700 border-slate-200' },
+  pending_verification: { label: 'Cek bukti', color: 'bg-amber-50 text-amber-900 border-amber-300' },
   paid: { label: 'Lunas', color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  rejected: { label: 'Bukti Ditolak', color: 'bg-rose-50 text-rose-700 border-rose-200' }
+  rejected: { label: 'Ditolak', color: 'bg-rose-50 text-rose-700 border-rose-200' }
 };
 
 export const POPULAR_JASTIP_SPOTS = [
-  'Kantin FMIPA / FBS / FIS',
-  'Warmindo / Burjo Sekaran',
-  'Indomaret / Alfamart Banaran',
-  'Mie Gacoan / Mixue Sekaran',
-  'Fotokopi & Print Gang Mangga',
-  'Pasar / Apotek Gunungpati'
+  'Mie Gacoan Sekaran',
+  'Burjo / Warmindo Sekaran',
+  'Indomaret Banaran',
+  'Mixue Sekaran',
+  'Print Gg. Mangga',
+  'Kantin FMIPA'
 ];
+
+export function calcDistanceKm(a, b) {
+  if (!a || !b || !Number.isFinite(a.lat) || !Number.isFinite(b.lat)) return 0;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h =
+    sinLat * sinLat +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinLng * sinLng;
+  const straight = 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  // Road factor ~1.28x for Sekaran/Gunungpati hills
+  return Math.max(0.2, +(straight * 1.28).toFixed(1));
+}
+
+export function estimateFeeFromDistance(serviceType, distanceKm) {
+  const d = Math.max(0, Number(distanceKm) || 0);
+  if (serviceType === 'jastip') {
+    if (d <= 1.2) return 5000;
+    return Math.round((5000 + (d - 1.2) * 2000) / 1000) * 1000;
+  }
+  if (d <= 1.0) return 4000;
+  return Math.round((4000 + (d - 1.0) * 2000) / 1000) * 1000;
+}
 
 export function fmtRp(value) {
   return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.max(0, Math.round(Number(value) || 0)));
@@ -51,17 +94,6 @@ export function fmtDateRelative(ts) {
   const diffHr = Math.floor(diffMin / 60);
   if (diffHr < 24) return `${diffHr} jam lalu`;
   return new Date(ts).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
-}
-
-export function estimateFee({ serviceType, pickupZoneId, dropoffZoneId, zones = DEFAULT_ZONES }) {
-  const pickup = zones.find((z) => z.id === pickupZoneId || z.name === pickupZoneId) || zones[0];
-  const dropoff = zones.find((z) => z.id === dropoffZoneId || z.name === dropoffZoneId) || zones[1] || zones[0];
-  if (serviceType === 'jastip') {
-    return Math.max(pickup?.jastip_fee || 5000, dropoff?.jastip_fee || 5000);
-  }
-  const maxBase = Math.max(pickup?.base_fare || 4000, dropoff?.base_fare || 4000);
-  const sameZone = pickup?.id === dropoff?.id;
-  return sameZone ? Math.max(4000, maxBase - 1000) : maxBase;
 }
 
 export function makeId(prefix = 'ns') {

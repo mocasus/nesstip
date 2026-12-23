@@ -1,175 +1,16 @@
 import { DEFAULT_ZONES, makeId } from '../data/unnes';
 import { isSupabaseConfigured, supabase } from './supabase';
 
-const DEMO_STORE_KEY = 'nesstip.demo.v1';
-
 const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').trim().toLowerCase();
 
-function createSeedDemo() {
-  const now = new Date().toISOString();
-  const demoCustomer = {
-    id: 'demo-customer',
-    email: 'nisa@students.unnes.ac.id',
-    full_name: 'Nisa Azzahra',
-    avatar_url: '',
-    phone: '081234567890',
-    role: 'customer',
-    driver_status: 'none',
-    vehicle_info: '',
-    bio: 'Mahasiswi FBS UNNES',
-    qris_url: '',
-    is_online: true,
-    rating_avg: 5.0,
-    rating_count: 4
-  };
-  const demoDriver = {
-    id: 'demo-driver',
-    email: 'raka@students.unnes.ac.id',
-    full_name: 'Raka Pratama',
-    avatar_url: '',
-    phone: '082198765432',
-    role: 'driver',
-    driver_status: 'approved',
-    vehicle_info: 'Honda Beat Hitam · H 4821 AB',
-    bio: 'Siap anjem & jastip Sekaran–Kampus tiap sore',
-    qris_url: '',
-    is_online: true,
-    rating_avg: 4.9,
-    rating_count: 27
-  };
-  const demoPending = {
-    id: 'demo-pending',
-    email: 'dimas@students.unnes.ac.id',
-    full_name: 'Dimas Saputra',
-    avatar_url: '',
-    phone: '085712341234',
-    role: 'customer',
-    driver_status: 'pending',
-    vehicle_info: 'Vario 125 Putih · H 3319 KL',
-    bio: 'Anak kos Banaran, aktif jam 07.00–21.00',
-    qris_url: '',
-    is_online: true,
-    rating_avg: 5.0,
-    rating_count: 0
-  };
-  const demoAdmin = {
-    id: 'demo-admin',
-    email: 'admin@nesstip.id',
-    full_name: 'Owner Nesstip',
-    avatar_url: '',
-    phone: '081122334455',
-    role: 'admin',
-    driver_status: 'approved',
-    vehicle_info: 'Admin Kampus UNNES',
-    bio: 'Pengelola Nesstip',
-    qris_url: '',
-    is_online: true,
-    rating_avg: 5.0,
-    rating_count: 10
-  };
-
-  return {
-    profiles: [demoCustomer, demoDriver, demoPending, demoAdmin],
-    zones: [...DEFAULT_ZONES],
-    orders: [
-      {
-        id: 'ns_demo_1',
-        customer_id: 'demo-customer',
-        customer_name: 'Nisa Azzahra',
-        customer_avatar: '',
-        driver_id: 'demo-driver',
-        driver_name: 'Raka Pratama',
-        driver_qris_url: '',
-        service_type: 'jastip',
-        pickup_zone: 'Sekaran / Gang Mangga / Gang Pisang',
-        pickup_detail: 'Mie Gacoan Sekaran',
-        dropoff_zone: 'Banaran / Gang Pete / Gang Waru',
-        dropoff_detail: 'Kos Melati Gang Pete No. 12',
-        item_notes: 'Mie Gacoan Lv 2 (1), Udang Keju (1), Es Teklek (1)',
-        service_fee: 6000,
-        item_budget: 28000,
-        total_price: 34000,
-        payment_method: 'qris',
-        payment_status: 'unpaid',
-        payment_proof_url: '',
-        status: 'accepted',
-        rating: null,
-        review: '',
-        created_at: new Date(Date.now() - 18 * 60000).toISOString(),
-        updated_at: now
-      },
-      {
-        id: 'ns_demo_2',
-        customer_id: 'demo-customer',
-        customer_name: 'Nisa Azzahra',
-        customer_avatar: '',
-        driver_id: null,
-        driver_name: '',
-        driver_qris_url: '',
-        service_type: 'anjem',
-        pickup_zone: 'Kampus UNNES (Fakultas / Rektorat)',
-        pickup_detail: 'Gedung D6 FMIPA',
-        dropoff_zone: 'Patemon / Gang Kedungmundu',
-        dropoff_detail: 'Indomaret Patemon',
-        item_notes: 'Minta helm bawa 1 ya kak, buru-buru jam kuliah',
-        service_fee: 7000,
-        item_budget: 0,
-        total_price: 7000,
-        payment_method: 'qris',
-        payment_status: 'unpaid',
-        payment_proof_url: '',
-        status: 'open',
-        rating: null,
-        review: '',
-        created_at: new Date(Date.now() - 6 * 60000).toISOString(),
-        updated_at: now
-      }
-    ],
-    messages: [
-      {
-        id: 'msg_demo_1',
-        order_id: 'ns_demo_1',
-        sender_id: 'demo-driver',
-        sender_name: 'Raka Pratama',
-        sender_role: 'driver',
-        body: 'Siap kak Nisa, saya sudah antre di Gacoan Sekaran ya. Estimasi 10 menit.',
-        created_at: new Date(Date.now() - 14 * 60000).toISOString()
-      },
-      {
-        id: 'msg_demo_2',
-        order_id: 'ns_demo_1',
-        sender_id: 'demo-customer',
-        sender_name: 'Nisa Azzahra',
-        sender_role: 'customer',
-        body: 'Siap kak, nanti aku transfer QRIS & upload buktinya di sini ya!',
-        created_at: new Date(Date.now() - 11 * 60000).toISOString()
-      }
-    ]
-  };
-}
-
-export function loadDemoState() {
-  try {
-    const raw = localStorage.getItem(DEMO_STORE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {
-    // ignore
-  }
-  const seed = createSeedDemo();
-  saveDemoState(seed);
-  return seed;
-}
-
-export function saveDemoState(state) {
-  try {
-    localStorage.setItem(DEMO_STORE_KEY, JSON.stringify(state));
-  } catch {
-    // ignore
+function requireSupabase() {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Supabase belum dikonfigurasi. Isi VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY di Vercel / .env.local.');
   }
 }
 
 export async function signInWithGoogle() {
-  if (!supabase) throw new Error('Supabase belum dikonfigurasi.');
+  requireSupabase();
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
@@ -185,10 +26,9 @@ export async function signOutAccount() {
 }
 
 export async function getOrCreateProfile(user) {
-  if (!supabase || !user) return null;
+  requireSupabase();
   const { data } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (data) {
-    // Auto-elevate matching VITE_ADMIN_EMAIL if configured
     if (ADMIN_EMAIL && data.email?.toLowerCase() === ADMIN_EMAIL && data.role !== 'admin') {
       const { data: promoted } = await supabase
         .from('profiles')
@@ -217,13 +57,11 @@ export async function getOrCreateProfile(user) {
 }
 
 export async function fetchInitialData() {
-  if (!isSupabaseConfigured) {
-    return loadDemoState();
-  }
+  requireSupabase();
   const [zonesRes, ordersRes, profilesRes] = await Promise.all([
     supabase.from('zones').select('*').order('sort_order', { ascending: true }),
-    supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(100),
-    supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(100)
+    supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(120),
+    supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(120)
   ]);
 
   return {
@@ -234,11 +72,7 @@ export async function fetchInitialData() {
 }
 
 export async function fetchOrderMessages(orderId) {
-  if (!orderId) return [];
-  if (!isSupabaseConfigured) {
-    const demo = loadDemoState();
-    return demo.messages.filter((m) => m.order_id === orderId);
-  }
+  if (!orderId || !supabase) return [];
   const { data } = await supabase
     .from('order_messages')
     .select('*')
@@ -248,6 +82,7 @@ export async function fetchOrderMessages(orderId) {
 }
 
 export async function createOrder(payload) {
+  requireSupabase();
   const row = {
     id: makeId('ns'),
     ...payload,
@@ -258,83 +93,67 @@ export async function createOrder(payload) {
     updated_at: new Date().toISOString()
   };
 
-  if (!isSupabaseConfigured) {
-    const demo = loadDemoState();
-    demo.orders.unshift(row);
-    saveDemoState(demo);
-    return row;
+  let res = await supabase.from('orders').insert(row).select('*').single();
+  // Safe fallback if v2 map/qris columns haven't been migrated yet
+  if (res.error && /column .* does not exist/i.test(res.error.message || '')) {
+    const legacyRow = { ...row };
+    delete legacyRow.driver_qris_payload;
+    delete legacyRow.pickup_lat;
+    delete legacyRow.pickup_lng;
+    delete legacyRow.dropoff_lat;
+    delete legacyRow.dropoff_lng;
+    delete legacyRow.distance_km;
+    res = await supabase.from('orders').insert(legacyRow).select('*').single();
   }
-  const { data, error } = await supabase.from('orders').insert(row).select('*').single();
-  if (error) throw error;
-  return data;
+  if (res.error) throw res.error;
+  return res.data;
 }
 
 export async function updateOrder(orderId, patch) {
+  requireSupabase();
   const nextPatch = { ...patch, updated_at: new Date().toISOString() };
-  if (!isSupabaseConfigured) {
-    const demo = loadDemoState();
-    let updated = null;
-    demo.orders = demo.orders.map((o) => {
-      if (o.id !== orderId) return o;
-      updated = { ...o, ...nextPatch };
-      return updated;
-    });
-    saveDemoState(demo);
-    return updated;
+  let res = await supabase.from('orders').update(nextPatch).eq('id', orderId).select('*').single();
+  if (res.error && /column .* does not exist/i.test(res.error.message || '')) {
+    const legacyPatch = { ...nextPatch };
+    delete legacyPatch.driver_qris_payload;
+    res = await supabase.from('orders').update(legacyPatch).eq('id', orderId).select('*').single();
   }
-  const { data, error } = await supabase.from('orders').update(nextPatch).eq('id', orderId).select('*').single();
-  if (error) throw error;
-  return data;
+  if (res.error) throw res.error;
+  return res.data;
 }
 
 export async function sendOrderMessage({ orderId, sender, body }) {
+  requireSupabase();
   const row = {
     id: makeId('msg'),
     order_id: orderId,
     sender_id: sender.id,
     sender_name: sender.full_name,
-    sender_role: sender.role === 'driver' || sender.driver_status === 'approved' ? 'driver' : sender.role === 'admin' ? 'admin' : 'customer',
+    sender_role: sender.role === 'admin' ? 'admin' : sender.driver_status === 'approved' ? 'driver' : 'customer',
     body: body.trim().slice(0, 600),
     created_at: new Date().toISOString()
   };
   if (!row.body) return null;
-
-  if (!isSupabaseConfigured) {
-    const demo = loadDemoState();
-    demo.messages.push(row);
-    saveDemoState(demo);
-    return row;
-  }
   const { data, error } = await supabase.from('order_messages').insert(row).select('*').single();
   if (error) throw error;
   return data;
 }
 
 export async function updateProfile(profileId, patch) {
+  requireSupabase();
   const nextPatch = { ...patch, updated_at: new Date().toISOString() };
-  if (!isSupabaseConfigured) {
-    const demo = loadDemoState();
-    let updated = null;
-    demo.profiles = demo.profiles.map((p) => {
-      if (p.id !== profileId) return p;
-      updated = { ...p, ...nextPatch };
-      return updated;
-    });
-    saveDemoState(demo);
-    return updated;
+  let res = await supabase.from('profiles').update(nextPatch).eq('id', profileId).select('*').single();
+  if (res.error && /column .* does not exist/i.test(res.error.message || '')) {
+    const legacyPatch = { ...nextPatch };
+    delete legacyPatch.qris_payload;
+    res = await supabase.from('profiles').update(legacyPatch).eq('id', profileId).select('*').single();
   }
-  const { data, error } = await supabase.from('profiles').update(nextPatch).eq('id', profileId).select('*').single();
-  if (error) throw error;
-  return data;
+  if (res.error) throw res.error;
+  return res.data;
 }
 
 export async function updateZone(zoneId, patch) {
-  if (!isSupabaseConfigured) {
-    const demo = loadDemoState();
-    demo.zones = demo.zones.map((z) => (z.id === zoneId ? { ...z, ...patch } : z));
-    saveDemoState(demo);
-    return demo.zones.find((z) => z.id === zoneId);
-  }
+  requireSupabase();
   const { data, error } = await supabase.from('zones').update(patch).eq('id', zoneId).select('*').single();
   if (error) throw error;
   return data;
@@ -369,8 +188,8 @@ export async function fileToCompressedDataUrl(file, maxDim = 900, quality = 0.78
 }
 
 export async function uploadImage(bucket, file, prefix = 'img') {
+  requireSupabase();
   const { blob, dataUrl } = await fileToCompressedDataUrl(file);
-  if (!isSupabaseConfigured) return dataUrl;
   const path = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.webp`;
   const { error } = await supabase.storage.from(bucket).upload(path, blob, {
     contentType: 'image/webp',

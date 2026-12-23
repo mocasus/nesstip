@@ -1,12 +1,20 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
 @theme {
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --color-campus: #0f5c4d;
-  --color-campus-dark: #0a463a;
-  --color-campus-light: #e7f3ef;
-  --color-sun: #e89d1e;
-  --color-sun-light: #fff6e5;
+  --color-unnes-navy: #0a3566;
+  --color-unnes-deep: #022638;
+  --color-unnes-gold: #f7ca14;
+  --color-unnes-gold-soft: #f8ce31;
+  --color-unnes-ink: #333333;
+  --color-unnes-canvas: #f5f7fa;
+}
+
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer base {
@@ -18,13 +26,20 @@
   }
 
   body {
-    background-color: #f6f7f4;
-    color: #14201d;
+    background-color: #f5f7fa;
+    color: #022638;
+    -webkit-font-smoothing: antialiased;
   }
 
   button {
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 2px solid #f7ca14;
+    outline-offset: 2px;
   }
 }
 
@@ -32,10 +47,22 @@
   font-variant-numeric: tabular-nums;
 }
 
-@keyframes fadeUp {
+/* Purposeful GPU-only UI transitions (transform & opacity) */
+@keyframes dialogIn {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
   }
   to {
     opacity: 1;
@@ -43,12 +70,105 @@
   }
 }
 
-.animate-fade-up {
-  animation: fadeUp 280ms cubic-bezier(0.23, 1, 0.32, 1) both;
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes pulseRing {
+  0% { transform: scale(1); opacity: 0.75; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+.anim-fade {
+  animation: fadeIn 180ms var(--ease-out) both;
+}
+
+.anim-dialog {
+  animation: dialogIn 240ms var(--ease-out) both;
+}
+
+@media (max-width: 639px) {
+  .anim-dialog {
+    animation: sheetIn 280ms var(--ease-drawer) both;
+  }
+}
+
+.anim-press {
+  transition: transform 120ms var(--ease-out), background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+}
+
+.anim-press:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card-hover {
+    transition: transform 180ms var(--ease-out), border-color 160ms var(--ease-out), box-shadow 180ms var(--ease-out);
+  }
+  .card-hover:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 26px -16px rgba(2, 38, 56, 0.28);
+  }
+}
+
+/* Custom Leaflet pin icons */
+.nesstip-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 11px;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(2, 38, 56, 0.35);
+}
+
+.nesstip-pin.pickup {
+  background: #0a3566;
+  color: #f7ca14;
+}
+
+.nesstip-pin.dropoff {
+  background: #f7ca14;
+  color: #022638;
+}
+
+.leaflet-container {
+  font-family: var(--font-sans);
+  z-index: 1;
+}
+
+.pin-pulse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 2px solid #f7ca14;
+  animation: pulseRing 1.9s ease-out infinite;
+  pointer-events: none;
+}
+
+/* Toast transition */
+.nesstip-toast {
+  transition: transform 220ms var(--ease-out), opacity 180ms var(--ease-out);
+  animation: dialogIn 200ms var(--ease-out) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-up {
-    animation: none;
+  .anim-dialog,
+  .anim-fade,
+  .nesstip-toast {
+    animation-name: fadeIn !important;
+    animation-duration: 150ms !important;
+  }
+  .pin-pulse::after {
+    animation: none !important;
+  }
+  .anim-press,
+  .card-hover {
+    transition-property: background-color, border-color, color, opacity !important;
   }
 }

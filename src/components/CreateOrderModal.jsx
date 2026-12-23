@@ -1,43 +1,77 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bike, MapPin, QrCode, ShoppingBag, Wallet, X } from 'lucide-react';
-import { estimateFee, fmtRp, POPULAR_JASTIP_SPOTS } from '../data/unnes';
+import {
+  calcDistanceKm,
+  estimateFeeFromDistance,
+  fmtRp,
+  POPULAR_JASTIP_SPOTS,
+  UNNES_SPOTS
+} from '../data/unnes';
+import { UnnesMapPicker } from './UnnesMapPicker';
 
-export function CreateOrderModal({ open, initialType = 'anjem', zones, onClose, onSubmit }) {
+export function CreateOrderModal({ open, initialType = 'anjem', onClose, onSubmit, onToast }) {
   const [serviceType, setServiceType] = useState(initialType);
-  const [pickupZoneId, setPickupZoneId] = useState(zones[0]?.id || 'kampus');
-  const [pickupDetail, setPickupDetail] = useState('');
-  const [dropoffZoneId, setDropoffZoneId] = useState(zones[1]?.id || 'sekaran');
-  const [dropoffDetail, setDropoffDetail] = useState('');
-  const [itemNotes, setItemNotes] = useState('');
+  const [activeTarget, setActiveTarget] = useState('pickup');
+  const [pickup, setPickup] = useState(UNNES_SPOTS[1]); // FMIPA
+  const [dropoff, setDropoff] = useState(UNNES_SPOTS[7]); // Sekaran
+  const [note, setNote] = useState('');
   const [itemBudget, setItemBudget] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('qris');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  useMemo(() => {
+  useEffect(() => {
     if (open) {
       setServiceType(initialType);
+      setActiveTarget('pickup');
       setError('');
     }
   }, [open, initialType]);
 
   if (!open) return null;
 
-  const serviceFee = estimateFee({ serviceType, pickupZoneId, dropoffZoneId, zones });
+  const distanceKm = calcDistanceKm(pickup, dropoff);
+  const serviceFee = estimateFeeFromDistance(serviceType, distanceKm);
   const budget = serviceType === 'jastip' ? Math.max(0, parseInt(String(itemBudget).replace(/\D/g, '') || '0', 10)) : 0;
   const totalPrice = serviceFee + budget;
 
-  const pickupZone = zones.find((z) => z.id === pickupZoneId) || zones[0];
-  const dropoffZone = zones.find((z) => z.id === dropoffZoneId) || zones[1] || zones[0];
+  const handlePickPoint = (target, point) => {
+    if (target === 'pickup') {
+      setPickup(point);
+      setActiveTarget('dropoff');
+    } else {
+      setDropoff(point);
+    }
+  };
+
+  const handleUseGps = () => {
+    if (!navigator.geolocation) {
+      onToast?.('GPS tidak tersedia di browser ini.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const point = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          label: 'Lokasi GPS saya',
+          area: 'GPS'
+        };
+        handlePickPoint(activeTarget, point);
+        onToast?.(`Titik ${activeTarget === 'pickup' ? 'A' : 'B'} diatur ke lokasimu.`);
+      },
+      () => onToast?.('Izin lokasi ditolak. Ketuk peta untuk memilih titik.')
+    );
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!pickupDetail.trim() || !dropoffDetail.trim()) {
-      setError('Detail titik jemput dan tujuan wajib diisi ya.');
+    if (!pickup?.lat || !dropoff?.lat) {
+      setError('Pilih titik jemput dan tujuan di peta dulu.');
       return;
     }
-    if (serviceType === 'jastip' && !itemNotes.trim()) {
-      setError('Tuliskan daftar barang/makanan yang dititipkan.');
+    if (serviceType === 'jastip' && !note.trim()) {
+      setError('Tuliskan barang/makanan yang mau dititipkan.');
       return;
     }
     setBusy(true);
@@ -45,19 +79,22 @@ export function CreateOrderModal({ open, initialType = 'anjem', zones, onClose, 
     try {
       await onSubmit({
         service_type: serviceType,
-        pickup_zone: pickupZone?.name || pickupZoneId,
-        pickup_detail: pickupDetail.trim(),
-        dropoff_zone: dropoffZone?.name || dropoffZoneId,
-        dropoff_detail: dropoffDetail.trim(),
-        item_notes: itemNotes.trim(),
+        pickup_zone: pickup.area || 'UNNES',
+        pickup_detail: pickup.label || 'Titik A',
+        dropoff_zone: dropoff.area || 'UNNES',
+        dropoff_detail: dropoff.label || 'Titik B',
+        pickup_lat: pickup.lat,
+        pickup_lng: pickup.lng,
+        dropoff_lat: dropoff.lat,
+        dropoff_lng: dropoff.lng,
+        distance_km: distanceKm,
+        item_notes: note.trim(),
         service_fee: serviceFee,
         item_budget: budget,
         total_price: totalPrice,
         payment_method: paymentMethod
       });
-      setPickupDetail('');
-      setDropoffDetail('');
-      setItemNotes('');
+      setNote('');
       setItemBudget('');
       onClose();
     } catch (err) {
@@ -68,199 +105,176 @@ export function CreateOrderModal({ open, initialType = 'anjem', zones, onClose, 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
-      <div className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
-        <div className="flex items-center justify-between border-b border-stone-100 px-5 py-4">
-          <h2 className="text-base font-extrabold text-[#14201d]">Buat Pesanan Baru</h2>
+    <div className="anim-fade fixed inset-0 z-50 flex items-end justify-center bg-[#022638]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
+      <div className="anim-dialog flex max-h-[94vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
+        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+          <h2 className="text-base font-extrabold text-[#022638]">Pesan cepat</h2>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-stone-200 text-stone-500 hover:bg-stone-50"
+            className="anim-press flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto p-5">
-          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-stone-100 p-1">
+        <form onSubmit={handleSubmit} className="space-y-3.5 overflow-y-auto p-4 sm:p-5">
+          {/* Step 1: Toggle service */}
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#eef2f6] p-1">
             <button
               type="button"
               onClick={() => setServiceType('anjem')}
-              className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-all ${
-                serviceType === 'anjem' ? 'bg-[#0f5c4d] text-white shadow-sm' : 'text-stone-600'
+              className={`anim-press inline-flex h-10 items-center justify-center gap-2 rounded-xl text-sm font-extrabold ${
+                serviceType === 'anjem' ? 'bg-[#0a3566] text-white shadow-sm' : 'text-slate-600'
               }`}
             >
-              <Bike className="h-4 w-4" /> Anjem
+              <Bike className={`h-4 w-4 ${serviceType === 'anjem' ? 'text-[#f7ca14]' : ''}`} /> Anjem
             </button>
             <button
               type="button"
               onClick={() => setServiceType('jastip')}
-              className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-all ${
-                serviceType === 'jastip' ? 'bg-[#e89d1e] text-white shadow-sm' : 'text-stone-600'
+              className={`anim-press inline-flex h-10 items-center justify-center gap-2 rounded-xl text-sm font-extrabold ${
+                serviceType === 'jastip' ? 'bg-[#f7ca14] text-[#022638] shadow-sm' : 'text-slate-600'
               }`}
             >
               <ShoppingBag className="h-4 w-4" /> Jastip
             </button>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block space-y-1">
-              <span className="text-xs font-bold text-stone-600">
-                {serviceType === 'anjem' ? 'Zona Jemput' : 'Zona Toko / Beli'}
+          {/* Step 2: Interactive UNNES Map */}
+          <UnnesMapPicker
+            pickup={pickup}
+            dropoff={dropoff}
+            activeTarget={activeTarget}
+            onPickPoint={handlePickPoint}
+            onUseGps={handleUseGps}
+            height={210}
+          />
+
+          {/* Compact A / B selectors */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTarget('pickup')}
+              className={`anim-press rounded-2xl border p-2.5 text-left ${
+                activeTarget === 'pickup'
+                  ? 'border-[#0a3566] bg-[#e9eff6]'
+                  : 'border-slate-200 bg-white'
+              }`}
+            >
+              <span className="text-[10px] font-extrabold text-[#0a3566]">
+                A · {serviceType === 'anjem' ? 'Jemput' : 'Beli di'}
               </span>
-              <select
-                value={pickupZoneId}
-                onChange={(e) => setPickupZoneId(e.target.value)}
-                className="h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-medium outline-none focus:border-[#0f5c4d]"
-              >
-                {zones.map((z) => (
-                  <option key={z.id} value={z.id}>{z.name}</option>
-                ))}
-              </select>
-            </label>
-            <label className="block space-y-1">
-              <span className="text-xs font-bold text-stone-600">
-                {serviceType === 'anjem' ? 'Detail Titik Jemput' : 'Nama Toko / Tempat'}
-              </span>
-              <input
-                required
-                value={pickupDetail}
-                onChange={(e) => setPickupDetail(e.target.value)}
-                placeholder={serviceType === 'anjem' ? 'Contoh: Gedung D6 FMIPA' : 'Contoh: Gacoan Sekaran'}
-                className="h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm outline-none focus:border-[#0f5c4d]"
-              />
-            </label>
+              <div className="truncate text-xs font-bold text-[#022638]">{pickup?.label}</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTarget('dropoff')}
+              className={`anim-press rounded-2xl border p-2.5 text-left ${
+                activeTarget === 'dropoff'
+                  ? 'border-[#e0b208] bg-[#fff9db]'
+                  : 'border-slate-200 bg-white'
+              }`}
+            >
+              <span className="text-[10px] font-extrabold text-[#9a7200]">B · Antar ke</span>
+              <div className="truncate text-xs font-bold text-[#022638]">{dropoff?.label}</div>
+            </button>
           </div>
 
-          {serviceType === 'jastip' && (
-            <div className="flex flex-wrap gap-1.5">
-              {POPULAR_JASTIP_SPOTS.map((spot) => (
-                <button
-                  key={spot}
-                  type="button"
-                  onClick={() => setPickupDetail(spot)}
-                  className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-semibold text-stone-600 hover:border-[#e89d1e] hover:bg-amber-50 hover:text-amber-800"
-                >
-                  {spot}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block space-y-1">
-              <span className="text-xs font-bold text-stone-600">Zona Antar</span>
-              <select
-                value={dropoffZoneId}
-                onChange={(e) => setDropoffZoneId(e.target.value)}
-                className="h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm font-medium outline-none focus:border-[#0f5c4d]"
+          {/* Quick campus spot chips */}
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
+            {UNNES_SPOTS.slice(0, 9).map((spot) => (
+              <button
+                key={spot.id}
+                type="button"
+                onClick={() => handlePickPoint(activeTarget, spot)}
+                className="anim-press shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-[#333333] hover:border-[#0a3566] hover:bg-[#e9eff6]"
               >
-                {zones.map((z) => (
-                  <option key={z.id} value={z.id}>{z.name}</option>
-                ))}
-              </select>
-            </label>
-            <label className="block space-y-1">
-              <span className="text-xs font-bold text-stone-600">Detail Alamat Tujuan</span>
-              <input
-                required
-                value={dropoffDetail}
-                onChange={(e) => setDropoffDetail(e.target.value)}
-                placeholder="Contoh: Kos Melati Banaran No. 5"
-                className="h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm outline-none focus:border-[#0f5c4d]"
-              />
-            </label>
+                {spot.label}
+              </button>
+            ))}
           </div>
 
+          {/* Step 3: Simple note & budget */}
           {serviceType === 'jastip' ? (
-            <div className="space-y-3">
-              <label className="block space-y-1">
-                <span className="text-xs font-bold text-stone-600">Daftar Titipan *</span>
-                <textarea
+            <div className="space-y-2">
+              <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+                {POPULAR_JASTIP_SPOTS.map((spot) => (
+                  <button
+                    key={spot}
+                    type="button"
+                    onClick={() => setPickup((prev) => ({ ...prev, label: spot }))}
+                    className="shrink-0 rounded-full bg-[#fff6cf] px-2.5 py-1 text-[11px] font-bold text-[#755800]"
+                  >
+                    {spot}
+                  </button>
+                ))}
+              </div>
+              <div className="grid gap-2 sm:grid-cols-[1.5fr_0.8fr]">
+                <input
                   required
-                  rows={2}
-                  value={itemNotes}
-                  onChange={(e) => setItemNotes(e.target.value)}
-                  placeholder="Contoh: Mie Gacoan Lv 2 (1), Es Teklek (1), tanpa bawang goreng..."
-                  className="w-full rounded-xl border border-stone-300 bg-white p-3 text-sm outline-none focus:border-[#0f5c4d]"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Mau nitip apa? (cth: Gacoan Lv 2 + Es Teklek)"
+                  className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#0a3566]"
                 />
-              </label>
-              <label className="block space-y-1">
-                <span className="text-xs font-bold text-stone-600">Estimasi Harga Barang (Rp)</span>
                 <input
                   inputMode="numeric"
                   value={itemBudget}
                   onChange={(e) => setItemBudget(e.target.value.replace(/\D/g, '').slice(0, 7))}
-                  placeholder="Contoh: 25000"
-                  className="num h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm outline-none focus:border-[#0f5c4d]"
+                  placeholder="Harga barang (Rp)"
+                  className="num h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#0a3566]"
                 />
-              </label>
+              </div>
             </div>
           ) : (
-            <label className="block space-y-1">
-              <span className="text-xs font-bold text-stone-600">Catatan untuk Driver (Opsional)</span>
-              <input
-                value={itemNotes}
-                onChange={(e) => setItemNotes(e.target.value)}
-                placeholder="Contoh: Bawa helm 1 ya kak, pakai jaket merah"
-                className="h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm outline-none focus:border-[#0f5c4d]"
-              />
-            </label>
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Catatan opsional (cth: bawa helm 1, jaket hitam)"
+              className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#0a3566]"
+            />
           )}
 
-          <div className="space-y-1.5">
-            <span className="text-xs font-bold text-stone-600">Metode Pembayaran</span>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('qris')}
-                className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold ${
-                  paymentMethod === 'qris'
-                    ? 'border-[#0f5c4d] bg-[#e7f3ef] text-[#0f5c4d]'
-                    : 'border-stone-200 text-stone-600'
-                }`}
-              >
-                <QrCode className="h-4 w-4" /> QRIS + Upload Bukti
-              </button>
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('cod')}
-                className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold ${
-                  paymentMethod === 'cod'
-                    ? 'border-[#0f5c4d] bg-[#e7f3ef] text-[#0f5c4d]'
-                    : 'border-stone-200 text-stone-600'
-                }`}
-              >
-                <Wallet className="h-4 w-4" /> Bayar di Tempat
-              </button>
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-stone-200 bg-[#f6f7f4] p-3.5 text-sm space-y-1">
-            <div className="flex justify-between text-xs text-stone-600">
-              <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" /> Ongkir / Jasa</span>
-              <span className="num font-semibold">{fmtRp(serviceFee)}</span>
-            </div>
-            {serviceType === 'jastip' && (
-              <div className="flex justify-between text-xs text-stone-600">
-                <span>Estimasi Belanja</span>
-                <span className="num font-semibold">{fmtRp(budget)}</span>
-              </div>
-            )}
-            <div className="flex justify-between border-t border-stone-200 pt-1.5 text-sm font-extrabold text-[#0f5c4d]">
-              <span>Estimasi Total</span>
-              <span className="num">{fmtRp(totalPrice)}</span>
-            </div>
+          {/* Payment toggle */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setPaymentMethod('qris')}
+              className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border text-xs font-bold ${
+                paymentMethod === 'qris'
+                  ? 'border-[#0a3566] bg-[#e9eff6] text-[#0a3566]'
+                  : 'border-slate-200 text-slate-600'
+              }`}
+            >
+              <QrCode className="h-4 w-4" /> QRIS Dinamis
+            </button>
+            <button
+              type="button"
+              onClick={() => setPaymentMethod('cod')}
+              className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border text-xs font-bold ${
+                paymentMethod === 'cod'
+                  ? 'border-[#0a3566] bg-[#e9eff6] text-[#0a3566]'
+                  : 'border-slate-200 text-slate-600'
+              }`}
+            >
+              <Wallet className="h-4 w-4" /> Bayar di tempat
+            </button>
           </div>
 
           {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{error}</p>}
 
+          {/* Clear Summary CTA */}
           <button
             type="submit"
             disabled={busy}
-            className="h-12 w-full rounded-2xl bg-[#0f5c4d] text-sm font-extrabold text-white shadow-md shadow-[#0f5c4d]/20 transition-all hover:bg-[#0a463a] active:scale-[0.98] disabled:opacity-60"
+            className="anim-press flex h-13 w-full items-center justify-between rounded-2xl bg-[#0a3566] px-5 text-sm font-extrabold text-white shadow-lg shadow-[#0a3566]/20 hover:bg-[#022638] disabled:opacity-60"
           >
-            {busy ? 'Mengirim pesanan...' : 'Pesan Sekarang'}
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f7ca14]">
+              <MapPin className="h-3.5 w-3.5" /> {distanceKm} km
+            </span>
+            <span>{busy ? 'Mengirim...' : 'Pesan sekarang'}</span>
+            <span className="num text-base font-extrabold">{fmtRp(totalPrice)}</span>
           </button>
         </form>
       </div>
