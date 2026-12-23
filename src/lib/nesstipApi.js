@@ -1,4 +1,4 @@
-import { DEFAULT_ZONES, makeId } from '../data/unnes';
+import { DEFAULT_ZONES, isUnnesEmail, makeId } from '../data/unnes';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').trim().toLowerCase();
@@ -27,33 +27,59 @@ export async function signOutAccount() {
 
 export async function getOrCreateProfile(user) {
   requireSupabase();
+  const email = user.email || '';
+  const isAdmin = Boolean(ADMIN_EMAIL && email.toLowerCase() === ADMIN_EMAIL);
+  const isUnnes = isUnnesEmail(email);
+
   const { data } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (data) {
-    if (ADMIN_EMAIL && data.email?.toLowerCase() === ADMIN_EMAIL && data.role !== 'admin') {
-      const { data: promoted } = await supabase
-        .from('profiles')
-        .update({ role: 'admin', driver_status: 'approved' })
-        .eq('id', user.id)
-        .select('*')
-        .single();
-      return promoted || data;
+    const patch = {};
+    if (isAdmin && data.role !== 'admin') {
+      patch.role = 'admin';
+      patch.driver_status = 'approved';
+    } else if (isUnnes && data.driver_status !== 'rejected' && (data.driver_status !== 'approved' || !data.is_unnes_verified)) {
+      patch.is_unnes_verified = true;
+      if (data.driver_status === 'none' || data.driver_status === 'pending') {
+        patch.driver_status = 'approved';
+      }
+      if (data.role === 'customer') {
+        patch.role = 'driver';
+      }
+    }
+    if (Object.keys(patch).length > 0) {
+      let res = await supabase.from('profiles').update(patch).eq('id', user.id).select('*').single();
+      if (res.error && /column .* does not exist/i.test(res.error.message || '')) {
+        const legacyPatch = { ...patch };
+        delete legacyPatch.is_unnes_verified;
+        delete legacyPatch.is_admin_recommended;
+        if (Object.keys(legacyPatch).length > 0) {
+          res = await supabase.from('profiles').update(legacyPatch).eq('id', user.id).select('*').single();
+        }
+      }
+      return res.data || { ...data, ...patch };
     }
     return data;
   }
 
-  const email = user.email || '';
-  const isAdmin = ADMIN_EMAIL && email.toLowerCase() === ADMIN_EMAIL;
   const insertRow = {
     id: user.id,
     email,
     full_name: user.user_metadata?.full_name || user.user_metadata?.name || email.split('@')[0] || 'Mahasiswa UNNES',
     avatar_url: user.user_metadata?.avatar_url || user.user_metadata?.picture || '',
-    role: isAdmin ? 'admin' : 'customer',
-    driver_status: isAdmin ? 'approved' : 'none'
+    role: isAdmin ? 'admin' : isUnnes ? 'driver' : 'customer',
+    driver_status: isAdmin || isUnnes ? 'approved' : 'none',
+    is_unnes_verified: isUnnes,
+    is_admin_recommended: false
   };
-  const { data: created, error } = await supabase.from('profiles').upsert(insertRow).select('*').single();
-  if (error) throw error;
-  return created;
+  let createdRes = await supabase.from('profiles').upsert(insertRow).select('*').single();
+  if (createdRes.error && /column .* does not exist/i.test(createdRes.error.message || '')) {
+    const legacyRow = { ...insertRow };
+    delete legacyRow.is_unnes_verified;
+    delete legacyRow.is_admin_recommended;
+    createdRes = await supabase.from('profiles').upsert(legacyRow).select('*').single();
+  }
+  if (createdRes.error) throw createdRes.error;
+  return createdRes.data;
 }
 
 export async function fetchInitialData() {
@@ -98,6 +124,8 @@ export async function createOrder(payload) {
   if (res.error && /column .* does not exist/i.test(res.error.message || '')) {
     const legacyRow = { ...row };
     delete legacyRow.driver_qris_payload;
+    delete legacyRow.driver_is_unnes_verified;
+    delete legacyRow.driver_is_admin_recommended;
     delete legacyRow.pickup_lat;
     delete legacyRow.pickup_lng;
     delete legacyRow.dropoff_lat;
@@ -116,6 +144,8 @@ export async function updateOrder(orderId, patch) {
   if (res.error && /column .* does not exist/i.test(res.error.message || '')) {
     const legacyPatch = { ...nextPatch };
     delete legacyPatch.driver_qris_payload;
+    delete legacyPatch.driver_is_unnes_verified;
+    delete legacyPatch.driver_is_admin_recommended;
     res = await supabase.from('orders').update(legacyPatch).eq('id', orderId).select('*').single();
   }
   if (res.error) throw res.error;
@@ -146,6 +176,8 @@ export async function updateProfile(profileId, patch) {
   if (res.error && /column .* does not exist/i.test(res.error.message || '')) {
     const legacyPatch = { ...nextPatch };
     delete legacyPatch.qris_payload;
+    delete legacyPatch.is_unnes_verified;
+    delete legacyPatch.is_admin_recommended;
     res = await supabase.from('profiles').update(legacyPatch).eq('id', profileId).select('*').single();
   }
   if (res.error) throw res.error;

@@ -14,7 +14,7 @@ import {
   X,
   XCircle
 } from 'lucide-react';
-import { fmtRp, fmtTime, ORDER_STATUS_META, PAYMENT_STATUS_META } from '../data/unnes';
+import { fmtRp, fmtTime, getDriverBadges, ORDER_STATUS_META, PAYMENT_STATUS_META } from '../data/unnes';
 import { fetchOrderMessages, sendOrderMessage, uploadImage } from '../lib/nesstipApi';
 import {
   buildDynamicQris,
@@ -24,6 +24,7 @@ import {
 } from '../lib/qris';
 import { supabase } from '../lib/supabase';
 import { UnnesMapPicker } from './UnnesMapPicker';
+import { VerificationBadges } from './VerificationBadges';
 
 const STEPS = [
   { id: 'open', label: 'Mencari' },
@@ -137,14 +138,18 @@ export function OrderDetailModal({ order, profile, onClose, onUpdateOrder, onToa
     }
   };
 
-  const handleAccept = () =>
-    onUpdateOrder(order.id, {
+  const handleAccept = () => {
+    const badges = getDriverBadges(profile);
+    return onUpdateOrder(order.id, {
       driver_id: profile.id,
       driver_name: profile.full_name,
       driver_qris_url: profile.qris_url || '',
       driver_qris_payload: profile.qris_payload || '',
+      driver_is_unnes_verified: badges.isUnnesVerified,
+      driver_is_admin_recommended: badges.isAdminRecommended,
       status: 'accepted'
     }).then(() => onToast?.('Order berhasil diambil!'));
+  };
 
   return (
     <div className="anim-fade fixed inset-0 z-50 flex items-end justify-center bg-[#022638]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
@@ -172,6 +177,14 @@ export function OrderDetailModal({ order, profile, onClose, onUpdateOrder, onToa
               {order.driver_name ? <> · Driver: <strong>{order.driver_name}</strong></> : ''}
               {order.distance_km > 0 ? <> · {order.distance_km} km</> : ''}
             </p>
+            {(order.driver_is_unnes_verified || order.driver_is_admin_recommended) && (
+              <VerificationBadges
+                isUnnesVerified={Boolean(order.driver_is_unnes_verified)}
+                isAdminRecommended={Boolean(order.driver_is_admin_recommended)}
+                compact
+                className="mt-1.5"
+              />
+            )}
           </div>
           <button
             type="button"

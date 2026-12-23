@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Bike, CheckCircle2, QrCode, Upload } from 'lucide-react';
+import { Award, BadgeCheck, Bike, CheckCircle2, QrCode, Upload } from 'lucide-react';
+import { getDriverBadges } from '../data/unnes';
 import { uploadImage } from '../lib/nesstipApi';
 import { decodeQrisFromImageFile, isValidQrisPayload } from '../lib/qris';
+import { VerificationBadges } from './VerificationBadges';
 
 export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
   const [fullName, setFullName] = useState(profile.full_name || '');
@@ -14,6 +16,7 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
   const [saving, setSaving] = useState(false);
 
   const validDynamic = isValidQrisPayload(qrisPayload);
+  const badges = getDriverBadges(profile);
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -91,7 +94,7 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
           <div>
             <h2 className="text-lg font-extrabold text-[#022638]">{profile.full_name}</h2>
             <p className="text-xs text-slate-500">{profile.email}</p>
-            <div className="mt-1 flex flex-wrap gap-1.5">
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
               <span className="rounded-md bg-[#e9eff6] px-2 py-0.5 text-[10px] font-extrabold uppercase text-[#0a3566]">
                 {profile.role}
               </span>
@@ -105,6 +108,29 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
                   Menunggu approval admin
                 </span>
               )}
+            </div>
+            <VerificationBadges profile={profile} compact className="mt-2" />
+          </div>
+        </div>
+
+        {/* 2-Tier Verification Info */}
+        <div className="grid gap-2.5 rounded-2xl border border-[#0a3566]/10 bg-[#f5f7fa] p-3.5 sm:grid-cols-2">
+          <div className="flex items-start gap-2">
+            <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
+            <div className="text-[11px] leading-relaxed text-[#333333]">
+              <strong className="text-[#0a3566]">Terverifikasi UNNES</strong>{' '}
+              {badges.isUnnesVerified
+                ? '(Aktif) — Email kampus terverifikasi, sudah cukup untuk ambil order.'
+                : '— Login pakai @students.unnes.ac.id agar otomatis jadi driver tanpa approval.'}
+            </div>
+          </div>
+          <div className="flex items-start gap-2">
+            <Award className="mt-0.5 h-4 w-4 shrink-0 text-[#b78900]" />
+            <div className="text-[11px] leading-relaxed text-[#333333]">
+              <strong className="text-[#022638]">Rekomendasi Admin</strong>{' '}
+              {badges.isAdminRecommended
+                ? '(Aktif) — Akunmu masuk prioritas driver pilihan admin.'
+                : '— Badge lanjutan opsional yang diberikan langsung oleh admin Nesstip.'}
             </div>
           </div>
         </div>

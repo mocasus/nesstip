@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { Check, MapPin, Shield, X } from 'lucide-react';
-import { fmtRp } from '../data/unnes';
+import { Award, Check, MapPin, Shield, X } from 'lucide-react';
+import { fmtRp, getDriverBadges } from '../data/unnes';
+import { VerificationBadges } from './VerificationBadges';
 
 export function AdminPanel({ profiles, zones, orders, onUpdateProfile, onUpdateZone, onSelectOrder }) {
   const [tab, setTab] = useState('drivers');
   const pendingDrivers = profiles.filter((p) => p.driver_status === 'pending');
-  const approvedDrivers = profiles.filter((p) => p.driver_status === 'approved' && p.role !== 'admin');
+  const approvedDrivers = profiles
+    .filter((p) => p.driver_status === 'approved' && p.role !== 'admin')
+    .sort((a, b) => Number(Boolean(b.is_admin_recommended)) - Number(Boolean(a.is_admin_recommended)));
 
   return (
     <div className="anim-dialog space-y-5">
@@ -74,21 +77,44 @@ export function AdminPanel({ profiles, zones, orders, onUpdateProfile, onUpdateZ
           <section className="space-y-2.5">
             <h3 className="text-sm font-extrabold text-[#0a3566]">Driver aktif ({approvedDrivers.length})</h3>
             <div className="grid gap-2.5 md:grid-cols-2">
-              {approvedDrivers.map((d) => (
-                <div key={d.id} className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-bold text-[#022638]">{d.full_name}</div>
-                    <div className="truncate text-xs text-slate-500">{d.vehicle_info || d.email}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onUpdateProfile(d.id, { driver_status: 'rejected', role: 'customer' })}
-                    className="anim-press rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-rose-50 hover:text-rose-700"
+              {approvedDrivers.map((d) => {
+                const badges = getDriverBadges(d);
+                return (
+                  <div
+                    key={d.id}
+                    className={`flex flex-col gap-3 rounded-2xl border bg-white p-3.5 ${
+                      badges.isAdminRecommended ? 'border-[#f7ca14]' : 'border-slate-200'
+                    }`}
                   >
-                    Nonaktifkan
-                  </button>
-                </div>
-              ))}
+                    <div className="min-w-0 space-y-1">
+                      <div className="truncate text-sm font-bold text-[#022638]">{d.full_name}</div>
+                      <div className="truncate text-xs text-slate-500">{d.vehicle_info || d.email}</div>
+                      <VerificationBadges profile={d} compact className="pt-0.5" />
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onUpdateProfile(d.id, { is_admin_recommended: !badges.isAdminRecommended })}
+                        className={`anim-press inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg px-2.5 text-[11px] font-extrabold ${
+                          badges.isAdminRecommended
+                            ? 'border border-[#d4a400]/50 bg-[#fff6cf] text-[#755800]'
+                            : 'bg-[#f7ca14] text-[#022638] hover:bg-[#f8ce31]'
+                        }`}
+                      >
+                        <Award className="h-3.5 w-3.5" />
+                        {badges.isAdminRecommended ? 'Cabut rekomendasi' : 'Beri Rekomendasi Admin'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onUpdateProfile(d.id, { driver_status: 'rejected', role: 'customer', is_admin_recommended: false })}
+                        className="anim-press h-8 rounded-lg border border-slate-200 px-2.5 text-[11px] font-bold text-slate-600 hover:bg-rose-50 hover:text-rose-700"
+                      >
+                        Nonaktifkan
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </section>
         </div>

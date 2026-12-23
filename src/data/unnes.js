@@ -99,3 +99,17 @@ export function fmtDateRelative(ts) {
 export function makeId(prefix = 'ns') {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
+
+const UNNES_EMAIL_RE = /@([a-z0-9-]+\.)*unnes\.ac\.id$/i;
+
+export function isUnnesEmail(email) {
+  return UNNES_EMAIL_RE.test(String(email || '').trim().toLowerCase());
+}
+
+export function getDriverBadges(profile) {
+  if (!profile) return { isUnnesVerified: false, isAdminRecommended: false };
+  return {
+    isUnnesVerified: Boolean(profile.is_unnes_verified) || isUnnesEmail(profile.email),
+    isAdminRecommended: Boolean(profile.is_admin_recommended)
+  };
+}

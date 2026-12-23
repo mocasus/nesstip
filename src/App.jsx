@@ -15,10 +15,12 @@ import { Navbar } from './components/Navbar';
 import { OrderDetailModal } from './components/OrderDetailModal';
 import { ProfilePanel } from './components/ProfilePanel';
 import { UnnesMapPicker } from './components/UnnesMapPicker';
+import { VerificationBadges } from './components/VerificationBadges';
 import {
   DEFAULT_ZONES,
   fmtDateRelative,
   fmtRp,
+  getDriverBadges,
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
   UNNES_SPOTS
@@ -167,7 +169,9 @@ export function App() {
       driver_id: null,
       driver_name: '',
       driver_qris_url: '',
-      driver_qris_payload: ''
+      driver_qris_payload: '',
+      driver_is_unnes_verified: false,
+      driver_is_admin_recommended: false
     });
     setOrders((prev) => [created, ...prev.filter((o) => o.id !== created.id)]);
     setSelectedOrderId(created.id);
@@ -200,11 +204,14 @@ export function App() {
   };
 
   const handleAcceptOrder = async (order) => {
+    const badges = getDriverBadges(profile);
     await handleUpdateOrder(order.id, {
       driver_id: profile.id,
       driver_name: profile.full_name,
       driver_qris_url: profile.qris_url || '',
       driver_qris_payload: profile.qris_payload || '',
+      driver_is_unnes_verified: badges.isUnnesVerified,
+      driver_is_admin_recommended: badges.isAdminRecommended,
       status: 'accepted'
     });
     setSelectedOrderId(order.id);
@@ -227,7 +234,10 @@ export function App() {
   );
 
   const activeDrivers = useMemo(
-    () => profiles.filter((p) => p.driver_status === 'approved' && p.role !== 'admin'),
+    () =>
+      profiles
+        .filter((p) => p.driver_status === 'approved' && p.role !== 'admin')
+        .sort((a, b) => Number(Boolean(b.is_admin_recommended)) - Number(Boolean(a.is_admin_recommended))),
     [profiles]
   );
 
@@ -371,26 +381,35 @@ export function App() {
                       Belum ada driver terverifikasi. Daftar lewat tab <strong>Profil</strong>.
                     </div>
                   ) : (
-                    activeDrivers.slice(0, 3).map((d) => (
-                      <div key={d.id} className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]">
-                            {(d.full_name || 'D').charAt(0).toUpperCase()}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1 truncate text-xs font-bold text-[#022638]">
-                              {d.full_name}
-                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
+                    activeDrivers.slice(0, 3).map((d) => {
+                      const badges = getDriverBadges(d);
+                      return (
+                        <div
+                          key={d.id}
+                          className={`flex items-center justify-between gap-3 rounded-2xl border bg-white p-3 ${
+                            badges.isAdminRecommended ? 'border-[#f7ca14]' : 'border-slate-200'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]">
+                              {(d.full_name || 'D').charAt(0).toUpperCase()}
                             </div>
-                            <p className="truncate text-[11px] text-slate-500">{d.vehicle_info || 'Driver UNNES'}</p>
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex items-center gap-1 truncate text-xs font-bold text-[#022638]">
+                                {d.full_name}
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
+                              </div>
+                              <p className="truncate text-[11px] text-slate-500">{d.vehicle_info || 'Driver UNNES'}</p>
+                              <VerificationBadges profile={d} compact />
+                            </div>
                           </div>
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#fff6cf] px-2 py-0.5 text-[11px] font-bold text-[#755800]">
+                            <Star className="h-3 w-3 fill-[#f7ca14] text-[#d4a400]" />
+                            {Number(d.rating_avg || 5).toFixed(1)}
+                          </span>
                         </div>
-                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#fff6cf] px-2 py-0.5 text-[11px] font-bold text-[#755800]">
-                          <Star className="h-3 w-3 fill-[#f7ca14] text-[#d4a400]" />
-                          {Number(d.rating_avg || 5).toFixed(1)}
-                        </span>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>
