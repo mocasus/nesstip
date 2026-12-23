@@ -340,43 +340,81 @@ where public.is_unnes_email(email);
 update public.zones set jastip_fee = 6000 where id in ('kampus', 'sekaran', 'banaran');
 update public.zones set jastip_fee = 7000 where id = 'patemon';
 
--- Migrasi v4: Hitung ulang rating_avg & rating_count driver secara otomatis
-create or replace function public.recalc_driver_rating()
-returns trigger
-language plpgsql
-security definer set search_path = public
-as $$
-declare
-  v_driver uuid := coalesce(new.driver_id, old.driver_id);
-  v_avg real;
-  v_count integer;
-begin
-  if v_driver is null then
-    return new;
-  end if;
-
-  select
-    coalesce(round(avg(rating)::numeric, 2), 5.0)::real,
-    count(*)::integer
-  into v_avg, v_count
-  from public.orders
-  where driver_id = v_driver and rating is not null;
-
-  update public.profiles
-  set rating_avg = v_avg, rating_count = v_count, updated_at = now()
-  where id = v_driver;
-
-  return new;
-end;
-$$;
-
-drop trigger if exists trg_recalc_driver_rating on public.orders;
-create trigger trg_recalc_driver_rating
-  after insert or update of rating, driver_id on public.orders
-  for each row execute procedure public.recalc_driver_rating();
-
 -- =========================================================================
 -- CARA JADIKAN DIRIMU ADMIN PERTAMA (jalankan setelah login Google sekali):
 -- update public.profiles set role = 'admin', driver_status = 'approved'
 -- where email = 'EMAIL_GOOGLE_KAMU@gmail.com';
 -- =========================================================================
+
+-- =========================================================================
+-- Migrasi v4: Trigger hitung ulang rating driver
+-- profiles.rating_avg & rating_count selalu sinkron dengan orders.rating
+-- =========================================================================
+
+create or replace function public.recalc_driver_rating(p_driver_id uuid)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  if p_driver_id is null then
+    return;
+  end if;
+
+  update public.profiles p
+  set
+    rating_avg = coalesce(
+      (select avg(o.rating)::real from public.orders o
+       where o.driver_id = p_driver_id and o.rating is not null),
+      5.0
+    ),
+    rating_count = (
+      select count(*)::integer from public.orders o
+      where o.driver_id = p_driver_id and o.rating is not null
+    ),
+    updated_at = now()
+  where p.id = p_driver_id;
+end;
+$$;
+
+create or replace function public.handle_order_rating_change()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  if tg_op = 'DELETE' then
+    perform public.recalc_driver_rating(old.driver_id);
+    return old;
+  end if;
+
+  if tg_op = 'UPDATE' and old.driver_id is distinct from new.driver_id then
+    perform public.recalc_driver_rating(old.driver_id);
+  end if;
+
+  perform public.recalc_driver_rating(new.driver_id);
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_order_rating_recalc on public.orders;
+create trigger trg_order_rating_recalc
+  after insert or update of rating, driver_id or delete on public.orders
+  for each row execute procedure public.handle_order_rating_change();
+
+-- Backfill rating driver yang sudah ada
+update public.profiles p
+set
+  rating_avg = coalesce(
+    (select avg(o.rating)::real from public.orders o
+     where o.driver_id = p.id and o.rating is not null),
+    5.0
+  ),
+  rating_count = (
+    select count(*)::integer from public.orders o
+    where o.driver_id = p.id and o.rating is not null
+  )
+where exists (
+  select 1 from public.orders o
+  where o.driver_id = p.id and o.rating is not null
+);
