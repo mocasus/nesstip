@@ -1,11 +1,24 @@
 import { useState } from 'react';
-import { Bike, CheckCircle2, MapPin, Power, ShoppingBag } from 'lucide-react';
+import { Bike, CheckCircle2, MapPin, ShoppingBag } from 'lucide-react';
 import { fmtDateRelative, fmtRp, ORDER_STATUS_META } from '../data/unnes';
 
-export function DriverPanel({ profile, orders, onSelectOrder, onAcceptOrder, onToggleOnline }) {
+export function DriverPanel({ profile, orders, onSelectOrder, onAcceptOrder, onUpdateProfile, onToast }) {
   const [filter, setFilter] = useState('all');
-  const [toggling, setToggling] = useState(false);
+  const [onlineBusy, setOnlineBusy] = useState(false);
   const isOnline = profile.is_online !== false;
+
+  const handleToggleOnline = async () => {
+    if (onlineBusy || !onUpdateProfile) return;
+    setOnlineBusy(true);
+    try {
+      await onUpdateProfile(profile.id, { is_online: !isOnline });
+      onToast?.(!isOnline ? 'Kamu sekarang Online. Siap menerima order.' : 'Kamu sekarang Offline. Order baru tidak ditampilkan ke customer.');
+    } catch (err) {
+      onToast?.(err?.message || 'Gagal mengubah status online.');
+    } finally {
+      setOnlineBusy(false);
+    }
+  };
 
   const openOrders = orders.filter(
     (o) => o.status === 'open' && (filter === 'all' || o.service_type === filter)
@@ -18,51 +31,30 @@ export function DriverPanel({ profile, orders, onSelectOrder, onAcceptOrder, onT
 
   return (
     <div className="anim-dialog space-y-6">
-      {/* Driver Online / Offline Status Toggle */}
-      <div
-        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${
-          isOnline
-            ? 'border-emerald-200 bg-emerald-50/70'
-            : 'border-slate-200 bg-white'
-        }`}
-      >
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
         <div className="flex items-center gap-3">
-          <span className={`relative flex h-3 w-3 shrink-0`}>
-            {isOnline && (
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            )}
-            <span className={`relative inline-flex h-3 w-3 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-          </span>
+          <span className={`h-3 w-3 shrink-0 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-slate-300'}`} />
           <div>
-            <div className="text-sm font-extrabold text-[#022638]">
-              {isOnline ? 'Online · Siap terima order' : 'Offline · Sedang istirahat'}
-            </div>
-            <p className="text-[11px] text-slate-600">
+            <p className="text-sm font-extrabold text-[#022638]">{isOnline ? 'Kamu Online' : 'Kamu Offline'}</p>
+            <p className="text-xs text-slate-500">
               {isOnline
-                ? 'Profilmu tampil sebagai driver aktif di beranda.'
-                : 'Aktifkan kembali kapan saja saat siap mengambil order.'}
+                ? 'Customer dapat melihatmu sebagai driver aktif dan kamu dapat mengambil order.'
+                : 'Kamu tidak ditampilkan sebagai driver aktif. Nyalakan saat siap menerima order.'}
             </p>
           </div>
         </div>
         <button
           type="button"
-          disabled={toggling || !onToggleOnline}
-          onClick={async () => {
-            setToggling(true);
-            try {
-              await onToggleOnline(!isOnline);
-            } finally {
-              setToggling(false);
-            }
-          }}
-          className={`anim-press inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold disabled:opacity-60 ${
-            isOnline
-              ? 'border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100'
-              : 'bg-[#0a3566] text-[#f7ca14] hover:bg-[#022638]'
-          }`}
+          role="switch"
+          aria-checked={isOnline}
+          aria-label="Status online driver"
+          disabled={onlineBusy}
+          onClick={handleToggleOnline}
+          className={`anim-press relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:opacity-60 ${isOnline ? 'bg-emerald-500' : 'bg-slate-300'}`}
         >
-          <Power className="h-3.5 w-3.5" />
-          {isOnline ? 'Set Offline' : 'Set Online'}
+          <span
+            className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${isOnline ? 'left-7' : 'left-1'}`}
+          />
         </button>
       </div>
 
