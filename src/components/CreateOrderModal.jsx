@@ -445,7 +445,7 @@ export function CreateOrderModal({
                       {fmtRp(isJastip ? selectedZone?.jastip_fee : selectedZone?.base_fare)}
                     </span>
                     <ChevronDown
-                      className={`h-4 w-4 text-slate-400 transition-transform ${zoneMenuOpen ? 'rotate-180' : ''}`}
+                      className={`h-4 w-4 text-slate-500 transition-transform ${zoneMenuOpen ? 'rotate-180' : ''}`}
                     />
                   </span>
                 </button>
@@ -558,7 +558,7 @@ export function CreateOrderModal({
                       {showDrop && (
                         <div className="anim-fade absolute inset-x-0 top-full z-40 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
                           {searchingSuggest && suggestions.length === 0 ? (
-                            <p className="px-3 py-2 text-[11px] text-slate-400">Mencari di sekitar UNNES...</p>
+                            <p className="px-3 py-2 text-[11px] text-slate-500">Mencari di sekitar UNNES...</p>
                           ) : (
                             suggestions.map((item) => (
                               <button
@@ -633,7 +633,7 @@ export function CreateOrderModal({
                 {suggestTarget === 'dropoff' && (searchingSuggest || suggestions.length > 0) && (
                   <div className="anim-fade absolute inset-x-0 top-full z-40 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
                     {searchingSuggest && suggestions.length === 0 ? (
-                      <p className="px-3 py-2 text-[11px] text-slate-400">Mencari di sekitar UNNES...</p>
+                      <p className="px-3 py-2 text-[11px] text-slate-500">Mencari di sekitar UNNES...</p>
                     ) : (
                       suggestions.map((item) => (
                         <button
@@ -775,7 +775,7 @@ export function CreateOrderModal({
               Acuan jasa <strong className="num text-[#022638]">{fmtRp(serviceFee)}</strong>
               {extraStops > 0 && <span className="text-[#755800]"> (+{extraStops} tempat)</span>}
             </span>
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] text-slate-500">
               {isJastip ? 'Total belanja diisi jastiper' : 'Opsional — bisa nego driver'}
             </span>
           </div>

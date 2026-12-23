@@ -1,5 +1,5 @@
 import { Bike, Megaphone, ShoppingBag, Star } from 'lucide-react';
-import { fmtDateRelative, ORDER_STATUS_META } from '../data/unnes';
+import { fmtDateRelative, formatDisplayName, ORDER_STATUS_META } from '../data/unnes';
 import { VerificationBadges } from './VerificationBadges';
 
 export function LobbyFeed({
@@ -79,8 +79,8 @@ export function LobbyFeed({
                   return (
                     <div
                       key={d.id}
-                      className={`flex flex-col justify-between gap-2.5 rounded-2xl border bg-white p-3.5 ${
-                        d.is_admin_recommended ? 'border-[#f7ca14]' : 'border-slate-200'
+                      className={`card-hover flex flex-col justify-between gap-2.5 rounded-2xl border bg-white p-3.5 ${
+                        d.is_admin_recommended ? 'border-[#f7ca14] bg-[#fffdf4]' : 'border-slate-200'
                       }`}
                     >
                       <div className="flex items-start gap-3">
@@ -88,12 +88,12 @@ export function LobbyFeed({
                           {d.avatar_url ? (
                             <img
                               src={d.avatar_url}
-                              alt={d.full_name}
+                              alt={formatDisplayName(d.full_name)}
                               referrerPolicy="no-referrer"
                               className="h-full w-full rounded-xl object-cover"
                             />
                           ) : (
-                            (d.full_name || 'D').charAt(0).toUpperCase()
+                            formatDisplayName(d.full_name).charAt(0).toUpperCase()
                           )}
                           <span
                             title={isOnline ? 'Online' : 'Offline'}
@@ -103,7 +103,7 @@ export function LobbyFeed({
                           />
                         </div>
                         <div className="min-w-0 flex-1 space-y-1">
-                          <div className="truncate text-sm font-extrabold text-[#022638]">{d.full_name}</div>
+                          <div className="truncate text-sm font-extrabold text-[#022638]">{formatDisplayName(d.full_name)}</div>
                           <p className="truncate text-[11px] text-slate-500">
                             {d.vehicle_info || (isOnline ? 'Siap antar area UNNES' : 'Sedang istirahat')}
                           </p>
@@ -115,7 +115,7 @@ export function LobbyFeed({
                         <span className="inline-flex items-center gap-1 font-bold text-[#755800]">
                           <Star className="h-3.5 w-3.5 fill-[#f7ca14] text-[#d4a400]" />
                           <span className="num">{ratingVal}</span>
-                          <span className="font-medium text-slate-400">({ratingCnt})</span>
+                          <span className="font-medium text-slate-500">({ratingCnt})</span>
                         </span>
                         <span className="num font-semibold text-slate-500">
                           {doneCnt} selesai
@@ -160,7 +160,7 @@ export function LobbyFeed({
                           <div className="truncate font-bold text-[#022638]">
                             {o.pickup_detail} → {o.dropoff_detail}
                           </div>
-                          <div className="text-[10px] text-slate-400">
+                          <div className="text-[11px] text-slate-500">
                             {fmtDateRelative(o.created_at)}
                             {o.distance_km > 0 ? ` · ${o.distance_km} km` : ''}
                           </div>

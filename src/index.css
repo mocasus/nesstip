@@ -18,6 +18,12 @@
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(10, 53, 102, 0.25) transparent;
+  }
+
   html,
   body,
   #root {
@@ -29,6 +35,28 @@
     background-color: #f5f7fa;
     color: #022638;
     -webkit-font-smoothing: antialiased;
+    caret-color: #0a3566;
+  }
+
+  ::selection {
+    background-color: #f7ca14;
+    color: #022638;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+
+  input,
+  textarea,
+  select {
+    caret-color: #0a3566;
   }
 
   button {
@@ -41,6 +69,24 @@
     outline: 2px solid #f7ca14;
     outline-offset: 2px;
   }
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(10, 53, 102, 0.22);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(10, 53, 102, 0.38);
 }
 
 .num {

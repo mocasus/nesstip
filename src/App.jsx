@@ -24,6 +24,7 @@ import {
   DEFAULT_ZONES,
   fmtDateRelative,
   fmtRp,
+  formatDisplayName,
   getDriverBadges,
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
@@ -442,10 +443,10 @@ export function App() {
         {activeTab === 'home' && (
           <div className="anim-dialog space-y-6">
             {/* UNNES Navy + Gold Hero */}
-            <section className="overflow-hidden rounded-3xl bg-[#0a3566] p-6 text-white shadow-lg shadow-[#022638]/15 sm:p-8">
+            <section className="overflow-hidden rounded-2xl bg-[#0a3566] p-6 text-white sm:p-8">
               <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
                 <div className="max-w-xl space-y-2">
-                  <p className="text-xs font-bold text-[#f7ca14]">Halo, {profile.full_name}</p>
+                  <p className="text-xs font-bold text-[#f7ca14]">Halo, {formatDisplayName(profile.full_name)}</p>
                   <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
                     Mau dijemput atau nitip apa di UNNES hari ini?
                   </h1>
@@ -479,7 +480,7 @@ export function App() {
             )}
 
             <section className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
-              <div className="space-y-3 rounded-3xl border border-slate-200 bg-white p-4">
+              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
                 <div className="flex items-center justify-between px-1">
                   <h2 className="text-sm font-extrabold text-[#022638]">Peta area UNNES</h2>
                   <button
@@ -583,7 +584,7 @@ export function App() {
                             </div>
                             <div className="min-w-0 space-y-0.5">
                               <div className="flex items-center gap-1 truncate text-xs font-bold text-[#022638]">
-                                {d.full_name}
+                                {formatDisplayName(d.full_name)}
                                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
                               </div>
                               <p className="truncate text-[11px] text-slate-500">{d.vehicle_info || 'Driver UNNES'}</p>
@@ -598,7 +599,7 @@ export function App() {
                                 <span className="font-medium text-[#755800]/75">({d.rating_count})</span>
                               )}
                             </span>
-                            <div className="num mt-0.5 text-[10px] font-semibold text-slate-400">
+                            <div className="num mt-0.5 text-[10px] font-semibold text-slate-500">
                               {d.completed_count || 0} selesai
                             </div>
                           </div>

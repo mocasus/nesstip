@@ -229,16 +229,16 @@ export function LandingView({
         <div className="grid items-center gap-10 lg:grid-cols-[1fr_1.06fr] lg:gap-12">
           {/* Left: Clean Editorial Headline + Full-Width Auth */}
           <div className="anim-dialog space-y-6">
-            <div className="space-y-3.5">
-              <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0a3566]">
-                <MapPin className="h-4 w-4 shrink-0 text-[#d4a400]" />
-                <span>Komunitas UNNES Sekaran</span>
-              </p>
-              <h1 className="max-w-lg text-4xl font-extrabold leading-[1.08] tracking-[-0.03em] text-[#022638] sm:text-[2.85rem]">
+            <div className="space-y-3">
+              <h1 className="max-w-lg text-4xl font-extrabold leading-[1.06] tracking-[-0.03em] text-[#022638] sm:text-[2.85rem]">
                 Antar jemput &amp; jastip sekitar UNNES.
               </h1>
               <p className="max-w-[46ch] text-base leading-relaxed text-slate-600">
-                Pilih titik di peta kampus, cek acuan ongkir otomatis, lalu bayar langsung ke driver lewat QRIS dinamis atau tunai.
+                Pilih titik di peta kampus atau ketik alamat, cek acuan ongkir otomatis, lalu bayar langsung ke driver lewat QRIS dinamis atau tunai.
+              </p>
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0a3566]">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-[#d4a400]" />
+                <span>Sekaran, Gunungpati — Komunitas Mahasiswa UNNES</span>
               </p>
             </div>
 
@@ -258,7 +258,7 @@ export function LandingView({
                       </span>
                       <span>{busy ? 'Membuka Google...' : 'Lanjutkan dengan Google'}</span>
                     </button>
-                    <div className="flex items-center gap-3 text-xs text-slate-400">
+                    <div className="flex items-center gap-3 text-xs leading-none text-slate-500">
                       <span className="h-px flex-1 bg-slate-200" />
                       <span>atau lewat email</span>
                       <span className="h-px flex-1 bg-slate-200" />
@@ -333,11 +333,11 @@ export function LandingView({
                   </p>
                 )}
 
-                <p className="flex items-start gap-2 text-xs leading-relaxed text-slate-500">
+                <p className="flex items-start gap-2 text-xs leading-relaxed text-slate-600">
                   <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
                   <span>
                     Email <strong className="text-[#022638]">@students.unnes.ac.id</strong> /{' '}
-                    <strong className="text-[#022638]">@mail.unnes.ac.id</strong> otomatis menjadi driver Terverifikasi UNNES.
+                    <strong className="text-[#022638]">@mail.unnes.ac.id</strong> otomatis mendapat badge <strong>Terverifikasi UNNES</strong>. Upload QRIS di Profil untuk mengaktifkan mode driver.
                   </span>
                 </p>
               </div>
@@ -375,7 +375,7 @@ export function LandingView({
 
           {/* Right: Clean Interactive UNNES Map */}
           <div className="space-y-3">
-            <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_20px_50px_-30px_rgba(2,38,56,0.28)]">
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
               <div className="relative">
                 <UnnesMapPicker
                   pickup={pickup}
@@ -442,12 +442,12 @@ export function LandingView({
                         activeTarget === 'pickup' ? 'bg-[#e9eff6]' : 'hover:bg-slate-50'
                       }`}
                     >
-                      <span className="block text-[10px] font-bold text-slate-400">
+                      <span className="block text-[10px] font-bold text-slate-500">
                         {serviceType === 'anjem' ? 'Jemput (A)' : 'Beli di (A)'}
                       </span>
                       <span className="block truncate font-bold text-[#022638]">{pickup.label}</span>
                     </button>
-                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-300" />
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                     <button
                       type="button"
                       onClick={() => setActiveTarget('dropoff')}
@@ -455,7 +455,7 @@ export function LandingView({
                         activeTarget === 'dropoff' ? 'bg-[#fff6cf]' : 'hover:bg-slate-50'
                       }`}
                     >
-                      <span className="block text-[10px] font-bold text-slate-400">Tujuan (B)</span>
+                      <span className="block text-[10px] font-bold text-slate-500">Tujuan (B)</span>
                       <span className="block truncate font-bold text-[#022638]">{dropoff.label}</span>
                     </button>
                   </div>
@@ -474,7 +474,7 @@ export function LandingView({
 
             {/* Wrapped Clean Spot Pills (no cut-off edges) */}
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="pr-1 text-[11px] font-semibold text-slate-400">
+              <span className="pr-1 text-[11px] font-semibold text-slate-500">
                 Pilih {activeTarget === 'pickup' ? 'A' : 'B'}:
               </span>
               {UNNES_SPOTS.slice(0, 8).map((spot) => (
@@ -565,10 +565,10 @@ export function LandingView({
             <h3 className="text-xl font-extrabold text-[#022638]">Otomatis lewat email kampus</h3>
             <p className="text-sm leading-relaxed text-slate-600">
               Masuk dengan <span className="font-semibold text-[#022638]">@students.unnes.ac.id</span> atau{' '}
-              <span className="font-semibold text-[#022638]">@mail.unnes.ac.id</span> langsung membuka akses driver dan jastiper tanpa menunggu persetujuan.
+              <span className="font-semibold text-[#022638]">@mail.unnes.ac.id</span> langsung mendapatkan badge kampus. Untuk mulai mengambil order sebagai driver, cukup upload QRIS valid di Profil.
             </p>
             <p className="text-xs font-semibold text-[#0a3566]">
-              Ini saja sudah cukup untuk mulai mengambil order.
+              Akun mahasiswa baru tetap aman mulai sebagai pemesan.
             </p>
           </div>
 
@@ -596,7 +596,7 @@ export function LandingView({
               Acuan tarif sekitar UNNES
             </h2>
             <p className="text-sm leading-relaxed text-slate-600">
-              Harga akhir bersifat opsional dan ditentukan bersama driver. Jastip dimulai dari <strong className="text-[#022638]">Rp 6.000</strong> (+<strong className="text-[#022638]">Rp 2.000</strong> per tambahan tempat beli).
+              Harga akhir bersifat opsional dan ditentukan bersama driver. Anjem mulai <strong className="text-[#022638]">Rp 7.000</strong>, sedangkan jastip mulai <strong className="text-[#022638]">Rp 6.000</strong> (+<strong className="text-[#022638]">Rp 2.000</strong> per tambahan tempat beli).
             </p>
           </div>
 

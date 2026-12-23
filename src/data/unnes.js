@@ -112,6 +112,18 @@ export function makeId(prefix = 'ns') {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+export function formatDisplayName(name) {
+  const s = String(name || '').trim();
+  if (!s) return 'Pengguna Nesstip';
+  // Only title-case shouty ALL-CAPS names (e.g. Google identity "ANDIKA PRATAMA")
+  if (s === s.toUpperCase() && /[A-Z]{2,}/.test(s)) {
+    return s
+      .toLowerCase()
+      .replace(/\b\p{L}/gu, (ch) => ch.toUpperCase());
+  }
+  return s;
+}
+
 const UNNES_EMAIL_RE = /@([a-z0-9-]+\.)*unnes\.ac\.id$/i;
 
 export function isUnnesEmail(email) {

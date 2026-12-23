@@ -214,7 +214,7 @@ export function AdminPanel({
               </div>
               <div className="flex items-center gap-2 text-xs">
                 <label className="space-y-0.5">
-                  <span className="block text-[10px] font-bold text-slate-400">Anjem</span>
+                  <span className="block text-[10px] font-bold text-slate-500">Anjem</span>
                   <input
                     type="number"
                     defaultValue={z.base_fare}
@@ -223,7 +223,7 @@ export function AdminPanel({
                   />
                 </label>
                 <label className="space-y-0.5">
-                  <span className="block text-[10px] font-bold text-slate-400">Jastip</span>
+                  <span className="block text-[10px] font-bold text-slate-500">Jastip</span>
                   <input
                     type="number"
                     defaultValue={z.jastip_fee}
