@@ -125,3 +125,39 @@ export function getDriverBadges(profile) {
     isAdminRecommended: Boolean(profile.is_admin_recommended)
   };
 }
+
+export function buildWaUrl(phone, message = '') {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length < 9) return '';
+  let intl = digits;
+  if (digits.startsWith('0')) intl = `62${digits.slice(1)}`;
+  else if (digits.startsWith('8')) intl = `62${digits}`;
+  const text = message ? `?text=${encodeURIComponent(message)}` : '';
+  return `https://wa.me/${intl}${text}`;
+}
+
+export function playOrderChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [659.25, 880]; // E5 -> A5 gentle two-tone ding
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const start = ctx.currentTime + i * 0.14;
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.14, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.3);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.32);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 800);
+  } catch {
+    // ignore audio restriction errors before user gesture
+  }
+}

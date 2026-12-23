@@ -6,7 +6,9 @@ import {
   ExternalLink,
   MapPin,
   MessageCircle,
+  Phone,
   QrCode,
+  RotateCcw,
   Send,
   ShoppingBag,
   Star,
@@ -14,7 +16,7 @@ import {
   X,
   XCircle
 } from 'lucide-react';
-import { fmtRp, fmtTime, getDriverBadges, ORDER_STATUS_META, PAYMENT_STATUS_META } from '../data/unnes';
+import { buildWaUrl, fmtRp, fmtTime, getDriverBadges, ORDER_STATUS_META, PAYMENT_STATUS_META } from '../data/unnes';
 import { fetchOrderMessages, sendOrderMessage, uploadImage } from '../lib/nesstipApi';
 import {
   buildDynamicQris,
@@ -34,7 +36,7 @@ const STEPS = [
   { id: 'completed', label: 'Selesai' }
 ];
 
-export function OrderDetailModal({ order, profile, onClose, onUpdateOrder, onToast }) {
+export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpdateOrder, onRepeatOrder, onToast }) {
   const [messages, setMessages] = useState([]);
   const [msgText, setMsgText] = useState('');
   const [sending, setSending] = useState(false);
@@ -106,6 +108,15 @@ export function OrderDetailModal({ order, profile, onClose, onUpdateOrder, onToa
   const gmapsUrl = hasMapCoords
     ? `https://www.google.com/maps/dir/?api=1&origin=${order.pickup_lat},${order.pickup_lng}&destination=${order.dropoff_lat},${order.dropoff_lng}`
     : null;
+
+  const counterpartyId = isCustomer ? order.driver_id : order.customer_id;
+  const counterparty = counterpartyId ? profiles.find((p) => p.id === counterpartyId) : null;
+  const waUrl = counterparty?.phone
+    ? buildWaUrl(
+        counterparty.phone,
+        `Halo ${counterparty.full_name || ''}, terkait order Nesstip (${order.pickup_detail} → ${order.dropoff_detail}).`
+      )
+    : '';
 
   const handleSend = async (e) => {
     e.preventDefault();
@@ -447,6 +458,31 @@ export function OrderDetailModal({ order, profile, onClose, onUpdateOrder, onToa
                   </>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* Quick Actions: WhatsApp & Repeat Order */}
+          {(waUrl || (isCustomer && onRepeatOrder && (order.status === 'completed' || order.status === 'cancelled'))) && (
+            <div className="flex flex-wrap gap-2">
+              {waUrl && (
+                <a
+                  href={waUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-extrabold text-white hover:bg-emerald-700"
+                >
+                  <Phone className="h-3.5 w-3.5" /> Hubungi {isCustomer ? 'driver' : 'pemesan'} via WhatsApp
+                </a>
+              )}
+              {isCustomer && onRepeatOrder && (order.status === 'completed' || order.status === 'cancelled') && (
+                <button
+                  type="button"
+                  onClick={() => onRepeatOrder(order)}
+                  className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#0a3566]/25 bg-[#e9eff6] px-3.5 text-xs font-extrabold text-[#0a3566]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> Pesan ulang rute ini
+                </button>
+              )}
             </div>
           )}
 

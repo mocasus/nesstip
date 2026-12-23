@@ -1,8 +1,16 @@
 import { useState } from 'react';
-import { Bike, CheckCircle2, MapPin, Power, ShoppingBag } from 'lucide-react';
-import { fmtDateRelative, fmtRp, ORDER_STATUS_META } from '../data/unnes';
+import { Bell, BellOff, Bike, CheckCircle2, MapPin, Power, ShoppingBag } from 'lucide-react';
+import { fmtDateRelative, fmtRp, ORDER_STATUS_META, playOrderChime } from '../data/unnes';
 
-export function DriverPanel({ profile, orders, onSelectOrder, onAcceptOrder, onToggleOnline }) {
+export function DriverPanel({
+  profile,
+  orders,
+  soundEnabled = true,
+  onToggleSound,
+  onSelectOrder,
+  onAcceptOrder,
+  onToggleOnline
+}) {
   const [filter, setFilter] = useState('all');
   const [toggling, setToggling] = useState(false);
   const isOnline = profile.is_online !== false;
@@ -44,26 +52,46 @@ export function DriverPanel({ profile, orders, onSelectOrder, onAcceptOrder, onT
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          disabled={toggling || !onToggleOnline}
-          onClick={async () => {
-            setToggling(true);
-            try {
-              await onToggleOnline(!isOnline);
-            } finally {
-              setToggling(false);
-            }
-          }}
-          className={`anim-press inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold disabled:opacity-60 ${
-            isOnline
-              ? 'border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100'
-              : 'bg-[#0a3566] text-[#f7ca14] hover:bg-[#022638]'
-          }`}
-        >
-          <Power className="h-3.5 w-3.5" />
-          {isOnline ? 'Set Offline' : 'Set Online'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onToggleSound && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !soundEnabled;
+                onToggleSound(next);
+                if (next) playOrderChime();
+              }}
+              className={`anim-press inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${
+                soundEnabled
+                  ? 'border-[#0a3566]/25 bg-white text-[#0a3566]'
+                  : 'border-slate-200 bg-white text-slate-500'
+              }`}
+            >
+              {soundEnabled ? <Bell className="h-3.5 w-3.5 text-[#0a3566]" /> : <BellOff className="h-3.5 w-3.5" />}
+              <span>{soundEnabled ? 'Bunyi ON' : 'Bunyi OFF'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={toggling || !onToggleOnline}
+            onClick={async () => {
+              setToggling(true);
+              try {
+                await onToggleOnline(!isOnline);
+              } finally {
+                setToggling(false);
+              }
+            }}
+            className={`anim-press inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold disabled:opacity-60 ${
+              isOnline
+                ? 'border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100'
+                : 'bg-[#0a3566] text-[#f7ca14] hover:bg-[#022638]'
+            }`}
+          >
+            <Power className="h-3.5 w-3.5" />
+            {isOnline ? 'Set Offline' : 'Set Online'}
+          </button>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">

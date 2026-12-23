@@ -53,6 +53,20 @@ export function LandingView({
   const [otpBusy, setOtpBusy] = useState(false);
   const [otpMsg, setOtpMsg] = useState('');
   const [otpErr, setOtpErr] = useState('');
+  const [cooldownSec, setCooldownSec] = useState(() => {
+    try {
+      const until = Number(localStorage.getItem('nesstip_otp_cooldown_until') || 0);
+      return Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    } catch {
+      return 0;
+    }
+  });
+
+  useEffect(() => {
+    if (cooldownSec <= 0) return undefined;
+    const t = setTimeout(() => setCooldownSec((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [cooldownSec]);
 
   const stopLiveGps = () => {
     if (watchIdRef.current !== null && navigator.geolocation) {
@@ -121,13 +135,20 @@ export function LandingView({
 
   const handleSendOtpSubmit = async (e) => {
     e.preventDefault();
-    if (!onSendOtp) return;
+    if (!onSendOtp || cooldownSec > 0) return;
     setOtpBusy(true);
     setOtpErr('');
     setOtpMsg('');
     try {
       const sentEmail = await onSendOtp(email);
       setOtpSentTo(sentEmail);
+      const until = Date.now() + 60_000;
+      try {
+        localStorage.setItem('nesstip_otp_cooldown_until', String(until));
+      } catch {
+        // ignore storage errors
+      }
+      setCooldownSec(60);
       setOtpMsg(`Tautan masuk terkirim ke ${sentEmail}. Klik tautan di inbox, atau isi kode 6 digit bila tersedia.`);
     } catch (err) {
       setOtpErr(err?.message || 'Gagal mengirim email masuk.');
@@ -211,9 +232,31 @@ export function LandingView({
 
             {isSupabaseConfigured ? (
               <div className="max-w-lg space-y-3.5">
+                {/* Promote Google OAuth (no rate limit!) when enabled */}
+                {googleEnabled && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={onGoogleLogin}
+                      className="anim-press inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-[#0a3566] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#022638] disabled:opacity-60"
+                    >
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white">
+                        <GoogleIcon />
+                      </span>
+                      <span>{busy ? 'Membuka Google...' : 'Lanjutkan dengan Google'}</span>
+                    </button>
+                    <div className="flex items-center gap-3 text-xs text-slate-400">
+                      <span className="h-px flex-1 bg-slate-200" />
+                      <span>atau lewat email</span>
+                      <span className="h-px flex-1 bg-slate-200" />
+                    </div>
+                  </>
+                )}
+
                 <form onSubmit={otpSentTo ? handleVerifyOtpSubmit : handleSendOtpSubmit} className="space-y-2.5">
                   <label htmlFor="login-email" className="block text-xs font-semibold text-slate-700">
-                    {otpSentTo ? `Verifikasi untuk ${otpSentTo}` : 'Masuk pakai email kampus atau Gmail'}
+                    {otpSentTo ? `Verifikasi untuk ${otpSentTo}` : 'Masuk pakai tautan email / OTP'}
                   </label>
 
                   {!otpSentTo ? (
@@ -229,11 +272,13 @@ export function LandingView({
                       />
                       <button
                         type="submit"
-                        disabled={otpBusy}
-                        className="anim-press inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0a3566] px-5 text-sm font-bold text-white hover:bg-[#022638] disabled:opacity-60"
+                        disabled={otpBusy || cooldownSec > 0}
+                        className="anim-press inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl border border-[#0a3566] bg-white px-5 text-sm font-bold text-[#0a3566] hover:bg-[#e9eff6] disabled:opacity-50"
                       >
-                        <Mail className="h-4 w-4 text-[#f7ca14]" />
-                        <span>{otpBusy ? 'Mengirim...' : 'Kirim link'}</span>
+                        <Mail className="h-4 w-4" />
+                        <span>
+                          {otpBusy ? 'Mengirim...' : cooldownSec > 0 ? `Tunggu ${cooldownSec} dtk` : 'Kirim link'}
+                        </span>
                       </button>
                     </div>
                   ) : (
@@ -266,27 +311,10 @@ export function LandingView({
                   )}
 
                   {otpMsg && <p className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs font-medium leading-relaxed text-emerald-900">{otpMsg}</p>}
-                  {otpErr && <p className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">{otpErr}</p>}
+                  {otpErr && <p className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-medium leading-relaxed text-rose-700">{otpErr}</p>}
                 </form>
 
-                {googleEnabled ? (
-                  <>
-                    <div className="flex items-center gap-3 text-xs text-slate-400">
-                      <span className="h-px flex-1 bg-slate-200" />
-                      <span>atau</span>
-                      <span className="h-px flex-1 bg-slate-200" />
-                    </div>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={onGoogleLogin}
-                      className="anim-press inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-[#022638] hover:border-slate-400 disabled:opacity-60"
-                    >
-                      <GoogleIcon />
-                      <span>{busy ? 'Membuka Google...' : 'Lanjutkan dengan Google'}</span>
-                    </button>
-                  </>
-                ) : (
+                {!googleEnabled && (
                   <p className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
                     <GoogleIcon />
                     <span>Login Google segera aktif. Saat ini gunakan <strong>Kirim link</strong> email di atas.</span>

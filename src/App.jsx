@@ -4,6 +4,7 @@ import {
   Bike,
   CheckCircle2,
   ClipboardList,
+  RotateCcw,
   ShoppingBag,
   Star
 } from 'lucide-react';
@@ -24,6 +25,7 @@ import {
   getDriverBadges,
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
+  playOrderChime,
   UNNES_SPOTS
 } from './data/unnes';
 import {
@@ -54,6 +56,18 @@ export function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [createOpen, setCreateOpen] = useState(false);
   const [createType, setCreateType] = useState('anjem');
+  const [repeatOrder, setRepeatOrder] = useState(null);
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    try {
+      return localStorage.getItem('nesstip_driver_sound') !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [toast, setToast] = useState('');
   const toastTimer = useRef(null);
@@ -132,6 +146,14 @@ export function App() {
         if (!row?.id) return;
         setOrders((prev) => {
           const exists = prev.some((o) => o.id === row.id);
+          if (!exists && payload.eventType === 'INSERT' && row.status === 'open') {
+            const me = profileRef.current;
+            const isDriver = me && (me.driver_status === 'approved' || me.role === 'admin') && me.is_online !== false;
+            if (isDriver && row.customer_id !== me.id) {
+              if (soundEnabledRef.current) playOrderChime();
+              showToast(`Order baru masuk: ${row.pickup_detail} → ${row.dropoff_detail}`);
+            }
+          }
           return exists ? prev.map((o) => (o.id === row.id ? row : o)) : [row, ...prev];
         });
       })
@@ -236,6 +258,23 @@ export function App() {
     }
   };
 
+  const handleToggleSound = useCallback((nextVal) => {
+    setSoundEnabled(nextVal);
+    try {
+      localStorage.setItem('nesstip_driver_sound', nextVal ? 'on' : 'off');
+    } catch {
+      // ignore storage errors
+    }
+    showToast(nextVal ? 'Notifikasi suara order aktif.' : 'Notifikasi suara dimatikan.');
+  }, [showToast]);
+
+  const handleRepeatOrder = useCallback((order) => {
+    setSelectedOrderId(null);
+    setCreateType(order.service_type || 'anjem');
+    setRepeatOrder(order);
+    setCreateOpen(true);
+  }, []);
+
   const handleAcceptOrder = async (order) => {
     const badges = getDriverBadges(profile);
     await handleUpdateOrder(order.id, {
@@ -338,14 +377,14 @@ export function App() {
                 <div className="flex flex-col gap-2.5 sm:flex-row">
                   <button
                     type="button"
-                    onClick={() => { setCreateType('anjem'); setCreateOpen(true); }}
+                    onClick={() => { setRepeatOrder(null); setCreateType('anjem'); setCreateOpen(true); }}
                     className="anim-press inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-[#f7ca14] px-5 text-sm font-extrabold text-[#022638] shadow-sm hover:bg-[#f8ce31]"
                   >
                     <Bike className="h-4 w-4" /> Pesan anjem
                   </button>
                   <button
                     type="button"
-                    onClick={() => { setCreateType('jastip'); setCreateOpen(true); }}
+                    onClick={() => { setRepeatOrder(null); setCreateType('jastip'); setCreateOpen(true); }}
                     className="anim-press inline-flex h-12 items-center justify-center gap-2 rounded-2xl border border-white/25 bg-white/10 px-5 text-sm font-extrabold text-white hover:bg-white/20"
                   >
                     <ShoppingBag className="h-4 w-4 text-[#f7ca14]" /> Pesan jastip
@@ -494,22 +533,35 @@ export function App() {
                   const st = ORDER_STATUS_META[o.status] || ORDER_STATUS_META.open;
                   const pm = PAYMENT_STATUS_META[o.payment_status] || PAYMENT_STATUS_META.unpaid;
                   return (
-                    <button
+                    <div
                       key={o.id}
-                      type="button"
-                      onClick={() => setSelectedOrderId(o.id)}
-                      className="card-hover rounded-2xl border border-slate-200 bg-white p-4 text-left"
+                      className="card-hover flex flex-col justify-between gap-2.5 rounded-2xl border border-slate-200 bg-white p-4"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${st.color}`}>{st.label}</span>
-                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${pm.color}`}>{pm.label}</span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrderId(o.id)}
+                        className="text-left"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${st.color}`}>{st.label}</span>
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${pm.color}`}>{pm.label}</span>
+                        </div>
+                        <p className="mt-2 truncate text-sm font-extrabold text-[#022638]">{o.pickup_detail} → {o.dropoff_detail}</p>
+                        <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
+                          <span>{fmtDateRelative(o.created_at)}</span>
+                          <strong className="num text-sm text-[#0a3566]">{fmtRp(o.total_price)}</strong>
+                        </div>
+                      </button>
+                      <div className="flex justify-end border-t border-slate-100 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => handleRepeatOrder(o)}
+                          className="anim-press inline-flex h-7 items-center gap-1 rounded-lg bg-[#e9eff6] px-2.5 text-[11px] font-bold text-[#0a3566]"
+                        >
+                          <RotateCcw className="h-3 w-3" /> Pesan lagi
+                        </button>
                       </div>
-                      <p className="mt-2 truncate text-sm font-extrabold text-[#022638]">{o.pickup_detail} → {o.dropoff_detail}</p>
-                      <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
-                        <span>{fmtDateRelative(o.created_at)}</span>
-                        <strong className="num text-sm text-[#0a3566]">{fmtRp(o.total_price)}</strong>
-                      </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -521,6 +573,8 @@ export function App() {
           <DriverPanel
             profile={profile}
             orders={orders}
+            soundEnabled={soundEnabled}
+            onToggleSound={handleToggleSound}
             onSelectOrder={(o) => setSelectedOrderId(o.id)}
             onAcceptOrder={handleAcceptOrder}
             onToggleOnline={async (nextOnline) => {
@@ -553,7 +607,8 @@ export function App() {
       <CreateOrderModal
         open={createOpen}
         initialType={createType}
-        onClose={() => setCreateOpen(false)}
+        initialOrder={repeatOrder}
+        onClose={() => { setCreateOpen(false); setRepeatOrder(null); }}
         onSubmit={handleCreateOrder}
         onToast={showToast}
       />
@@ -561,8 +616,10 @@ export function App() {
       <OrderDetailModal
         order={selectedOrder}
         profile={profile}
+        profiles={profiles}
         onClose={() => setSelectedOrderId(null)}
         onUpdateOrder={handleUpdateOrder}
+        onRepeatOrder={handleRepeatOrder}
         onToast={showToast}
       />
 

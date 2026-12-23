@@ -22,7 +22,7 @@ import {
 } from '../data/unnes';
 import { UnnesMapPicker } from './UnnesMapPicker';
 
-export function CreateOrderModal({ open, initialType = 'anjem', onClose, onSubmit, onToast }) {
+export function CreateOrderModal({ open, initialType = 'anjem', initialOrder = null, onClose, onSubmit, onToast }) {
   const [serviceType, setServiceType] = useState(initialType);
   const [activeTarget, setActiveTarget] = useState('pickup');
   const [pickup, setPickup] = useState(UNNES_SPOTS[1]); // FMIPA
@@ -35,13 +35,43 @@ export function CreateOrderModal({ open, initialType = 'anjem', onClose, onSubmi
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (open) {
-      setServiceType(initialType);
-      setActiveTarget('pickup');
+    if (!open) return;
+    if (initialOrder) {
+      setServiceType(initialOrder.service_type || initialType);
+      const pLat = Number(initialOrder.pickup_lat);
+      const pLng = Number(initialOrder.pickup_lng);
+      const dLat = Number(initialOrder.dropoff_lat);
+      const dLng = Number(initialOrder.dropoff_lng);
+      if (Number.isFinite(pLat) && Number.isFinite(pLng) && pLat !== 0) {
+        setPickup({
+          lat: pLat,
+          lng: pLng,
+          label: initialOrder.pickup_detail || 'Titik A',
+          area: initialOrder.pickup_zone || 'UNNES'
+        });
+      }
+      if (Number.isFinite(dLat) && Number.isFinite(dLng) && dLat !== 0) {
+        setDropoff({
+          lat: dLat,
+          lng: dLng,
+          label: initialOrder.dropoff_detail || 'Titik B',
+          area: initialOrder.dropoff_zone || 'UNNES'
+        });
+      }
+      const cleanNote = String(initialOrder.item_notes || '').replace(/\s*\(\+\d+\s*tempat beli\)\s*/i, '').trim();
+      setNote(cleanNote);
+      setItemBudget(initialOrder.item_budget > 0 ? String(initialOrder.item_budget) : '');
+      setPaymentMethod(initialOrder.payment_method || 'qris');
       setExtraStops(0);
+      setActiveTarget('dropoff');
       setError('');
+      return;
     }
-  }, [open, initialType]);
+    setServiceType(initialType);
+    setActiveTarget('pickup');
+    setExtraStops(0);
+    setError('');
+  }, [open, initialType, initialOrder]);
 
   if (!open) return null;
 
@@ -144,8 +174,12 @@ export function CreateOrderModal({ open, initialType = 'anjem', onClose, onSubmi
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
           <div>
-            <h2 className="text-base font-extrabold text-[#022638]">Buat pesanan</h2>
-            <p className="text-[11px] text-slate-500">Pilih layanan, atur titik, lalu kirim</p>
+            <h2 className="text-base font-extrabold text-[#022638]">
+              {initialOrder ? 'Pesan ulang cepat' : 'Buat pesanan'}
+            </h2>
+            <p className="text-[11px] text-slate-500">
+              {initialOrder ? 'Rute sebelumnya otomatis terisi, tinggal cek & kirim' : 'Pilih layanan, atur titik, lalu kirim'}
+            </p>
           </div>
           <button
             type="button"

@@ -80,7 +80,15 @@ export async function signInWithEmailOtp(email) {
       emailRedirectTo: `${window.location.origin}/`
     }
   });
-  if (error) throw error;
+  if (error) {
+    const msg = String(error.message || '');
+    if (/rate limit|over_email_send_rate_limit|too many|429/i.test(msg)) {
+      throw new Error(
+        'Batas kirim email sementara penuh (SMTP bawaan Supabase terbatas ±2 email/jam). Langsung pakai tombol Google di atas yang tanpa batas, atau coba lagi nanti.'
+      );
+    }
+    throw error;
+  }
   return cleanEmail;
 }
 
