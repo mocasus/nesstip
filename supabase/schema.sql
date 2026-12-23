@@ -340,6 +340,41 @@ where public.is_unnes_email(email);
 update public.zones set jastip_fee = 6000 where id in ('kampus', 'sekaran', 'banaran');
 update public.zones set jastip_fee = 7000 where id = 'patemon';
 
+-- Migrasi v4: Hitung ulang rating_avg & rating_count driver secara otomatis
+create or replace function public.recalc_driver_rating()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_driver uuid := coalesce(new.driver_id, old.driver_id);
+  v_avg real;
+  v_count integer;
+begin
+  if v_driver is null then
+    return new;
+  end if;
+
+  select
+    coalesce(round(avg(rating)::numeric, 2), 5.0)::real,
+    count(*)::integer
+  into v_avg, v_count
+  from public.orders
+  where driver_id = v_driver and rating is not null;
+
+  update public.profiles
+  set rating_avg = v_avg, rating_count = v_count, updated_at = now()
+  where id = v_driver;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_recalc_driver_rating on public.orders;
+create trigger trg_recalc_driver_rating
+  after insert or update of rating, driver_id on public.orders
+  for each row execute procedure public.recalc_driver_rating();
+
 -- =========================================================================
 -- CARA JADIKAN DIRIMU ADMIN PERTAMA (jalankan setelah login Google sekali):
 -- update public.profiles set role = 'admin', driver_status = 'approved'

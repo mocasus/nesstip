@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Bike, CheckCircle2, MapPin, ShoppingBag } from 'lucide-react';
+import { Bike, CheckCircle2, MapPin, Power, ShoppingBag } from 'lucide-react';
 import { fmtDateRelative, fmtRp, ORDER_STATUS_META } from '../data/unnes';
 
-export function DriverPanel({ profile, orders, onSelectOrder, onAcceptOrder }) {
+export function DriverPanel({ profile, orders, onSelectOrder, onAcceptOrder, onToggleOnline }) {
   const [filter, setFilter] = useState('all');
+  const [toggling, setToggling] = useState(false);
+  const isOnline = profile.is_online !== false;
 
   const openOrders = orders.filter(
     (o) => o.status === 'open' && (filter === 'all' || o.service_type === filter)
@@ -16,6 +18,54 @@ export function DriverPanel({ profile, orders, onSelectOrder, onAcceptOrder }) {
 
   return (
     <div className="anim-dialog space-y-6">
+      {/* Driver Online / Offline Status Toggle */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${
+          isOnline
+            ? 'border-emerald-200 bg-emerald-50/70'
+            : 'border-slate-200 bg-white'
+        }`}
+      >
+        <div className="flex items-center gap-3">
+          <span className={`relative flex h-3 w-3 shrink-0`}>
+            {isOnline && (
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+            )}
+            <span className={`relative inline-flex h-3 w-3 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+          </span>
+          <div>
+            <div className="text-sm font-extrabold text-[#022638]">
+              {isOnline ? 'Online · Siap terima order' : 'Offline · Sedang istirahat'}
+            </div>
+            <p className="text-[11px] text-slate-600">
+              {isOnline
+                ? 'Profilmu tampil sebagai driver aktif di beranda.'
+                : 'Aktifkan kembali kapan saja saat siap mengambil order.'}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          disabled={toggling || !onToggleOnline}
+          onClick={async () => {
+            setToggling(true);
+            try {
+              await onToggleOnline(!isOnline);
+            } finally {
+              setToggling(false);
+            }
+          }}
+          className={`anim-press inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold disabled:opacity-60 ${
+            isOnline
+              ? 'border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100'
+              : 'bg-[#0a3566] text-[#f7ca14] hover:bg-[#022638]'
+          }`}
+        >
+          <Power className="h-3.5 w-3.5" />
+          {isOnline ? 'Set Offline' : 'Set Online'}
+        </button>
+      </div>
+
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <p className="text-xs font-bold text-slate-500">Order terbuka</p>
