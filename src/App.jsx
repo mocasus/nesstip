@@ -35,8 +35,7 @@ import {
   signOutAccount,
   updateOrder,
   updateProfile,
-  updateZone,
-  verifyEmailOtp
+  updateZone
 } from './lib/nesstipApi';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 
@@ -44,7 +43,8 @@ export function App() {
   const [authReady, setAuthReady] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginErr, setLoginErr] = useState('');
-  const [pathname, setPathname] = useState(() => window.location.pathname);
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailSent, setEmailSent] = useState('');
   const [profile, setProfile] = useState(null);
   const [profiles, setProfiles] = useState([]);
   const [zones, setZones] = useState(DEFAULT_ZONES);
@@ -146,20 +146,6 @@ export function App() {
     };
   }, [profile?.id]);
 
-  useEffect(() => {
-    const onPop = () => setPathname(window.location.pathname);
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, []);
-
-  const navigatePath = useCallback((nextPath) => {
-    if (window.location.pathname !== nextPath) {
-      window.history.pushState({}, '', nextPath);
-    }
-    setPathname(nextPath);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
-
   const handleGoogleLogin = async () => {
     setLoginBusy(true);
     setLoginErr('');
@@ -171,14 +157,18 @@ export function App() {
     }
   };
 
-  const handleSendOtp = async (email) => {
+  const handleEmailLogin = async (email) => {
+    setEmailBusy(true);
     setLoginErr('');
-    return signInWithEmailOtp(email);
-  };
-
-  const handleVerifyOtp = async (email, token) => {
-    setLoginErr('');
-    await verifyEmailOtp(email, token);
+    setEmailSent('');
+    try {
+      await signInWithEmailOtp(email);
+      setEmailSent(email.trim());
+    } catch (err) {
+      setLoginErr(err?.message || 'Gagal mengirim tautan masuk ke email.');
+    } finally {
+      setEmailBusy(false);
+    }
   };
 
   const handleSignOut = async () => {
@@ -264,20 +254,14 @@ export function App() {
   const activeDrivers = useMemo(
     () =>
       profiles
-        .filter((p) => p.driver_status === 'approved' && p.role !== 'admin')
-        .sort((a, b) => {
-          const onlineDiff = Number(b.is_online !== false) - Number(a.is_online !== false);
-          if (onlineDiff !== 0) return onlineDiff;
-          return Number(Boolean(b.is_admin_recommended)) - Number(Boolean(a.is_admin_recommended));
-        }),
+        .filter((p) => p.driver_status === 'approved' && p.role !== 'admin' && p.is_online !== false)
+        .sort((a, b) => Number(Boolean(b.is_admin_recommended)) - Number(Boolean(a.is_admin_recommended))),
     [profiles]
   );
 
-  if (pathname === '/privacy') {
-    return <LegalPage type="privacy" onBack={() => navigatePath('/')} />;
-  }
-  if (pathname === '/terms') {
-    return <LegalPage type="terms" onBack={() => navigatePath('/')} />;
+  const legalPage = window.location.pathname.replace(/\/+$/, '');
+  if (legalPage === '/privacy' || legalPage === '/terms') {
+    return <LegalPage page={legalPage.slice(1)} />;
   }
 
   if (!authReady) {
@@ -292,10 +276,10 @@ export function App() {
     return (
       <LandingView
         onGoogleLogin={handleGoogleLogin}
-        onSendOtp={handleSendOtp}
-        onVerifyOtp={handleVerifyOtp}
-        onNavigate={navigatePath}
+        onEmailLogin={handleEmailLogin}
         busy={loginBusy}
+        emailBusy={emailBusy}
+        emailSent={emailSent}
         error={loginErr}
       />
     );
@@ -425,7 +409,6 @@ export function App() {
                   ) : (
                     activeDrivers.slice(0, 3).map((d) => {
                       const badges = getDriverBadges(d);
-                      const isOnline = d.is_online !== false;
                       return (
                         <div
                           key={d.id}
@@ -434,14 +417,8 @@ export function App() {
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]">
                               {(d.full_name || 'D').charAt(0).toUpperCase()}
-                              <span
-                                title={isOnline ? 'Online' : 'Offline'}
-                                className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white ${
-                                  isOnline ? 'bg-emerald-500' : 'bg-slate-400'
-                                }`}
-                              />
                             </div>
                             <div className="min-w-0 space-y-0.5">
                               <div className="flex items-center gap-1 truncate text-xs font-bold text-[#022638]">
@@ -517,10 +494,8 @@ export function App() {
             orders={orders}
             onSelectOrder={(o) => setSelectedOrderId(o.id)}
             onAcceptOrder={handleAcceptOrder}
-            onToggleOnline={async (nextOnline) => {
-              await handleUpdateProfile(profile.id, { is_online: nextOnline });
-              showToast(nextOnline ? 'Status driver: Online.' : 'Status driver: Offline.');
-            }}
+            onUpdateProfile={handleUpdateProfile}
+            onToast={showToast}
           />
         )}
 
