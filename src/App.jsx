@@ -31,6 +31,7 @@ import {
   UNNES_SPOTS
 } from './data/unnes';
 import {
+  acceptOrder,
   checkGoogleAuthEnabled,
   createAnnouncement,
   createOrder,
@@ -330,18 +331,15 @@ export function App() {
       showToast('Kamu tidak bisa mengambil pesanan sendiri.', 'error');
       return;
     }
-    const badges = getDriverBadges(profile);
-    await handleUpdateOrder(order.id, {
-      driver_id: profile.id,
-      driver_name: profile.full_name,
-      driver_qris_url: profile.qris_url || '',
-      driver_qris_payload: profile.qris_payload || '',
-      driver_is_unnes_verified: badges.isUnnesVerified,
-      driver_is_admin_recommended: badges.isAdminRecommended,
-      status: 'accepted'
-    });
-    setSelectedOrderId(order.id);
-    showToast(`Order ${order.customer_name} diambil.`);
+    try {
+      const badges = getDriverBadges(profile);
+      const updated = await acceptOrder(order.id, profile, badges);
+      setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
+      setSelectedOrderId(order.id);
+      showToast(`Order ${order.customer_name} berhasil diambil!`, 'success');
+    } catch (err) {
+      showToast(err?.message || 'Gagal mengambil order. Coba lagi.', 'error');
+    }
   };
 
   const handleCreateAnnouncement = async (payload) => {

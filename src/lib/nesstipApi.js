@@ -272,9 +272,43 @@ export async function updateOrder(orderId, patch) {
   requireSupabase();
   const nextPatch = { ...patch, updated_at: new Date().toISOString() };
   const res = await runWithMissingColumnRetry(nextPatch, (p) =>
-    supabase.from('orders').update(p).eq('id', orderId).select('*').single()
+    supabase.from('orders').update(p).eq('id', orderId).select('*').maybeSingle()
   );
   if (res.error) throw res.error;
+  if (!res.data) {
+    throw new Error('Perubahan pesanan ditolak server atau order sudah berubah. Coba muat ulang.');
+  }
+  return res.data;
+}
+
+export async function acceptOrder(orderId, driverProfile, badges) {
+  requireSupabase();
+  const patch = {
+    driver_id: driverProfile.id,
+    driver_name: driverProfile.full_name,
+    driver_qris_url: driverProfile.qris_url || '',
+    driver_qris_payload: driverProfile.qris_payload || '',
+    driver_is_unnes_verified: Boolean(badges?.isUnnesVerified),
+    driver_is_admin_recommended: Boolean(badges?.isAdminRecommended),
+    status: 'accepted',
+    updated_at: new Date().toISOString()
+  };
+
+  const res = await runWithMissingColumnRetry(patch, (p) =>
+    supabase.from('orders').update(p).eq('id', orderId).eq('status', 'open').select('*').maybeSingle()
+  );
+
+  if (res.error) {
+    const code = res.error.code || '';
+    const msg = String(res.error.message || '');
+    if (code === '42501' || /row-level security/i.test(msg)) {
+      throw new Error('Izin ambil order ditolak database (RLS). Jalankan supabase/fix_accept_order.sql atau pastikan mode driver aktif.');
+    }
+    throw new Error(msg || 'Gagal mengambil order.');
+  }
+  if (!res.data) {
+    throw new Error('Order tidak bisa diambil (mungkin sudah diambil driver lain, dibatalkan, atau RLS memblokir update).');
+  }
   return res.data;
 }
 

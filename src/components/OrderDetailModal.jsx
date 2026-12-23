@@ -48,6 +48,7 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
   const [editFee, setEditFee] = useState(String(order?.service_fee || 0));
   const [editBudget, setEditBudget] = useState(String(order?.item_budget || 0));
   const [savingFee, setSavingFee] = useState(false);
+  const [accepting, setAccepting] = useState(false);
   const [sharingLive, setSharingLive] = useState(false);
   const [showProofFullscreen, setShowProofFullscreen] = useState(false);
   const liveWatchRef = useRef(null);
@@ -223,17 +224,29 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
     }
   };
 
-  const handleAccept = () => {
-    const badges = getDriverBadges(profile);
-    return onUpdateOrder(order.id, {
-      driver_id: profile.id,
-      driver_name: profile.full_name,
-      driver_qris_url: profile.qris_url || '',
-      driver_qris_payload: profile.qris_payload || '',
-      driver_is_unnes_verified: badges.isUnnesVerified,
-      driver_is_admin_recommended: badges.isAdminRecommended,
-      status: 'accepted'
-    }).then(() => onToast?.('Order berhasil diambil!'));
+  const handleAccept = async () => {
+    if (order.customer_id === profile.id) {
+      onToast?.('Kamu tidak bisa mengambil pesanan sendiri.', 'error');
+      return;
+    }
+    setAccepting(true);
+    try {
+      const badges = getDriverBadges(profile);
+      await onUpdateOrder(order.id, {
+        driver_id: profile.id,
+        driver_name: profile.full_name,
+        driver_qris_url: profile.qris_url || '',
+        driver_qris_payload: profile.qris_payload || '',
+        driver_is_unnes_verified: badges.isUnnesVerified,
+        driver_is_admin_recommended: badges.isAdminRecommended,
+        status: 'accepted'
+      });
+      onToast?.('Order berhasil diambil!', 'success');
+    } catch (err) {
+      onToast?.(err?.message || 'Gagal mengambil order.', 'error');
+    } finally {
+      setAccepting(false);
+    }
   };
 
   return (
@@ -433,10 +446,11 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
               {canDrive && (
                 <button
                   type="button"
+                  disabled={accepting}
                   onClick={handleAccept}
-                  className="anim-press inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-white hover:bg-[#022638]"
+                  className="anim-press inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-white hover:bg-[#022638] disabled:opacity-60"
                 >
-                  <Bike className="h-4 w-4 text-[#f7ca14]" /> Ambil order ini
+                  <Bike className="h-4 w-4 text-[#f7ca14]" /> {accepting ? 'Mengambil...' : 'Ambil order ini'}
                 </button>
               )}
               {(isAssignedDriver || isAdmin) && order.status === 'accepted' && (
