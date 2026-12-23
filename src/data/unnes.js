@@ -16,15 +16,17 @@ export const UNNES_SPOTS = [
 ];
 
 export const DEFAULT_ZONES = [
-  { id: 'kampus', name: 'Kampus UNNES (Fakultas / Rektorat)', area_group: 'Inti', base_fare: 4000, jastip_fee: 5000, sort_order: 1, active: true },
+  { id: 'kampus', name: 'Kampus UNNES (Fakultas / Rektorat)', area_group: 'Inti', base_fare: 4000, jastip_fee: 6000, sort_order: 1, active: true },
   { id: 'sekaran', name: 'Sekaran / Gang Mangga / Gang Pisang', area_group: 'Sekaran', base_fare: 5000, jastip_fee: 6000, sort_order: 2, active: true },
   { id: 'banaran', name: 'Banaran / Gang Pete / Gang Waru', area_group: 'Sekaran', base_fare: 5000, jastip_fee: 6000, sort_order: 3, active: true },
-  { id: 'patemon', name: 'Patemon / Gang Kedungmundu', area_group: 'Gunungpati', base_fare: 7000, jastip_fee: 8000, sort_order: 4, active: true },
+  { id: 'patemon', name: 'Patemon / Gang Kedungmundu', area_group: 'Gunungpati', base_fare: 7000, jastip_fee: 7000, sort_order: 4, active: true },
   { id: 'kalisegoro', name: 'Kalisegoro / Ngijo', area_group: 'Gunungpati', base_fare: 8000, jastip_fee: 9000, sort_order: 5, active: true },
   { id: 'nowosari', name: 'Nowosari / Sukorejo / Sampangan', area_group: 'Sekitar', base_fare: 10000, jastip_fee: 11000, sort_order: 6, active: true },
   { id: 'ungaran', name: 'Gunungpati Kota / Ungaran', area_group: 'Luar', base_fare: 14000, jastip_fee: 15000, sort_order: 7, active: true },
   { id: 'tembalang', name: 'Tembalang / Banyumanik / Simpang Lima', area_group: 'Luar', base_fare: 18000, jastip_fee: 18000, sort_order: 8, active: true }
 ];
+
+export const JASTIP_EXTRA_STOP_FEE = 2000;
 
 export const ORDER_STATUS_META = {
   open: { label: 'Mencari driver', short: 'Terbuka', color: 'bg-amber-50 text-amber-900 border-amber-300' },
@@ -67,11 +69,12 @@ export function calcDistanceKm(a, b) {
   return Math.max(0.2, +(straight * 1.28).toFixed(1));
 }
 
-export function estimateFeeFromDistance(serviceType, distanceKm) {
+export function estimateFeeFromDistance(serviceType, distanceKm, extraStops = 0) {
   const d = Math.max(0, Number(distanceKm) || 0);
+  const stops = Math.max(0, Math.round(Number(extraStops) || 0));
   if (serviceType === 'jastip') {
-    if (d <= 1.2) return 5000;
-    return Math.round((5000 + (d - 1.2) * 2000) / 1000) * 1000;
+    const base = d <= 1.5 ? 6000 : Math.round((6000 + (d - 1.5) * 2000) / 1000) * 1000;
+    return base + stops * JASTIP_EXTRA_STOP_FEE;
   }
   if (d <= 1.0) return 4000;
   return Math.round((4000 + (d - 1.0) * 2000) / 1000) * 1000;

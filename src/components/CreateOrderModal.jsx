@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Bike, MapPin, QrCode, ShoppingBag, Wallet, X } from 'lucide-react';
+import { Bike, MapPin, Minus, Plus, QrCode, ShoppingBag, Wallet, X } from 'lucide-react';
 import {
   calcDistanceKm,
   estimateFeeFromDistance,
   fmtRp,
+  JASTIP_EXTRA_STOP_FEE,
   POPULAR_JASTIP_SPOTS,
   UNNES_SPOTS
 } from '../data/unnes';
@@ -16,6 +17,7 @@ export function CreateOrderModal({ open, initialType = 'anjem', onClose, onSubmi
   const [dropoff, setDropoff] = useState(UNNES_SPOTS[7]); // Sekaran
   const [note, setNote] = useState('');
   const [itemBudget, setItemBudget] = useState('');
+  const [extraStops, setExtraStops] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState('qris');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -24,6 +26,7 @@ export function CreateOrderModal({ open, initialType = 'anjem', onClose, onSubmi
     if (open) {
       setServiceType(initialType);
       setActiveTarget('pickup');
+      setExtraStops(0);
       setError('');
     }
   }, [open, initialType]);
@@ -31,7 +34,8 @@ export function CreateOrderModal({ open, initialType = 'anjem', onClose, onSubmi
   if (!open) return null;
 
   const distanceKm = calcDistanceKm(pickup, dropoff);
-  const serviceFee = estimateFeeFromDistance(serviceType, distanceKm);
+  const stopsCount = serviceType === 'jastip' ? extraStops : 0;
+  const serviceFee = estimateFeeFromDistance(serviceType, distanceKm, stopsCount);
   const budget = serviceType === 'jastip' ? Math.max(0, parseInt(String(itemBudget).replace(/\D/g, '') || '0', 10)) : 0;
   const totalPrice = serviceFee + budget;
 
@@ -88,7 +92,10 @@ export function CreateOrderModal({ open, initialType = 'anjem', onClose, onSubmi
         dropoff_lat: dropoff.lat,
         dropoff_lng: dropoff.lng,
         distance_km: distanceKm,
-        item_notes: note.trim(),
+        item_notes:
+          stopsCount > 0
+            ? `${note.trim()} [Tambahan +${stopsCount} tempat beli]`
+            : note.trim(),
         service_fee: serviceFee,
         item_budget: budget,
         total_price: totalPrice,
@@ -96,6 +103,7 @@ export function CreateOrderModal({ open, initialType = 'anjem', onClose, onSubmi
       });
       setNote('');
       setItemBudget('');
+      setExtraStops(0);
       onClose();
     } catch (err) {
       setError(err?.message || 'Gagal membuat pesanan.');
@@ -226,6 +234,31 @@ export function CreateOrderModal({ open, initialType = 'anjem', onClose, onSubmi
                   className="num h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#0a3566]"
                 />
               </div>
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-xs">
+                <div>
+                  <span className="font-bold text-[#022638]">Tambah tempat beli</span>
+                  <span className="ml-1.5 text-[11px] font-semibold text-[#755800]">+{fmtRp(JASTIP_EXTRA_STOP_FEE)}/tempat</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Kurangi tambahan tempat"
+                    onClick={() => setExtraStops((v) => Math.max(0, v - 1))}
+                    className="anim-press flex h-7 w-7 items-center justify-center rounded-lg border border-slate-300 bg-white text-[#022638]"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="num w-4 text-center font-extrabold text-[#0a3566]">{extraStops}</span>
+                  <button
+                    type="button"
+                    aria-label="Tambah tempat"
+                    onClick={() => setExtraStops((v) => Math.min(5, v + 1))}
+                    className="anim-press flex h-7 w-7 items-center justify-center rounded-lg bg-[#0a3566] text-[#f7ca14]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
             </div>
           ) : (
             <input
@@ -263,6 +296,10 @@ export function CreateOrderModal({ open, initialType = 'anjem', onClose, onSubmi
           </div>
 
           {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{error}</p>}
+
+          <p className="text-center text-[11px] font-medium text-slate-500">
+            Nominal jasa {fmtRp(serviceFee)} hanya <strong>acuan awal</strong> — harga akhir bebas disepakati dengan driver lewat chat.
+          </p>
 
           {/* Clear Summary CTA */}
           <button

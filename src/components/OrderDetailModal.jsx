@@ -41,6 +41,9 @@ export function OrderDetailModal({ order, profile, onClose, onUpdateOrder, onToa
   const [uploading, setUploading] = useState(false);
   const [ratingVal, setRatingVal] = useState(order?.rating || 5);
   const [reviewText, setReviewText] = useState(order?.review || '');
+  const [editFee, setEditFee] = useState(String(order?.service_fee || 0));
+  const [editBudget, setEditBudget] = useState(String(order?.item_budget || 0));
+  const [savingFee, setSavingFee] = useState(false);
   const endRef = useRef(null);
 
   const isCustomer = order?.customer_id === profile?.id;
@@ -53,6 +56,8 @@ export function OrderDetailModal({ order, profile, onClose, onUpdateOrder, onToa
     if (!order?.id || !supabase) return undefined;
     setRatingVal(order.rating || 5);
     setReviewText(order.review || '');
+    setEditFee(String(order.service_fee || 0));
+    setEditBudget(String(order.item_budget || 0));
     fetchOrderMessages(order.id).then(setMessages).catch(() => {});
 
     const channel = supabase
@@ -250,6 +255,53 @@ export function OrderDetailModal({ order, profile, onClose, onUpdateOrder, onToa
               </span>
               <span className="num text-base font-extrabold text-[#0a3566]">{fmtRp(order.total_price)}</span>
             </div>
+
+            {(isAssignedDriver || isAdmin) && order.payment_status !== 'paid' && order.status !== 'cancelled' && (
+              <div className="flex flex-wrap items-end gap-2 border-t border-slate-200 pt-2.5 text-xs">
+                <label className="space-y-0.5">
+                  <span className="block text-[10px] font-bold text-slate-500">Jasa kesepakatan (Rp)</span>
+                  <input
+                    inputMode="numeric"
+                    value={editFee}
+                    onChange={(e) => setEditFee(e.target.value.replace(/\D/g, '').slice(0, 7))}
+                    className="num h-8 w-28 rounded-lg border border-slate-300 bg-white px-2 font-bold outline-none focus:border-[#0a3566]"
+                  />
+                </label>
+                {order.service_type === 'jastip' && (
+                  <label className="space-y-0.5">
+                    <span className="block text-[10px] font-bold text-slate-500">Harga barang (Rp)</span>
+                    <input
+                      inputMode="numeric"
+                      value={editBudget}
+                      onChange={(e) => setEditBudget(e.target.value.replace(/\D/g, '').slice(0, 7))}
+                      className="num h-8 w-28 rounded-lg border border-slate-300 bg-white px-2 font-bold outline-none focus:border-[#0a3566]"
+                    />
+                  </label>
+                )}
+                <button
+                  type="button"
+                  disabled={savingFee}
+                  onClick={async () => {
+                    const fee = Math.max(0, parseInt(editFee || '0', 10));
+                    const bdg = order.service_type === 'jastip' ? Math.max(0, parseInt(editBudget || '0', 10)) : 0;
+                    setSavingFee(true);
+                    try {
+                      await onUpdateOrder(order.id, {
+                        service_fee: fee,
+                        item_budget: bdg,
+                        total_price: fee + bdg
+                      });
+                      onToast?.('Tarif akhir diperbarui — QRIS otomatis ikut nominal baru.');
+                    } finally {
+                      setSavingFee(false);
+                    }
+                  }}
+                  className="anim-press h-8 rounded-lg bg-[#0a3566] px-3 text-[11px] font-extrabold text-[#f7ca14] disabled:opacity-60"
+                >
+                  {savingFee ? 'Menyimpan...' : 'Ubah harga akhir'}
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Driver Controls */}

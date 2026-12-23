@@ -198,7 +198,7 @@ export function LandingView({ onGoogleLogin, busy, error }) {
               <div className="rounded-2xl border border-[#0a3566]/10 bg-[#f5f7fa] p-3.5">
                 <ShoppingBag className="mb-2 h-5 w-5 text-[#b78900]" />
                 <div className="text-sm font-extrabold text-[#022638]">Jastip</div>
-                <div className="text-xs text-slate-600">Mulai Rp 5.000</div>
+                <div className="text-xs text-slate-600">Mulai Rp 6.000</div>
               </div>
               <div className="rounded-2xl border border-[#0a3566]/10 bg-[#f5f7fa] p-3.5">
                 <QrCode className="mb-2 h-5 w-5 text-[#0a3566]" />
@@ -378,13 +378,13 @@ export function LandingView({ onGoogleLogin, busy, error }) {
       <section id="tarif" className="mx-auto max-w-6xl px-4 py-14">
         <div className="mb-8 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div className="space-y-1.5">
-            <span className="text-xs font-extrabold uppercase tracking-wider text-[#0a3566]">Acuan Ongkir</span>
+            <span className="text-xs font-extrabold uppercase tracking-wider text-[#0a3566]">Acuan Ongkir (Opsional)</span>
             <h2 className="text-2xl font-extrabold tracking-tight text-[#022638] sm:text-3xl">
-              Daftar tarif zona UNNES
+              Acuan tarif zona UNNES
             </h2>
           </div>
           <p className="max-w-md text-sm text-[#333333]">
-            Tarif pasti tetap dihitung otomatis berdasarkan jarak rute peta (dan dapat disesuaikan admin sewaktu-waktu).
+            Tarif di bawah hanya <strong>acuan awal</strong> — harga akhir ditentukan fleksibel oleh driver sesuai kesepakatan. Jastip biasanya mulai <strong>Rp 6.000</strong> (+<strong>Rp 2.000</strong> per tambahan tempat beli).
           </p>
         </div>
 
@@ -395,8 +395,8 @@ export function LandingView({ onGoogleLogin, busy, error }) {
                 <tr className="border-b border-slate-200 bg-[#0a3566] text-xs font-extrabold uppercase tracking-wider text-white">
                   <th className="px-5 py-3.5">Area / Zona</th>
                   <th className="px-5 py-3.5">Wilayah</th>
-                  <th className="px-5 py-3.5 text-right">Anjem</th>
-                  <th className="px-5 py-3.5 text-right">Jastip</th>
+                  <th className="px-5 py-3.5 text-right">Acuan Anjem</th>
+                  <th className="px-5 py-3.5 text-right">Acuan Jastip</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

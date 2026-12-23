@@ -61,10 +61,10 @@ create table if not exists public.zones (
 );
 
 insert into public.zones (id, name, area_group, base_fare, jastip_fee, sort_order) values
-  ('kampus', 'Kampus UNNES (Fakultas / Rektorat)', 'Inti', 4000, 5000, 1),
+  ('kampus', 'Kampus UNNES (Fakultas / Rektorat)', 'Inti', 4000, 6000, 1),
   ('sekaran', 'Sekaran / Gang Mangga / Gang Pisang', 'Sekaran', 5000, 6000, 2),
   ('banaran', 'Banaran / Gang Pete / Gang Waru', 'Sekaran', 5000, 6000, 3),
-  ('patemon', 'Patemon / Gang Kedungmundu', 'Gunungpati', 7000, 8000, 4),
+  ('patemon', 'Patemon / Gang Kedungmundu', 'Gunungpati', 7000, 7000, 4),
   ('kalisegoro', 'Kalisegoro / Ngijo', 'Gunungpati', 8000, 9000, 5),
   ('nowosari', 'Nowosari / Sukorejo / Sampangan', 'Sekitar', 10000, 11000, 6),
   ('ungaran', 'Gunungpati Kota / Ungaran', 'Luar', 14000, 15000, 7),
@@ -335,6 +335,10 @@ set
   role = case when role = 'customer' then 'driver' else role end,
   driver_status = case when driver_status in ('none', 'pending') then 'approved' else driver_status end
 where public.is_unnes_email(email);
+
+-- Update acuan tarif zona (Jastip mulai Rp 6.000, Patemon Rp 7.000)
+update public.zones set jastip_fee = 6000 where id in ('kampus', 'sekaran', 'banaran');
+update public.zones set jastip_fee = 7000 where id = 'patemon';
 
 -- =========================================================================
 -- CARA JADIKAN DIRIMU ADMIN PERTAMA (jalankan setelah login Google sekali):
