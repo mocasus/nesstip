@@ -22,34 +22,13 @@ export async function signInWithGoogle() {
 
 export async function signInWithEmailOtp(email) {
   requireSupabase();
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  if (!cleanEmail || !cleanEmail.includes('@')) {
-    throw new Error('Masukkan alamat email yang valid.');
-  }
   const { error } = await supabase.auth.signInWithOtp({
-    email: cleanEmail,
+    email: email.trim(),
     options: {
-      emailRedirectTo: `${window.location.origin}/`
+      emailRedirectTo: window.location.origin
     }
   });
   if (error) throw error;
-  return cleanEmail;
-}
-
-export async function verifyEmailOtp(email, token) {
-  requireSupabase();
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  const cleanToken = String(token || '').replace(/\s+/g, '');
-  if (!cleanEmail || cleanToken.length < 6) {
-    throw new Error('Masukkan kode OTP 6 digit dari email kamu.');
-  }
-  const { data, error } = await supabase.auth.verifyOtp({
-    email: cleanEmail,
-    token: cleanToken,
-    type: 'email'
-  });
-  if (error) throw error;
-  return data;
 }
 
 export async function signOutAccount() {
