@@ -442,33 +442,49 @@ export function App() {
       <main className="mx-auto max-w-6xl px-4 pt-5">
         {activeTab === 'home' && (
           <div className="anim-dialog space-y-6">
-            {/* UNNES Navy + Gold Hero */}
-            <section className="overflow-hidden rounded-2xl bg-[#0a3566] p-6 text-white sm:p-8">
-              <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
-                <div className="max-w-xl space-y-2">
-                  <p className="text-xs font-bold text-[#f7ca14]">Halo, {formatDisplayName(profile.full_name)}</p>
+            {/* Bold UNNES Navy + Gold Command Hero */}
+            <section className="overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#022638_0%,#0a3566_70%,#0d417d_100%)] p-6 text-white sm:p-8">
+              <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+                <div className="max-w-xl space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                    <span className="rounded-full bg-white/10 px-2.5 py-1 text-[#f7ca14]">
+                      Halo, {formatDisplayName(profile.full_name)}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-1 text-emerald-200">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      <span className="num">{Math.max(1, onlineCount)} online</span>
+                    </span>
+                  </div>
                   <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
                     Mau dijemput atau nitip apa di UNNES hari ini?
                   </h1>
                   <p className="text-sm text-blue-100/85">
-                    {activeDrivers.length} driver siap bantu · <span className="num font-bold text-[#f7ca14]">{Math.max(1, onlineCount)} orang online</span> di Nesstip sekarang.
+                    {activeDrivers.length} driver siap bantu area Sekaran, Banaran, Patemon, dan Kampus.
                   </p>
                 </div>
 
-                <div className="flex flex-col gap-2.5 sm:flex-row">
+                <div className="grid grid-cols-2 gap-3 sm:flex">
                   <button
                     type="button"
                     onClick={() => { setRepeatOrder(null); setCreateType('anjem'); setCreateOpen(true); }}
-                    className="anim-press inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-[#f7ca14] px-5 text-sm font-extrabold text-[#022638] shadow-sm hover:bg-[#f8ce31]"
+                    className="anim-press flex flex-col items-start justify-between gap-1 rounded-2xl bg-[#f7ca14] px-5 py-3.5 text-left text-[#022638] hover:bg-[#f8ce31] sm:min-w-[155px]"
                   >
-                    <Bike className="h-4 w-4" /> Pesan anjem
+                    <Bike className="h-5 w-5" />
+                    <div>
+                      <div className="text-sm font-extrabold">Pesan anjem</div>
+                      <div className="num text-[11px] font-bold opacity-75">Mulai Rp 7.000</div>
+                    </div>
                   </button>
                   <button
                     type="button"
                     onClick={() => { setRepeatOrder(null); setCreateType('jastip'); setCreateOpen(true); }}
-                    className="anim-press inline-flex h-12 items-center justify-center gap-2 rounded-2xl border border-white/25 bg-white/10 px-5 text-sm font-extrabold text-white hover:bg-white/20"
+                    className="anim-press flex flex-col items-start justify-between gap-1 rounded-2xl bg-white px-5 py-3.5 text-left text-[#022638] hover:bg-blue-50 sm:min-w-[155px]"
                   >
-                    <ShoppingBag className="h-4 w-4 text-[#f7ca14]" /> Pesan jastip
+                    <ShoppingBag className="h-5 w-5 text-[#b78900]" />
+                    <div>
+                      <div className="text-sm font-extrabold">Pesan jastip</div>
+                      <div className="num text-[11px] font-bold text-slate-500">Mulai Rp 6.000</div>
+                    </div>
                   </button>
                 </div>
               </div>
