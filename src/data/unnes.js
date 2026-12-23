@@ -164,17 +164,35 @@ export function playOrderChime() {
 
 export const LOCAL_PLACE_SUGGESTIONS = [
   ...UNNES_SPOTS,
+  // Titik penting & landmark kampus UNNES
+  { id: 'gerbang-utama', label: 'Gerbang Utama / Bundaran Tugu UNNES', area: 'Kampus UNNES', lat: -7.0488, lng: 110.3922 },
+  { id: 'masjid-ulul-albab', label: 'Masjid Ulul Albab UNNES', area: 'Kampus UNNES', lat: -7.0508, lng: 110.3913 },
+  { id: 'auditorium-unnes', label: 'Auditorium Prof. Wuryanto UNNES', area: 'Kampus UNNES', lat: -7.0496, lng: 110.3926 },
+  { id: 'perpustakaan-unnes', label: 'Perpustakaan Pusat UNNES', area: 'Kampus UNNES', lat: -7.0502, lng: 110.3932 },
+  { id: 'embung-fbs', label: 'Embung FBS UNNES', area: 'Kampus UNNES', lat: -7.0491, lng: 110.3894 },
+  { id: 'kantin-fmipa', label: 'Kantin FMIPA', area: 'Kampus UNNES', lat: -7.0524, lng: 110.3905 },
+  // Kuliner, warung & kafe populer Sekaran / Banaran / Patemon
+  { id: 'warung-lek-drat', label: 'Warung Makan Lek Drat', area: 'Sekaran', lat: -7.0509, lng: 110.3910 },
+  { id: 'warung-bu-darmo', label: 'Warung Bu Darmo', area: 'Sekaran', lat: -7.0462, lng: 110.3916 },
+  { id: 'warung-bu-tun', label: 'Warung Bu Tun', area: 'Sekaran', lat: -7.0459, lng: 110.3919 },
+  { id: 'warung-pak-matori', label: 'Warung Pak Matori', area: 'Banaran', lat: -7.0554, lng: 110.3985 },
+  { id: 'burjo-inyong', label: 'Burjo Inyong Sekaran', area: 'Sekaran', lat: -7.0460, lng: 110.3922 },
+  { id: 'burjo-murio', label: 'Burjo Murio Sekaran', area: 'Sekaran', lat: -7.0464, lng: 110.3928 },
+  { id: 'bomah-resto', label: 'Bomah Resto (Jl. Taman Siswa)', area: 'Sekaran', lat: -7.0472, lng: 110.3919 },
+  { id: 'doteko', label: 'DoTeko UNNES (Jl. Taman Siswa)', area: 'Sekaran', lat: -7.0469, lng: 110.3917 },
+  { id: 'atas-kota-coffee', label: 'Atas Kota Coffee and Space (Patemon)', area: 'Patemon', lat: -7.0609, lng: 110.3889 },
+  { id: 'akhtara-coffee', label: 'Akhtara Coffee and Eatery', area: 'Gunungpati', lat: -7.0628, lng: 110.3902 },
+  { id: 'kopi-sumbing', label: 'Kedai Kopi Sumbing', area: 'Sekaran', lat: -7.0456, lng: 110.3912 },
+  { id: 'tritikan-omah', label: 'Tritikan Omah', area: 'Gunungpati', lat: -7.0619, lng: 110.3879 },
   { id: 'gacoan-sekaran', label: 'Mie Gacoan Sekaran', area: 'Sekaran', lat: -7.0466, lng: 110.3917 },
   { id: 'mixue-sekaran', label: 'Mixue Sekaran', area: 'Sekaran', lat: -7.0458, lng: 110.3921 },
+  // Fasilitas umum & pusat ramai Sekaran
+  { id: 'pasar-sekaran', label: 'Pasar Sekaran', area: 'Sekaran', lat: -7.0449, lng: 110.3926 },
+  { id: 'spbu-sekaran', label: 'SPBU Sekaran', area: 'Sekaran', lat: -7.0443, lng: 110.3931 },
+  { id: 'cempaka-sari', label: 'Cempaka Sari Sekaran', area: 'Sekaran', lat: -7.0476, lng: 110.3948 },
   { id: 'indomaret-banaran', label: 'Indomaret Banaran', area: 'Banaran', lat: -7.0552, lng: 110.3982 },
   { id: 'alfamart-sekaran', label: 'Alfamart Sekaran', area: 'Sekaran', lat: -7.0452, lng: 110.3914 },
-  { id: 'warmindo-sekaran', label: 'Burjo / Warmindo Sekaran', area: 'Sekaran', lat: -7.0461, lng: 110.3925 },
-  { id: 'print-mangga', label: 'Print Gg. Mangga', area: 'Sekaran', lat: -7.0455, lng: 110.3922 },
-  { id: 'kantin-fmipa', label: 'Kantin FMIPA', area: 'Kampus UNNES', lat: -7.0524, lng: 110.3905 },
-  { id: 'masjid-ulul-albab', label: 'Masjid Ulul Albab UNNES', area: 'Kampus UNNES', lat: -7.0508, lng: 110.3913 },
-  { id: 'auditorium-unnes', label: 'Auditorium Prof. Wuryanto', area: 'Kampus UNNES', lat: -7.0496, lng: 110.3926 },
-  { id: 'perpustakaan-unnes', label: 'Perpustakaan Pusat UNNES', area: 'Kampus UNNES', lat: -7.0502, lng: 110.3932 },
-  { id: 'gerbang-utama', label: 'Gerbang Utama UNNES', area: 'Kampus UNNES', lat: -7.0488, lng: 110.3922 }
+  { id: 'print-mangga', label: 'Fotokopi / Print Gg. Mangga', area: 'Sekaran', lat: -7.0455, lng: 110.3922 }
 ];
 
 export function parseGmapsCoords(text) {

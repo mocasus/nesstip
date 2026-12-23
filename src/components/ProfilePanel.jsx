@@ -89,7 +89,11 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
 
   const handleApplyDriver = async () => {
     if (!phone.trim() || !vehicle.trim()) {
-      onToast?.('Isi No. WhatsApp dan kendaraan dulu untuk daftar driver.');
+      onToast?.('Isi No. WhatsApp dan kendaraan dulu untuk mengaktifkan driver.');
+      return;
+    }
+    if (!qrisUrl && !validDynamic) {
+      onToast?.('Wajib upload QRIS valid terlebih dahulu sebelum mengaktifkan mode driver.');
       return;
     }
     setSaving(true);
@@ -101,9 +105,12 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
         bio: bio.trim(),
         qris_url: qrisUrl,
         qris_payload: qrisPayload.trim(),
-        driver_status: 'pending'
+        role: profile.role === 'admin' ? 'admin' : 'driver',
+        driver_status: 'approved'
       });
-      onToast?.('Pendaftaran driver terkirim. Menunggu persetujuan admin.');
+      onToast?.('Mode driver aktif! Sekarang kamu bisa menerima order anjem & jastip.');
+    } catch (err) {
+      onToast?.(err?.message || 'Gagal mengaktifkan mode driver.');
     } finally {
       setSaving(false);
     }
@@ -176,8 +183,8 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
             <div className="text-[11px] leading-relaxed text-[#333333]">
               <strong className="text-[#0a3566]">Terverifikasi UNNES</strong>{' '}
               {badges.isUnnesVerified
-                ? '(Aktif) — Email kampus terverifikasi, sudah cukup untuk ambil order.'
-                : '— Login pakai @students.unnes.ac.id agar otomatis jadi driver tanpa approval.'}
+                ? '(Aktif) — Email kampus terverifikasi. Upload QRIS di bawah untuk mengaktifkan mode driver.'
+                : '— Login pakai @students.unnes.ac.id untuk mendapat badge kampus. Untuk jadi driver, wajib upload QRIS.'}
             </div>
           </div>
           <div className="flex items-start gap-2">
@@ -273,14 +280,14 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
             >
               Simpan profil
             </button>
-            {(profile.driver_status === 'none' || profile.driver_status === 'rejected') && (
+            {(profile.driver_status === 'none' || profile.driver_status === 'rejected' || profile.driver_status === 'pending') && (
               <button
                 type="button"
                 disabled={saving}
                 onClick={handleApplyDriver}
                 className="anim-press inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#f7ca14] px-5 text-sm font-extrabold text-[#022638] hover:bg-[#f8ce31]"
               >
-                <Bike className="h-4 w-4" /> Daftar driver / jastiper
+                <Bike className="h-4 w-4" /> Aktifkan mode driver (wajib QRIS)
               </button>
             )}
           </div>

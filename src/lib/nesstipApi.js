@@ -133,14 +133,10 @@ export async function getOrCreateProfile(user) {
     if (isAdmin && data.role !== 'admin') {
       patch.role = 'admin';
       patch.driver_status = 'approved';
-    } else if (isUnnes && data.driver_status !== 'rejected' && (data.driver_status !== 'approved' || !data.is_unnes_verified)) {
+    } else if (isUnnes && !data.is_unnes_verified) {
+      // Akun UNNES tetap otomatis dapat badge Terverifikasi UNNES,
+      // tapi aktivasi driver tetap manual setelah upload QRIS valid di Profil.
       patch.is_unnes_verified = true;
-      if (data.driver_status === 'none' || data.driver_status === 'pending') {
-        patch.driver_status = 'approved';
-      }
-      if (data.role === 'customer') {
-        patch.role = 'driver';
-      }
     }
     if (Object.keys(patch).length > 0) {
       const res = await runWithMissingColumnRetry(patch, (p) =>
@@ -158,8 +154,8 @@ export async function getOrCreateProfile(user) {
     email,
     full_name: metaName || email.split('@')[0] || 'Mahasiswa UNNES',
     avatar_url: metaAvatar,
-    role: isAdmin ? 'admin' : isUnnes ? 'driver' : 'customer',
-    driver_status: isAdmin || isUnnes ? 'approved' : 'none',
+    role: isAdmin ? 'admin' : 'customer',
+    driver_status: isAdmin ? 'approved' : 'none',
     is_unnes_verified: isUnnes,
     is_admin_recommended: false
   };
@@ -172,10 +168,11 @@ export async function getOrCreateProfile(user) {
 
 export async function fetchInitialData() {
   requireSupabase();
-  const [zonesRes, ordersRes, profilesRes] = await Promise.all([
+  const [zonesRes, ordersRes, profilesRes, annRes] = await Promise.all([
     supabase.from('zones').select('*').order('sort_order', { ascending: true }),
     supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(120),
-    supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(120)
+    supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(120),
+    supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(20)
   ]);
 
   if (zonesRes.error) console.warn('Nesstip zones warning:', zonesRes.error.message);
@@ -185,8 +182,61 @@ export async function fetchInitialData() {
   return {
     zones: zonesRes.data?.length ? zonesRes.data : DEFAULT_ZONES,
     orders: ordersRes.data || [],
-    profiles: profilesRes.data || []
+    profiles: profilesRes.data || [],
+    announcements: annRes.data || []
   };
+}
+
+export async function fetchLobbySnapshot() {
+  if (!isSupabaseConfigured || !supabase) {
+    return { drivers: [], recent_orders: [], announcements: [] };
+  }
+  try {
+    const { data, error } = await supabase.rpc('get_lobby_snapshot');
+    if (error || !data) {
+      return { drivers: [], recent_orders: [], announcements: [] };
+    }
+    return {
+      drivers: Array.isArray(data.drivers) ? data.drivers : [],
+      recent_orders: Array.isArray(data.recent_orders) ? data.recent_orders : [],
+      announcements: Array.isArray(data.announcements) ? data.announcements : []
+    };
+  } catch {
+    return { drivers: [], recent_orders: [], announcements: [] };
+  }
+}
+
+export async function createAnnouncement({ title, body = '', tone = 'info' }) {
+  requireSupabase();
+  const row = {
+    id: makeId('ann'),
+    title: String(title || '').trim(),
+    body: String(body || '').trim(),
+    tone: ['info', 'promo', 'alert'].includes(tone) ? tone : 'info',
+    active: true,
+    created_at: new Date().toISOString()
+  };
+  const { data, error } = await supabase.from('announcements').insert(row).select('*').single();
+  if (error) throw error;
+  return data;
+}
+
+export async function toggleAnnouncement(id, active) {
+  requireSupabase();
+  const { data, error } = await supabase
+    .from('announcements')
+    .update({ active })
+    .eq('id', id)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteAnnouncement(id) {
+  requireSupabase();
+  const { error } = await supabase.from('announcements').delete().eq('id', id);
+  if (error) throw error;
 }
 
 export async function fetchOrderMessages(orderId) {

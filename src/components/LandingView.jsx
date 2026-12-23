@@ -16,6 +16,8 @@ import {
   UNNES_SPOTS
 } from '../data/unnes';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { fetchLobbySnapshot } from '../lib/nesstipApi';
+import { LobbyFeed } from './LobbyFeed';
 import { UnnesMapPicker } from './UnnesMapPicker';
 
 function GoogleIcon() {
@@ -53,6 +55,7 @@ export function LandingView({
   const [otpBusy, setOtpBusy] = useState(false);
   const [otpMsg, setOtpMsg] = useState('');
   const [otpErr, setOtpErr] = useState('');
+  const [lobby, setLobby] = useState({ drivers: [], recent_orders: [], announcements: [] });
   const [cooldownSec, setCooldownSec] = useState(() => {
     try {
       const until = Number(localStorage.getItem('nesstip_otp_cooldown_until') || 0);
@@ -77,6 +80,11 @@ export function LandingView({
   };
 
   useEffect(() => () => stopLiveGps(), []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    fetchLobbySnapshot().then(setLobby).catch(() => {});
+  }, []);
 
   const toggleLiveGps = () => {
     if (liveTracking) {
@@ -479,6 +487,19 @@ export function LandingView({
           </div>
         </div>
       </section>
+
+      {/* Public Live Lobby (Announcements + Verified Drivers + Anonymised Route Feed) */}
+      {(lobby.announcements.length > 0 || lobby.drivers.length > 0 || lobby.recent_orders.length > 0) && (
+        <section id="lobby" className="border-t border-slate-200/80 bg-white py-14">
+          <div className="mx-auto max-w-6xl px-5">
+            <LobbyFeed
+              announcements={lobby.announcements}
+              drivers={lobby.drivers}
+              recentOrders={lobby.recent_orders}
+            />
+          </div>
+        </section>
+      )}
 
       {/* Open 3-Step Flow */}
       <section id="cara-pesan" className="border-y border-slate-200/80 bg-[#f4f6f9] py-14">

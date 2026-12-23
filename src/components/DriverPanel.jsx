@@ -17,7 +17,10 @@ export function DriverPanel({
   const isOnline = profile.is_online !== false;
 
   const openOrders = orders.filter(
-    (o) => o.status === 'open' && (filter === 'all' || o.service_type === filter)
+    (o) =>
+      o.status === 'open' &&
+      o.customer_id !== profile.id &&
+      (filter === 'all' || o.service_type === filter)
   );
   const myJobs = orders.filter(
     (o) => o.driver_id === profile.id && o.status !== 'completed' && o.status !== 'cancelled'

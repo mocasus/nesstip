@@ -13,6 +13,7 @@ import { CreateOrderModal } from './components/CreateOrderModal';
 import { DriverPanel } from './components/DriverPanel';
 import { LandingView } from './components/LandingView';
 import { LegalPage } from './components/LegalPage';
+import { LobbyFeed } from './components/LobbyFeed';
 import { Navbar } from './components/Navbar';
 import { OrderDetailModal } from './components/OrderDetailModal';
 import { ProfilePanel } from './components/ProfilePanel';
@@ -31,12 +32,15 @@ import {
 } from './data/unnes';
 import {
   checkGoogleAuthEnabled,
+  createAnnouncement,
   createOrder,
+  deleteAnnouncement,
   fetchInitialData,
   getOrCreateProfile,
   signInWithEmailOtp,
   signInWithGoogle,
   signOutAccount,
+  toggleAnnouncement,
   updateOrder,
   updateProfile,
   updateZone,
@@ -54,6 +58,7 @@ export function App() {
   const [profiles, setProfiles] = useState([]);
   const [zones, setZones] = useState(DEFAULT_ZONES);
   const [orders, setOrders] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
   const [activeTab, setActiveTab] = useState('home');
   const [createOpen, setCreateOpen] = useState(false);
   const [createType, setCreateType] = useState('anjem');
@@ -86,6 +91,7 @@ export function App() {
       if (data.zones?.length) setZones(data.zones);
       setOrders(data.orders || []);
       setProfiles(data.profiles || []);
+      setAnnouncements(data.announcements || []);
       setProfile((prev) => {
         if (!prev) return prev;
         const fresh = (data.profiles || []).find((p) => p.id === prev.id);
@@ -320,6 +326,10 @@ export function App() {
   }, []);
 
   const handleAcceptOrder = async (order) => {
+    if (order.customer_id === profile.id) {
+      showToast('Kamu tidak bisa mengambil pesanan sendiri.', 'error');
+      return;
+    }
     const badges = getDriverBadges(profile);
     await handleUpdateOrder(order.id, {
       driver_id: profile.id,
@@ -332,6 +342,23 @@ export function App() {
     });
     setSelectedOrderId(order.id);
     showToast(`Order ${order.customer_name} diambil.`);
+  };
+
+  const handleCreateAnnouncement = async (payload) => {
+    const created = await createAnnouncement(payload);
+    setAnnouncements((prev) => [created, ...prev]);
+    showToast('Pengumuman dipublikasikan ke lobby.');
+  };
+
+  const handleToggleAnnouncement = async (id, active) => {
+    const updated = await toggleAnnouncement(id, active);
+    setAnnouncements((prev) => prev.map((a) => (a.id === id ? updated : a)));
+  };
+
+  const handleDeleteAnnouncement = async (id) => {
+    await deleteAnnouncement(id);
+    setAnnouncements((prev) => prev.filter((a) => a.id !== id));
+    showToast('Pengumuman dihapus.');
   };
 
   const selectedOrder = useMemo(
@@ -349,16 +376,26 @@ export function App() {
     [orders]
   );
 
-  const activeDrivers = useMemo(
-    () =>
-      profiles
-        .filter((p) => p.driver_status === 'approved' && p.role !== 'admin')
-        .sort((a, b) => {
-          const onlineDiff = Number(b.is_online !== false) - Number(a.is_online !== false);
-          if (onlineDiff !== 0) return onlineDiff;
-          return Number(Boolean(b.is_admin_recommended)) - Number(Boolean(a.is_admin_recommended));
-        }),
-    [profiles]
+  const activeDrivers = useMemo(() => {
+    const doneMap = {};
+    for (const o of orders) {
+      if (o.status === 'completed' && o.driver_id) {
+        doneMap[o.driver_id] = (doneMap[o.driver_id] || 0) + 1;
+      }
+    }
+    return profiles
+      .filter((p) => p.driver_status === 'approved' && p.role !== 'admin')
+      .map((p) => ({ ...p, completed_count: doneMap[p.id] || 0 }))
+      .sort((a, b) => {
+        const onlineDiff = Number(b.is_online !== false) - Number(a.is_online !== false);
+        if (onlineDiff !== 0) return onlineDiff;
+        return Number(Boolean(b.is_admin_recommended)) - Number(Boolean(a.is_admin_recommended));
+      });
+  }, [profiles, orders]);
+
+  const activeAnnouncements = useMemo(
+    () => announcements.filter((a) => a.active !== false),
+    [announcements]
   );
 
   if (pathname === '/privacy') {
@@ -439,6 +476,10 @@ export function App() {
             </section>
 
             {/* Campus Map + Active Order / Quick Access */}
+            {activeAnnouncements.length > 0 && (
+              <LobbyFeed announcements={activeAnnouncements} compact />
+            )}
+
             <section className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
               <div className="space-y-3 rounded-3xl border border-slate-200 bg-white p-4">
                 <div className="flex items-center justify-between px-1">
@@ -551,10 +592,18 @@ export function App() {
                               <VerificationBadges profile={d} compact />
                             </div>
                           </div>
-                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#fff6cf] px-2 py-0.5 text-[11px] font-bold text-[#755800]">
-                            <Star className="h-3 w-3 fill-[#f7ca14] text-[#d4a400]" />
-                            {Number(d.rating_avg || 5).toFixed(1)}
-                          </span>
+                          <div className="shrink-0 text-right">
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#fff6cf] px-2 py-0.5 text-[11px] font-bold text-[#755800]">
+                              <Star className="h-3 w-3 fill-[#f7ca14] text-[#d4a400]" />
+                              {Number(d.rating_avg || 5).toFixed(1)}
+                              {Number(d.rating_count || 0) > 0 && (
+                                <span className="font-medium text-[#755800]/75">({d.rating_count})</span>
+                              )}
+                            </span>
+                            <div className="num mt-0.5 text-[10px] font-semibold text-slate-400">
+                              {d.completed_count || 0} selesai
+                            </div>
+                          </div>
                         </div>
                       );
                     })
@@ -644,9 +693,13 @@ export function App() {
             profiles={profiles}
             zones={zones}
             orders={orders}
+            announcements={announcements}
             onUpdateProfile={handleUpdateProfile}
             onUpdateZone={handleUpdateZone}
             onSelectOrder={(o) => setSelectedOrderId(o.id)}
+            onCreateAnnouncement={handleCreateAnnouncement}
+            onToggleAnnouncement={handleToggleAnnouncement}
+            onDeleteAnnouncement={handleDeleteAnnouncement}
           />
         )}
 

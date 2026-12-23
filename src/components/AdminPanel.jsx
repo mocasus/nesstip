@@ -1,12 +1,27 @@
 import { useState } from 'react';
-import { Award, Check, Eye, MapPin, Shield, X } from 'lucide-react';
+import { Award, Check, Eye, MapPin, Megaphone, Plus, Shield, Trash2, X } from 'lucide-react';
 import { fmtRp, getDriverBadges } from '../data/unnes';
 import { getSignedKtmUrl } from '../lib/nesstipApi';
 import { VerificationBadges } from './VerificationBadges';
 
-export function AdminPanel({ profiles, zones, orders, onUpdateProfile, onUpdateZone, onSelectOrder }) {
+export function AdminPanel({
+  profiles,
+  zones,
+  orders,
+  announcements = [],
+  onUpdateProfile,
+  onUpdateZone,
+  onSelectOrder,
+  onCreateAnnouncement,
+  onToggleAnnouncement,
+  onDeleteAnnouncement
+}) {
   const [tab, setTab] = useState('drivers');
   const [ktmPreview, setKtmPreview] = useState({ name: '', url: '' });
+  const [annTitle, setAnnTitle] = useState('');
+  const [annBody, setAnnBody] = useState('');
+  const [annTone, setAnnTone] = useState('info');
+  const [annBusy, setAnnBusy] = useState(false);
   const pendingDrivers = profiles.filter((p) => p.driver_status === 'pending');
   const pendingVerify = profiles.filter((p) => p.admin_verify_status === 'pending');
   const approvedDrivers = profiles
@@ -30,7 +45,8 @@ export function AdminPanel({ profiles, zones, orders, onUpdateProfile, onUpdateZ
           {[
             { id: 'drivers', label: `Driver (${pendingDrivers.length + pendingVerify.length})` },
             { id: 'zones', label: 'Tarif' },
-            { id: 'orders', label: `Order (${orders.length})` }
+            { id: 'orders', label: `Order (${orders.length})` },
+            { id: 'info', label: `Info (${announcements.length})` }
           ].map((t) => (
             <button
               key={t.id}
@@ -240,6 +256,116 @@ export function AdminPanel({ profiles, zones, orders, onUpdateProfile, onUpdateZ
               </div>
             </button>
           ))}
+        </div>
+      )}
+
+      {tab === 'info' && (
+        <div className="space-y-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!annTitle.trim() || !onCreateAnnouncement) return;
+              setAnnBusy(true);
+              try {
+                await onCreateAnnouncement({ title: annTitle, body: annBody, tone: annTone });
+                setAnnTitle('');
+                setAnnBody('');
+              } finally {
+                setAnnBusy(false);
+              }
+            }}
+            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
+          >
+            <div className="flex items-center gap-2 text-sm font-extrabold text-[#022638]">
+              <Megaphone className="h-4 w-4 text-[#0a3566]" /> Buat info / pengumuman kampus
+            </div>
+            <input
+              required
+              value={annTitle}
+              onChange={(e) => setAnnTitle(e.target.value)}
+              placeholder="Judul singkat (cth: Promo hujan / Jadwal wisuda)"
+              className="h-10 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-[#0a3566]"
+            />
+            <textarea
+              rows={2}
+              value={annBody}
+              onChange={(e) => setAnnBody(e.target.value)}
+              placeholder="Keterangan singkat untuk pengguna di lobby & beranda..."
+              className="w-full rounded-xl border border-slate-300 p-3 text-xs outline-none focus:border-[#0a3566]"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-bold">
+                {[
+                  { id: 'info', label: 'Info' },
+                  { id: 'promo', label: 'Promo' },
+                  { id: 'alert', label: 'Penting' }
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setAnnTone(opt.id)}
+                    className={`rounded-lg px-3 py-1 ${annTone === opt.id ? 'bg-[#0a3566] text-white' : 'text-slate-600'}`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="submit"
+                disabled={annBusy}
+                className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] disabled:opacity-60"
+              >
+                <Plus className="h-3.5 w-3.5" /> Publikasikan
+              </button>
+            </div>
+          </form>
+
+          <div className="space-y-2.5">
+            {announcements.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
+                Belum ada pengumuman kampus.
+              </p>
+            ) : (
+              announcements.map((a) => (
+                <div key={a.id} className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                          a.tone === 'promo'
+                            ? 'bg-[#f7ca14] text-[#022638]'
+                            : a.tone === 'alert'
+                              ? 'bg-rose-100 text-rose-700'
+                              : 'bg-[#e9eff6] text-[#0a3566]'
+                        }`}
+                      >
+                        {a.tone}
+                      </span>
+                      <span className="text-sm font-bold text-[#022638]">{a.title}</span>
+                    </div>
+                    {a.body && <p className="text-xs text-slate-600">{a.body}</p>}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onToggleAnnouncement?.(a.id, !a.active)}
+                      className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-600"
+                    >
+                      {a.active ? 'Sembunyikan' : 'Tampilkan'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteAnnouncement?.(a.id)}
+                      aria-label="Hapus pengumuman"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
 
