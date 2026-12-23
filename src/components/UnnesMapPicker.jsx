@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
-import { Crosshair } from 'lucide-react';
+import { Crosshair, Maximize2 } from 'lucide-react';
 import { UNNES_CENTER, UNNES_SPOTS } from '../data/unnes';
 
 function makePinIcon(label, kind) {
@@ -12,10 +12,24 @@ function makePinIcon(label, kind) {
   });
 }
 
+function resolveSpotLabel(lat, lng) {
+  let label = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  let area = 'Area UNNES';
+  for (const spot of UNNES_SPOTS) {
+    const d = Math.hypot(spot.lat - lat, spot.lng - lng);
+    if (d < 0.0018) {
+      label = spot.label;
+      area = spot.area;
+      break;
+    }
+  }
+  return { lat, lng, label, area };
+}
+
 export function UnnesMapPicker({
   pickup,
   dropoff,
-  activeTarget = 'pickup', // 'pickup' | 'dropoff' | 'readonly'
+  activeTarget = 'pickup',
   onPickPoint,
   onUseGps,
   height = 240,
@@ -29,17 +43,51 @@ export function UnnesMapPicker({
   const lineRef = useRef(null);
   const activeTargetRef = useRef(activeTarget);
   const onPickRef = useRef(onPickPoint);
+  const didInitialFitRef = useRef(false);
+  const lastDirectPickAtRef = useRef(0);
+  const isDraggingMarkerRef = useRef(false);
 
   activeTargetRef.current = activeTarget;
   onPickRef.current = onPickPoint;
 
+  const fitRoute = (animated = true) => {
+    const map = mapRef.current;
+    if (!map) return;
+    const pLat = Number(pickup?.lat);
+    const pLng = Number(pickup?.lng);
+    const dLat = Number(dropoff?.lat);
+    const dLng = Number(dropoff?.lng);
+    const hasP = Number.isFinite(pLat) && Number.isFinite(pLng);
+    const hasD = Number.isFinite(dLat) && Number.isFinite(dLng);
+    if (hasP && hasD) {
+      const bounds = L.latLngBounds([
+        [pLat, pLng],
+        [dLat, dLng]
+      ]);
+      map.fitBounds(bounds, {
+        padding: [42, 42],
+        maxZoom: 16,
+        animate: animated,
+        duration: 0.35
+      });
+    } else if (hasP) {
+      map.setView([pLat, pLng], 15, { animate: animated });
+    } else if (hasD) {
+      map.setView([dLat, dLng], 15, { animate: animated });
+    }
+  };
+
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return undefined;
-    const map = L.map(containerRef.current, {
+    const el = containerRef.current;
+    if (!el || mapRef.current) return undefined;
+
+    const map = L.map(el, {
       center: [UNNES_CENTER.lat, UNNES_CENTER.lng],
       zoom: 15,
       zoomControl: false,
-      attributionControl: false
+      attributionControl: false,
+      doubleClickZoom: false,
+      tap: false
     });
 
     if (!readOnly) {
@@ -52,69 +100,122 @@ export function UnnesMapPicker({
 
     if (!readOnly) {
       map.on('click', (e) => {
+        if (isDraggingMarkerRef.current) return;
+        const now = Date.now();
+        if (now - lastDirectPickAtRef.current < 220) return;
+        lastDirectPickAtRef.current = now;
         const { lat, lng } = e.latlng;
-        // Find nearest named spot if within ~180m for nicer labels
-        let label = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-        let area = 'Area UNNES';
-        for (const spot of UNNES_SPOTS) {
-          const d = Math.hypot(spot.lat - lat, spot.lng - lng);
-          if (d < 0.0018) {
-            label = spot.label;
-            area = spot.area;
-            break;
-          }
-        }
-        onPickRef.current?.(activeTargetRef.current, { lat, lng, label, area });
+        onPickRef.current?.(activeTargetRef.current, resolveSpotLabel(lat, lng));
       });
     }
 
     mapRef.current = map;
+
+    // Ensure accurate sizing inside animating modals/sheets
+    const invalidateTimer = setTimeout(() => {
+      map.invalidateSize({ animate: false });
+    }, 280);
+
+    let observer;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => {
+        map.invalidateSize({ animate: false });
+      });
+      observer.observe(el);
+    }
+
     return () => {
+      clearTimeout(invalidateTimer);
+      observer?.disconnect();
       map.remove();
       mapRef.current = null;
       pickupMarkerRef.current = null;
       dropoffMarkerRef.current = null;
       lineRef.current = null;
+      didInitialFitRef.current = false;
     };
   }, [readOnly]);
 
-  // Sync markers & dashed route polyline whenever pickup/dropoff change
+  // Sync markers & dashed route line smoothly without jarring camera jumps
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
-    if (pickup?.lat && pickup?.lng) {
+    const pLat = Number(pickup?.lat);
+    const pLng = Number(pickup?.lng);
+    const dLat = Number(dropoff?.lat);
+    const dLng = Number(dropoff?.lng);
+    const hasP = Number.isFinite(pLat) && Number.isFinite(pLng);
+    const hasD = Number.isFinite(dLat) && Number.isFinite(dLng);
+
+    if (hasP) {
       if (!pickupMarkerRef.current) {
-        pickupMarkerRef.current = L.marker([pickup.lat, pickup.lng], {
-          icon: makePinIcon('A', 'pickup')
+        const marker = L.marker([pLat, pLng], {
+          icon: makePinIcon('A', 'pickup'),
+          draggable: !readOnly
         }).addTo(map);
+        if (!readOnly) {
+          marker.on('dragstart', () => {
+            isDraggingMarkerRef.current = true;
+          });
+          marker.on('dragend', () => {
+            const pos = marker.getLatLng();
+            lastDirectPickAtRef.current = Date.now();
+            onPickRef.current?.('pickup', resolveSpotLabel(pos.lat, pos.lng));
+            setTimeout(() => {
+              isDraggingMarkerRef.current = false;
+            }, 120);
+          });
+        }
+        pickupMarkerRef.current = marker;
       } else {
-        pickupMarkerRef.current.setLatLng([pickup.lat, pickup.lng]);
+        pickupMarkerRef.current.setLatLng([pLat, pLng]);
       }
-      pickupMarkerRef.current.bindTooltip(pickup.label || 'Titik A', { direction: 'top', offset: [0, -14] });
+      pickupMarkerRef.current.bindTooltip(pickup.label || 'Titik A', {
+        direction: 'top',
+        offset: [0, -14]
+      });
     } else if (pickupMarkerRef.current) {
       map.removeLayer(pickupMarkerRef.current);
       pickupMarkerRef.current = null;
     }
 
-    if (dropoff?.lat && dropoff?.lng) {
+    if (hasD) {
       if (!dropoffMarkerRef.current) {
-        dropoffMarkerRef.current = L.marker([dropoff.lat, dropoff.lng], {
-          icon: makePinIcon('B', 'dropoff')
+        const marker = L.marker([dLat, dLng], {
+          icon: makePinIcon('B', 'dropoff'),
+          draggable: !readOnly
         }).addTo(map);
+        if (!readOnly) {
+          marker.on('dragstart', () => {
+            isDraggingMarkerRef.current = true;
+          });
+          marker.on('dragend', () => {
+            const pos = marker.getLatLng();
+            lastDirectPickAtRef.current = Date.now();
+            onPickRef.current?.('dropoff', resolveSpotLabel(pos.lat, pos.lng));
+            setTimeout(() => {
+              isDraggingMarkerRef.current = false;
+            }, 120);
+          });
+        }
+        dropoffMarkerRef.current = marker;
       } else {
-        dropoffMarkerRef.current.setLatLng([dropoff.lat, dropoff.lng]);
+        dropoffMarkerRef.current.setLatLng([dLat, dLng]);
       }
-      dropoffMarkerRef.current.bindTooltip(dropoff.label || 'Titik B', { direction: 'top', offset: [0, -14] });
+      dropoffMarkerRef.current.bindTooltip(dropoff.label || 'Titik B', {
+        direction: 'top',
+        offset: [0, -14]
+      });
     } else if (dropoffMarkerRef.current) {
       map.removeLayer(dropoffMarkerRef.current);
       dropoffMarkerRef.current = null;
     }
 
-    if (pickup?.lat && dropoff?.lat) {
+    if (hasP && hasD) {
       const pts = [
-        [pickup.lat, pickup.lng],
-        [dropoff.lat, dropoff.lng]
+        [pLat, pLng],
+        [dLat, dLng]
       ];
       if (!lineRef.current) {
         lineRef.current = L.polyline(pts, {
@@ -126,14 +227,21 @@ export function UnnesMapPicker({
       } else {
         lineRef.current.setLatLngs(pts);
       }
-      map.fitBounds(L.latLngBounds(pts), { padding: [36, 36], maxZoom: 16 });
+
+      // Only fitBounds on initial load OR if updated from outside (chip/GPS) and pins went off-screen
+      const userJustTapped = Date.now() - lastDirectPickAtRef.current < 400;
+      const bounds = L.latLngBounds(pts);
+      if (!didInitialFitRef.current) {
+        didInitialFitRef.current = true;
+        map.fitBounds(bounds, { padding: [42, 42], maxZoom: 16, animate: false });
+      } else if (!userJustTapped && !map.getBounds().pad(-0.12).contains(bounds)) {
+        map.fitBounds(bounds, { padding: [42, 42], maxZoom: 16, animate: true, duration: 0.35 });
+      }
     } else if (lineRef.current) {
       map.removeLayer(lineRef.current);
       lineRef.current = null;
-      const single = pickup?.lat ? pickup : dropoff?.lat ? dropoff : null;
-      if (single) map.panTo([single.lat, single.lng]);
     }
-  }, [pickup?.lat, pickup?.lng, pickup?.label, dropoff?.lat, dropoff?.lng, dropoff?.label]);
+  }, [pickup?.lat, pickup?.lng, pickup?.label, dropoff?.lat, dropoff?.lng, dropoff?.label, readOnly]);
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-[#0a3566]/15 bg-[#e9eff6]">
@@ -141,17 +249,27 @@ export function UnnesMapPicker({
       {!readOnly && !hideTopOverlay && (
         <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-[400] flex items-center justify-between gap-2">
           <span className="rounded-full bg-[#022638]/90 px-3 py-1 text-[11px] font-bold text-[#f7ca14] shadow-sm backdrop-blur-sm">
-            Ketuk peta untuk titik {activeTarget === 'pickup' ? 'A (Jemput)' : 'B (Tujuan)'}
+            Ketuk / geser pin {activeTarget === 'pickup' ? 'A (Jemput)' : 'B (Tujuan)'}
           </span>
-          {onUseGps && (
+          <div className="pointer-events-auto flex items-center gap-1.5">
             <button
               type="button"
-              onClick={onUseGps}
-              className="pointer-events-auto anim-press inline-flex h-8 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#0a3566] shadow-sm"
+              onClick={() => fitRoute(true)}
+              title="Lihat seluruh rute"
+              className="anim-press inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-[#0a3566] shadow-sm"
             >
-              <Crosshair className="h-3.5 w-3.5" /> GPS
+              <Maximize2 className="h-3.5 w-3.5" />
             </button>
-          )}
+            {onUseGps && (
+              <button
+                type="button"
+                onClick={onUseGps}
+                className="anim-press inline-flex h-8 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#0a3566] shadow-sm"
+              >
+                <Crosshair className="h-3.5 w-3.5" /> GPS
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

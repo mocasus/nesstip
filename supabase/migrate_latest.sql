@@ -101,9 +101,9 @@ set
   driver_status = case when driver_status in ('none', 'pending') then 'approved' else driver_status end
 where public.is_unnes_email(email);
 
--- 3. Migrasi acuan tarif zona terbaru (Jastip mulai Rp 6.000, Patemon Rp 7.000)
-update public.zones set jastip_fee = 6000 where id in ('kampus', 'sekaran', 'banaran');
-update public.zones set jastip_fee = 7000 where id = 'patemon';
+-- 3. Migrasi acuan tarif zona terbaru (Anjem mulai Rp 7.000, Jastip mulai Rp 6.000, Patemon Rp 7.000)
+update public.zones set base_fare = 7000, jastip_fee = 6000 where id in ('kampus', 'sekaran', 'banaran');
+update public.zones set base_fare = 7000, jastip_fee = 7000 where id = 'patemon';
 
 -- 4. Migrasi v4: Hitung ulang rating_avg & rating_count driver secara otomatis
 create or replace function public.recalc_driver_rating()

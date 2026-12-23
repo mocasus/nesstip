@@ -9,6 +9,33 @@ function requireSupabase() {
   }
 }
 
+/**
+ * Detect missing column errors from BOTH PostgreSQL ("column X does not exist")
+ * and PostgREST schema cache ("Could not find the 'X' column of 'table' in the schema cache").
+ */
+function extractMissingColumn(err) {
+  const msg = String(err?.message || '');
+  const postgrest = msg.match(/could not find the '([^']+)' column/i);
+  if (postgrest) return postgrest[1];
+  const pg = msg.match(/column (?:[a-z0-9_]+\.)?"?([a-z0-9_]+)"? does not exist/i);
+  if (pg) return pg[1];
+  return null;
+}
+
+async function runWithMissingColumnRetry(initialPayload, execFn, maxRetries = 10) {
+  const payload = { ...initialPayload };
+  let res = await execFn(payload);
+  let tries = 0;
+  while (res.error && tries < maxRetries) {
+    const col = extractMissingColumn(res.error);
+    if (!col || !(col in payload)) break;
+    delete payload[col];
+    tries += 1;
+    res = await execFn(payload);
+  }
+  return res;
+}
+
 export async function checkGoogleAuthEnabled() {
   const url = import.meta.env.VITE_SUPABASE_URL?.trim();
   const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
@@ -100,15 +127,11 @@ export async function getOrCreateProfile(user) {
       }
     }
     if (Object.keys(patch).length > 0) {
-      let res = await supabase.from('profiles').update(patch).eq('id', user.id).select('*').single();
-      if (res.error && /column .* does not exist/i.test(res.error.message || '')) {
-        const legacyPatch = { ...patch };
-        delete legacyPatch.is_unnes_verified;
-        delete legacyPatch.is_admin_recommended;
-        if (Object.keys(legacyPatch).length > 0) {
-          res = await supabase.from('profiles').update(legacyPatch).eq('id', user.id).select('*').single();
-        }
-      }
+      const res = await runWithMissingColumnRetry(patch, (p) =>
+        Object.keys(p).length > 0
+          ? supabase.from('profiles').update(p).eq('id', user.id).select('*').single()
+          : Promise.resolve({ data, error: null })
+      );
       return res.data || { ...data, ...patch };
     }
     return data;
@@ -124,13 +147,9 @@ export async function getOrCreateProfile(user) {
     is_unnes_verified: isUnnes,
     is_admin_recommended: false
   };
-  let createdRes = await supabase.from('profiles').upsert(insertRow).select('*').single();
-  if (createdRes.error && /column .* does not exist/i.test(createdRes.error.message || '')) {
-    const legacyRow = { ...insertRow };
-    delete legacyRow.is_unnes_verified;
-    delete legacyRow.is_admin_recommended;
-    createdRes = await supabase.from('profiles').upsert(legacyRow).select('*').single();
-  }
+  const createdRes = await runWithMissingColumnRetry(insertRow, (p) =>
+    supabase.from('profiles').upsert(p).select('*').single()
+  );
   if (createdRes.error) throw createdRes.error;
   return createdRes.data;
 }
@@ -176,20 +195,9 @@ export async function createOrder(payload) {
     updated_at: new Date().toISOString()
   };
 
-  let res = await supabase.from('orders').insert(row).select('*').single();
-  // Safe fallback if v2 map/qris columns haven't been migrated yet
-  if (res.error && /column .* does not exist/i.test(res.error.message || '')) {
-    const legacyRow = { ...row };
-    delete legacyRow.driver_qris_payload;
-    delete legacyRow.driver_is_unnes_verified;
-    delete legacyRow.driver_is_admin_recommended;
-    delete legacyRow.pickup_lat;
-    delete legacyRow.pickup_lng;
-    delete legacyRow.dropoff_lat;
-    delete legacyRow.dropoff_lng;
-    delete legacyRow.distance_km;
-    res = await supabase.from('orders').insert(legacyRow).select('*').single();
-  }
+  const res = await runWithMissingColumnRetry(row, (p) =>
+    supabase.from('orders').insert(p).select('*').single()
+  );
   if (res.error) throw res.error;
   return res.data;
 }
@@ -197,14 +205,9 @@ export async function createOrder(payload) {
 export async function updateOrder(orderId, patch) {
   requireSupabase();
   const nextPatch = { ...patch, updated_at: new Date().toISOString() };
-  let res = await supabase.from('orders').update(nextPatch).eq('id', orderId).select('*').single();
-  if (res.error && /column .* does not exist/i.test(res.error.message || '')) {
-    const legacyPatch = { ...nextPatch };
-    delete legacyPatch.driver_qris_payload;
-    delete legacyPatch.driver_is_unnes_verified;
-    delete legacyPatch.driver_is_admin_recommended;
-    res = await supabase.from('orders').update(legacyPatch).eq('id', orderId).select('*').single();
-  }
+  const res = await runWithMissingColumnRetry(nextPatch, (p) =>
+    supabase.from('orders').update(p).eq('id', orderId).select('*').single()
+  );
   if (res.error) throw res.error;
   return res.data;
 }
@@ -229,14 +232,9 @@ export async function sendOrderMessage({ orderId, sender, body }) {
 export async function updateProfile(profileId, patch) {
   requireSupabase();
   const nextPatch = { ...patch, updated_at: new Date().toISOString() };
-  let res = await supabase.from('profiles').update(nextPatch).eq('id', profileId).select('*').single();
-  if (res.error && /column .* does not exist/i.test(res.error.message || '')) {
-    const legacyPatch = { ...nextPatch };
-    delete legacyPatch.qris_payload;
-    delete legacyPatch.is_unnes_verified;
-    delete legacyPatch.is_admin_recommended;
-    res = await supabase.from('profiles').update(legacyPatch).eq('id', profileId).select('*').single();
-  }
+  const res = await runWithMissingColumnRetry(nextPatch, (p) =>
+    supabase.from('profiles').update(p).eq('id', profileId).select('*').single()
+  );
   if (res.error) throw res.error;
   return res.data;
 }

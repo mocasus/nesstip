@@ -319,7 +319,7 @@ export function LandingView({
             {/* Quiet 3-item summary row balancing left column */}
             <div className="grid max-w-lg grid-cols-3 gap-4 border-t border-slate-200 pt-5 text-xs">
               <div>
-                <div className="num text-base font-extrabold text-[#0a3566]">Rp 4.000</div>
+                <div className="num text-base font-extrabold text-[#0a3566]">Rp 7.000</div>
                 <div className="text-slate-500">Acuan anjem</div>
               </div>
               <div>

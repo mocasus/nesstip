@@ -16,9 +16,9 @@ export const UNNES_SPOTS = [
 ];
 
 export const DEFAULT_ZONES = [
-  { id: 'kampus', name: 'Kampus UNNES (Fakultas / Rektorat)', area_group: 'Inti', base_fare: 4000, jastip_fee: 6000, sort_order: 1, active: true },
-  { id: 'sekaran', name: 'Sekaran / Gang Mangga / Gang Pisang', area_group: 'Sekaran', base_fare: 5000, jastip_fee: 6000, sort_order: 2, active: true },
-  { id: 'banaran', name: 'Banaran / Gang Pete / Gang Waru', area_group: 'Sekaran', base_fare: 5000, jastip_fee: 6000, sort_order: 3, active: true },
+  { id: 'kampus', name: 'Kampus UNNES (Fakultas / Rektorat)', area_group: 'Inti', base_fare: 7000, jastip_fee: 6000, sort_order: 1, active: true },
+  { id: 'sekaran', name: 'Sekaran / Gang Mangga / Gang Pisang', area_group: 'Sekaran', base_fare: 7000, jastip_fee: 6000, sort_order: 2, active: true },
+  { id: 'banaran', name: 'Banaran / Gang Pete / Gang Waru', area_group: 'Sekaran', base_fare: 7000, jastip_fee: 6000, sort_order: 3, active: true },
   { id: 'patemon', name: 'Patemon / Gang Kedungmundu', area_group: 'Gunungpati', base_fare: 7000, jastip_fee: 7000, sort_order: 4, active: true },
   { id: 'kalisegoro', name: 'Kalisegoro / Ngijo', area_group: 'Gunungpati', base_fare: 8000, jastip_fee: 9000, sort_order: 5, active: true },
   { id: 'nowosari', name: 'Nowosari / Sukorejo / Sampangan', area_group: 'Sekitar', base_fare: 10000, jastip_fee: 11000, sort_order: 6, active: true },
@@ -26,6 +26,8 @@ export const DEFAULT_ZONES = [
   { id: 'tembalang', name: 'Tembalang / Banyumanik / Simpang Lima', area_group: 'Luar', base_fare: 18000, jastip_fee: 18000, sort_order: 8, active: true }
 ];
 
+export const ANJEM_BASE_FEE = 7000;
+export const JASTIP_BASE_FEE = 6000;
 export const JASTIP_EXTRA_STOP_FEE = 2000;
 
 export const ORDER_STATUS_META = {
@@ -54,17 +56,24 @@ export const POPULAR_JASTIP_SPOTS = [
 ];
 
 export function calcDistanceKm(a, b) {
-  if (!a || !b || !Number.isFinite(a.lat) || !Number.isFinite(b.lat)) return 0;
+  const aLat = Number(a?.lat);
+  const aLng = Number(a?.lng);
+  const bLat = Number(b?.lat);
+  const bLng = Number(b?.lng);
+  if (!Number.isFinite(aLat) || !Number.isFinite(aLng) || !Number.isFinite(bLat) || !Number.isFinite(bLng)) {
+    return 0;
+  }
   const toRad = (deg) => (deg * Math.PI) / 180;
   const R = 6371;
-  const dLat = toRad(b.lat - a.lat);
-  const dLng = toRad(b.lng - a.lng);
+  const dLat = toRad(bLat - aLat);
+  const dLng = toRad(bLng - aLng);
   const sinLat = Math.sin(dLat / 2);
   const sinLng = Math.sin(dLng / 2);
   const h =
     sinLat * sinLat +
-    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinLng * sinLng;
+    Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * sinLng * sinLng;
   const straight = 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  if (straight < 0.02) return 0;
   // Road factor ~1.28x for Sekaran/Gunungpati hills
   return Math.max(0.2, +(straight * 1.28).toFixed(1));
 }
@@ -73,11 +82,11 @@ export function estimateFeeFromDistance(serviceType, distanceKm, extraStops = 0)
   const d = Math.max(0, Number(distanceKm) || 0);
   const stops = Math.max(0, Math.round(Number(extraStops) || 0));
   if (serviceType === 'jastip') {
-    const base = d <= 1.5 ? 6000 : Math.round((6000 + (d - 1.5) * 2000) / 1000) * 1000;
+    const base = d <= 1.5 ? JASTIP_BASE_FEE : Math.round((JASTIP_BASE_FEE + (d - 1.5) * 2000) / 1000) * 1000;
     return base + stops * JASTIP_EXTRA_STOP_FEE;
   }
-  if (d <= 1.0) return 4000;
-  return Math.round((4000 + (d - 1.0) * 2000) / 1000) * 1000;
+  if (d <= 1.5) return ANJEM_BASE_FEE;
+  return Math.round((ANJEM_BASE_FEE + (d - 1.5) * 2000) / 1000) * 1000;
 }
 
 export function fmtRp(value) {
