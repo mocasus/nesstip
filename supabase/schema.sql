@@ -1,0 +1,245 @@
+-- =========================================================================
+-- Nesstip (Anjem & Jastip UNNES) — Supabase Schema
+-- Jalankan sekali di SQL Editor Supabase
+-- =========================================================================
+
+-- 1. Profiles (terhubung otomatis dengan Google OAuth auth.users)
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text not null default '',
+  full_name text not null default 'Mahasiswa UNNES',
+  avatar_url text not null default '',
+  phone text not null default '',
+  role text not null default 'customer' check (role in ('customer', 'driver', 'admin')),
+  driver_status text not null default 'none' check (driver_status in ('none', 'pending', 'approved', 'rejected')),
+  vehicle_info text not null default '',
+  bio text not null default '',
+  qris_url text not null default '',
+  is_online boolean not null default true,
+  rating_avg real not null default 5.0,
+  rating_count integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- Auto-create profile saat user login Google pertama kali
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.profiles (id, email, full_name, avatar_url)
+  values (
+    new.id,
+    coalesce(new.email, ''),
+    coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name', split_part(coalesce(new.email, 'user'), '@', 1)),
+    coalesce(new.raw_user_meta_data ->> 'avatar_url', new.raw_user_meta_data ->> 'picture', '')
+  )
+  on conflict (id) do update set
+    email = excluded.email,
+    avatar_url = case when excluded.avatar_url <> '' then excluded.avatar_url else public.profiles.avatar_url end,
+    updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
+
+-- 2. Zona & Tarif Estimasi UNNES
+create table if not exists public.zones (
+  id text primary key,
+  name text not null,
+  area_group text not null default 'Sekaran',
+  base_fare integer not null default 5000,
+  jastip_fee integer not null default 6000,
+  sort_order integer not null default 0,
+  active boolean not null default true
+);
+
+insert into public.zones (id, name, area_group, base_fare, jastip_fee, sort_order) values
+  ('kampus', 'Kampus UNNES (Fakultas / Rektorat)', 'Inti', 4000, 5000, 1),
+  ('sekaran', 'Sekaran / Gang Mangga / Gang Pisang', 'Sekaran', 5000, 6000, 2),
+  ('banaran', 'Banaran / Gang Pete / Gang Waru', 'Sekaran', 5000, 6000, 3),
+  ('patemon', 'Patemon / Gang Kedungmundu', 'Gunungpati', 7000, 8000, 4),
+  ('kalisegoro', 'Kalisegoro / Ngijo', 'Gunungpati', 8000, 9000, 5),
+  ('nowosari', 'Nowosari / Sukorejo / Sampangan', 'Sekitar', 10000, 11000, 6),
+  ('ungaran', 'Gunungpati Kota / Ungaran', 'Luar', 14000, 15000, 7),
+  ('tembalang', 'Tembalang / Banyumanik / Simpang Lima', 'Luar', 18000, 18000, 8)
+on conflict (id) do nothing;
+
+-- 3. Orders (Anjem & Jastip)
+create table if not exists public.orders (
+  id text primary key,
+  customer_id uuid references public.profiles(id) on delete set null,
+  customer_name text not null,
+  customer_avatar text not null default '',
+  driver_id uuid references public.profiles(id) on delete set null,
+  driver_name text not null default '',
+  driver_qris_url text not null default '',
+  service_type text not null check (service_type in ('anjem', 'jastip')),
+  pickup_zone text not null,
+  pickup_detail text not null default '',
+  dropoff_zone text not null,
+  dropoff_detail text not null default '',
+  item_notes text not null default '',
+  service_fee integer not null default 5000,
+  item_budget integer not null default 0,
+  total_price integer not null default 5000,
+  payment_method text not null default 'qris' check (payment_method in ('qris', 'cod')),
+  payment_status text not null default 'unpaid' check (payment_status in ('unpaid', 'pending_verification', 'paid', 'rejected')),
+  payment_proof_url text not null default '',
+  status text not null default 'open' check (status in ('open', 'accepted', 'heading', 'in_progress', 'completed', 'cancelled')),
+  rating integer,
+  review text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists orders_status_idx on public.orders (status, created_at desc);
+create index if not exists orders_customer_idx on public.orders (customer_id, created_at desc);
+create index if not exists orders_driver_idx on public.orders (driver_id, created_at desc);
+
+-- 4. Chat Internal Real-Time per Order
+create table if not exists public.order_messages (
+  id text primary key,
+  order_id text not null references public.orders(id) on delete cascade,
+  sender_id uuid references public.profiles(id) on delete set null,
+  sender_name text not null,
+  sender_role text not null default 'customer',
+  body text not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists order_messages_order_idx on public.order_messages (order_id, created_at asc);
+
+-- Helper: cek apakah user adalah admin
+create or replace function public.is_admin()
+returns boolean
+language sql
+security definer stable set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles where id = auth.uid() and role = 'admin'
+  );
+$$;
+
+-- Helper: cek apakah user adalah driver/jastiper terverifikasi
+create or replace function public.is_approved_driver()
+returns boolean
+language sql
+security definer stable set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles where id = auth.uid() and (driver_status = 'approved' or role = 'admin')
+  );
+$$;
+
+-- 5. Row Level Security (RLS)
+alter table public.profiles enable row level security;
+alter table public.zones enable row level security;
+alter table public.orders enable row level security;
+alter table public.order_messages enable row level security;
+
+-- Profiles
+drop policy if exists "profiles_read_auth" on public.profiles;
+create policy "profiles_read_auth" on public.profiles for select using (auth.uid() is not null);
+
+drop policy if exists "profiles_insert_self" on public.profiles;
+create policy "profiles_insert_self" on public.profiles for insert with check (auth.uid() = id);
+
+drop policy if exists "profiles_update_self_or_admin" on public.profiles;
+create policy "profiles_update_self_or_admin" on public.profiles for update using (auth.uid() = id or public.is_admin());
+
+-- Zones (public read, admin write)
+drop policy if exists "zones_read_all" on public.zones;
+create policy "zones_read_all" on public.zones for select using (true);
+
+drop policy if exists "zones_admin_all" on public.zones;
+create policy "zones_admin_all" on public.zones for all using (public.is_admin()) with check (public.is_admin());
+
+-- Orders
+drop policy if exists "orders_read_relevant" on public.orders;
+create policy "orders_read_relevant" on public.orders for select using (
+  auth.uid() is not null and (
+    customer_id = auth.uid()
+    or driver_id = auth.uid()
+    or (status = 'open' and public.is_approved_driver())
+    or public.is_admin()
+  )
+);
+
+drop policy if exists "orders_insert_customer" on public.orders;
+create policy "orders_insert_customer" on public.orders for insert with check (
+  auth.uid() = customer_id
+);
+
+drop policy if exists "orders_update_parties" on public.orders;
+create policy "orders_update_parties" on public.orders for update using (
+  customer_id = auth.uid()
+  or driver_id = auth.uid()
+  or (status = 'open' and public.is_approved_driver())
+  or public.is_admin()
+);
+
+-- Order Messages (hanya pihak di order tsb atau admin)
+drop policy if exists "messages_read_parties" on public.order_messages;
+create policy "messages_read_parties" on public.order_messages for select using (
+  exists (
+    select 1 from public.orders o
+    where o.id = order_id and (o.customer_id = auth.uid() or o.driver_id = auth.uid() or public.is_admin())
+  )
+);
+
+drop policy if exists "messages_insert_parties" on public.order_messages;
+create policy "messages_insert_parties" on public.order_messages for insert with check (
+  sender_id = auth.uid() and exists (
+    select 1 from public.orders o
+    where o.id = order_id and (o.customer_id = auth.uid() or o.driver_id = auth.uid() or public.is_admin())
+  )
+);
+
+-- 6. Storage Buckets (bukti transfer QRIS & foto QRIS driver)
+insert into storage.buckets (id, name, public)
+values ('payment-proofs', 'payment-proofs', true)
+on conflict (id) do update set public = true;
+
+insert into storage.buckets (id, name, public)
+values ('driver-qris', 'driver-qris', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "payment_proofs_read" on storage.objects;
+create policy "payment_proofs_read" on storage.objects for select using (bucket_id in ('payment-proofs', 'driver-qris'));
+
+drop policy if exists "payment_proofs_write" on storage.objects;
+create policy "payment_proofs_write" on storage.objects for insert with check (
+  bucket_id in ('payment-proofs', 'driver-qris') and auth.uid() is not null
+);
+
+drop policy if exists "payment_proofs_update" on storage.objects;
+create policy "payment_proofs_update" on storage.objects for update using (
+  bucket_id in ('payment-proofs', 'driver-qris') and auth.uid() is not null
+);
+
+-- 7. Realtime publication
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'orders') then
+    alter publication supabase_realtime add table public.orders;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'order_messages') then
+    alter publication supabase_realtime add table public.order_messages;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'profiles') then
+    alter publication supabase_realtime add table public.profiles;
+  end if;
+end $$;
+
+-- =========================================================================
+-- CARA JADIKAN DIRIMU ADMIN PERTAMA (jalankan setelah login Google sekali):
+-- update public.profiles set role = 'admin', driver_status = 'approved'
+-- where email = 'EMAIL_GOOGLE_KAMU@gmail.com';
+-- =========================================================================
