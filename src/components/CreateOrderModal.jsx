@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   Bike,
+  Check,
+  ChevronDown,
+  LocateFixed,
   Map,
   MapPin,
-  Minus,
   Plus,
   QrCode,
-  Search,
   ShoppingBag,
+  Trash2,
   Type,
   Wallet,
   X
@@ -19,11 +21,12 @@ import {
   DEFAULT_ZONES,
   estimateFeeFromDistance,
   fmtRp,
-  geocodeUnnesPlace,
   getZoneFee,
   JASTIP_BASE_FEE,
   JASTIP_EXTRA_STOP_FEE,
+  parseGmapsCoords,
   POPULAR_JASTIP_SPOTS,
+  searchUnnesPlaces,
   UNNES_SPOTS
 } from '../data/unnes';
 import { UnnesMapPicker } from './UnnesMapPicker';
@@ -41,19 +44,28 @@ export function CreateOrderModal({
   const [serviceType, setServiceType] = useState(initialType);
   const [mode, setMode] = useState('manual'); // 'manual' | 'map'
   const [zoneId, setZoneId] = useState(zoneList[0]?.id || 'kampus');
-  const [pickupText, setPickupText] = useState('');
-  const [dropoffText, setDropoffText] = useState('');
-  const [searchingTarget, setSearchingTarget] = useState('');
+  const [zoneMenuOpen, setZoneMenuOpen] = useState(false);
+  const zoneMenuRef = useRef(null);
 
+  // Dynamic places for Jastip (A1, A2, ...) or single pickup for Anjem
+  const [pickupPlaces, setPickupPlaces] = useState(['']);
+  const [dropoffText, setDropoffText] = useState('');
+
+  // Live autocomplete suggestions
+  const [suggestTarget, setSuggestTarget] = useState(null); // 'pickup_0' | 'dropoff' | etc
+  const [suggestions, setSuggestions] = useState([]);
+  const [searchingSuggest, setSearchingSuggest] = useState(false);
+  const debounceRef = useRef(null);
+
+  // Coordinates (optional / auto-resolved from suggestion, GPS, or Google Maps URL)
   const [activeTarget, setActiveTarget] = useState('pickup');
   const [pickup, setPickup] = useState(UNNES_SPOTS[1]); // FMIPA
   const [dropoff, setDropoff] = useState(UNNES_SPOTS[7]); // Sekaran
   const [geocodedPickup, setGeocodedPickup] = useState(null);
   const [geocodedDropoff, setGeocodedDropoff] = useState(null);
+  const [gpsBusy, setGpsBusy] = useState(false);
 
   const [note, setNote] = useState('');
-  const [itemBudget, setItemBudget] = useState('');
-  const [extraStops, setExtraStops] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState('qris');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -61,47 +73,66 @@ export function CreateOrderModal({
   useEffect(() => {
     if (!open) return;
     setError('');
-    setExtraStops(0);
+    setZoneMenuOpen(false);
+    setSuggestions([]);
+    setSuggestTarget(null);
     if (initialOrder) {
-      setServiceType(initialOrder.service_type || initialType);
-      setPickupText(initialOrder.pickup_detail || '');
+      const nextType = initialOrder.service_type || initialType;
+      setServiceType(nextType);
+      const splitPlaces =
+        nextType === 'jastip' && String(initialOrder.pickup_detail || '').includes(' · ')
+          ? String(initialOrder.pickup_detail).split(' · ').map((s) => s.trim()).filter(Boolean)
+          : [initialOrder.pickup_detail || ''];
+      setPickupPlaces(splitPlaces.length ? splitPlaces : ['']);
       setDropoffText(initialOrder.dropoff_detail || '');
       const pLat = Number(initialOrder.pickup_lat);
       const pLng = Number(initialOrder.pickup_lng);
       const dLat = Number(initialOrder.dropoff_lat);
       const dLng = Number(initialOrder.dropoff_lng);
-      const hasCoords = Number.isFinite(pLat) && pLat !== 0 && Number.isFinite(dLat) && dLat !== 0;
-      if (hasCoords) {
-        const pObj = { lat: pLat, lng: pLng, label: initialOrder.pickup_detail || 'Titik A', area: initialOrder.pickup_zone || 'UNNES' };
+      if (Number.isFinite(pLat) && pLat !== 0 && Number.isFinite(dLat) && dLat !== 0) {
+        const pObj = { lat: pLat, lng: pLng, label: splitPlaces[0] || 'Titik A', area: initialOrder.pickup_zone || 'UNNES' };
         const dObj = { lat: dLat, lng: dLng, label: initialOrder.dropoff_detail || 'Titik B', area: initialOrder.dropoff_zone || 'UNNES' };
         setPickup(pObj);
         setDropoff(dObj);
         setGeocodedPickup(pObj);
         setGeocodedDropoff(dObj);
-        setMode('map');
       } else {
         setGeocodedPickup(null);
         setGeocodedDropoff(null);
-        setMode('manual');
       }
       const cleanNote = String(initialOrder.item_notes || '').replace(/\s*\(\+\d+\s*tempat beli\)\s*/i, '').trim();
       setNote(cleanNote);
-      setItemBudget(initialOrder.item_budget > 0 ? String(initialOrder.item_budget) : '');
       setPaymentMethod(initialOrder.payment_method || 'qris');
-      setActiveTarget('dropoff');
+      setMode('manual');
       return;
     }
     setServiceType(initialType);
     setMode('manual');
+    setPickupPlaces(['']);
+    setDropoffText('');
     setGeocodedPickup(null);
     setGeocodedDropoff(null);
     setActiveTarget('pickup');
   }, [open, initialType, initialOrder]);
 
+  // Close custom zone dropdown when clicking outside
+  useEffect(() => {
+    if (!zoneMenuOpen) return undefined;
+    const onOutside = (e) => {
+      if (zoneMenuRef.current && !zoneMenuRef.current.contains(e.target)) {
+        setZoneMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [zoneMenuOpen]);
+
+  useEffect(() => () => clearTimeout(debounceRef.current), []);
+
   if (!open) return null;
 
   const isJastip = serviceType === 'jastip';
-  const stopsCount = isJastip ? extraStops : 0;
+  const extraStops = isJastip ? Math.max(0, pickupPlaces.length - 1) : 0;
 
   const effectivePickup = mode === 'map' ? pickup : geocodedPickup;
   const effectiveDropoff = mode === 'map' ? dropoff : geocodedDropoff;
@@ -113,26 +144,71 @@ export function CreateOrderModal({
 
   const serviceFee =
     mode === 'map' && distanceKm > 0
-      ? estimateFeeFromDistance(serviceType, distanceKm, stopsCount)
-      : getZoneFee(zoneList, zoneId, serviceType, stopsCount);
+      ? estimateFeeFromDistance(serviceType, distanceKm, extraStops)
+      : getZoneFee(zoneList, zoneId, serviceType, extraStops);
 
-  const budget = isJastip
-    ? Math.max(0, parseInt(String(itemBudget).replace(/\D/g, '') || '0', 10))
-    : 0;
-  const totalPrice = serviceFee + budget;
   const selectedZone = zoneList.find((z) => z.id === zoneId) || zoneList[0];
+
+  const triggerAutoSuggest = (targetKey, value) => {
+    clearTimeout(debounceRef.current);
+    const parsed = parseGmapsCoords(value);
+    if (parsed) {
+      if (targetKey === 'dropoff') {
+        setGeocodedDropoff(parsed);
+        setDropoff(parsed);
+      } else {
+        setGeocodedPickup(parsed);
+        setPickup(parsed);
+      }
+      setSuggestTarget(null);
+      setSuggestions([]);
+      onToast?.('Koordinat dari link Google Maps otomatis terdeteksi.');
+      return;
+    }
+
+    if (String(value || '').trim().length < 2) {
+      setSuggestions([]);
+      setSearchingSuggest(false);
+      return;
+    }
+
+    setSuggestTarget(targetKey);
+    setSearchingSuggest(true);
+    debounceRef.current = setTimeout(async () => {
+      const results = await searchUnnesPlaces(value);
+      setSuggestions(results);
+      setSearchingSuggest(false);
+    }, 320);
+  };
+
+  const applySuggestion = (targetKey, item) => {
+    if (targetKey === 'dropoff') {
+      setDropoffText(item.label);
+      setDropoff(item);
+      setGeocodedDropoff(item);
+    } else {
+      const idx = Number(String(targetKey).split('_')[1] || 0);
+      setPickupPlaces((prev) => prev.map((p, i) => (i === idx ? item.label : p)));
+      if (idx === 0) {
+        setPickup(item);
+        setGeocodedPickup(item);
+      }
+    }
+    setSuggestions([]);
+    setSuggestTarget(null);
+  };
 
   const handlePickPoint = (target, point) => {
     setError('');
     if (target === 'pickup') {
       setPickup(point);
-      setPickupText(point.label || '');
       setGeocodedPickup(point);
+      setPickupPlaces((prev) => prev.map((p, i) => (i === 0 ? point.label : p)));
       setActiveTarget('dropoff');
     } else {
       setDropoff(point);
-      setDropoffText(point.label || '');
       setGeocodedDropoff(point);
+      setDropoffText(point.label || '');
     }
   };
 
@@ -142,76 +218,73 @@ export function CreateOrderModal({
       setPickup(dropoff);
       setDropoff(oldP);
     } else {
-      const oldT = pickupText;
-      setPickupText(dropoffText);
-      setDropoffText(oldT);
+      const first = pickupPlaces[0] || '';
+      setPickupPlaces((prev) => prev.map((p, i) => (i === 0 ? dropoffText : p)));
+      setDropoffText(first);
       const oldG = geocodedPickup;
       setGeocodedPickup(geocodedDropoff);
       setGeocodedDropoff(oldG);
     }
   };
 
-  const handleFindOnMap = async (target) => {
-    const query = target === 'pickup' ? pickupText : dropoffText;
-    if (query.trim().length < 3) {
-      onToast?.('Ketik minimal 3 huruf nama tempat dulu.');
-      return;
-    }
-    setSearchingTarget(target);
-    try {
-      const found = await geocodeUnnesPlace(query);
-      if (found) {
-        if (target === 'pickup') {
-          setPickup(found);
-          setGeocodedPickup(found);
-        } else {
-          setDropoff(found);
-          setGeocodedDropoff(found);
-        }
-        setMode('map');
-        setActiveTarget(target === 'pickup' ? 'dropoff' : 'pickup');
-        onToast?.(`Lokasi "${found.label}" ditemukan di peta.`);
-      } else {
-        onToast?.('Tidak ketemu di peta otomatis — tetap aman pakai ketikan alamatmu.');
-      }
-    } catch {
-      onToast?.('Pencarian peta sedang sibuk — tetap aman pakai ketikan alamatmu.');
-    } finally {
-      setSearchingTarget('');
-    }
-  };
-
-  const handleUseGps = () => {
+  const handleUseCurrentFor = (target) => {
     if (!navigator.geolocation) {
       onToast?.('GPS tidak tersedia di browser ini.');
       return;
     }
+    setGpsBusy(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const point = {
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
-          label: 'Lokasi GPS saya',
+          label: 'Lokasi terkini (GPS)',
           area: 'GPS'
         };
-        handlePickPoint(activeTarget, point);
-        setMode('map');
-        onToast?.(`Titik ${activeTarget === 'pickup' ? 'A' : 'B'} diatur ke lokasimu.`);
+        if (target === 'dropoff') {
+          setDropoffText(point.label);
+          setDropoff(point);
+          setGeocodedDropoff(point);
+          onToast?.('Tujuan antar diisi ke lokasi terkinimu.');
+        } else {
+          setPickupPlaces((prev) => prev.map((p, i) => (i === 0 ? point.label : p)));
+          setPickup(point);
+          setGeocodedPickup(point);
+          onToast?.('Titik jemput diisi ke lokasi terkinimu.');
+        }
+        setGpsBusy(false);
       },
-      () => onToast?.('Izin lokasi ditolak. Bisa tetap ketik alamat manual.')
+      () => {
+        setGpsBusy(false);
+        onToast?.('Izin lokasi ditolak. Bisa ketik alamat atau paste link Google Maps.');
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
     );
+  };
+
+  const addPickupPlace = () => {
+    if (pickupPlaces.length >= 6) return;
+    setPickupPlaces((prev) => [...prev, '']);
+  };
+
+  const removePickupPlace = (idx) => {
+    if (pickupPlaces.length <= 1) return;
+    setPickupPlaces((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const finalPickupLabel = (mode === 'map' ? pickup?.label : pickupText).trim();
+    const cleanedPlaces = pickupPlaces.map((p) => p.trim()).filter(Boolean);
+    const finalPickupLabel = mode === 'map'
+      ? (isJastip && cleanedPlaces.length > 1 ? cleanedPlaces.join(' · ') : (pickup?.label || '').trim())
+      : cleanedPlaces.join(' · ');
     const finalDropoffLabel = (mode === 'map' ? dropoff?.label : dropoffText).trim();
 
     if (!finalPickupLabel || !finalDropoffLabel) {
       setError(
-        mode === 'manual'
-          ? 'Isi alamat jemput/beli dan tujuan terlebih dahulu.'
-          : 'Pilih titik A dan B di peta terlebih dahulu.'
+        isJastip
+          ? 'Isi minimal 1 tempat beli (A1) dan tujuan antar (B).'
+          : 'Isi titik jemput (A) dan tujuan antar (B).'
       );
       return;
     }
@@ -238,16 +311,17 @@ export function CreateOrderModal({
         dropoff_lat: effectiveDropoff?.lat ? Number(effectiveDropoff.lat) : null,
         dropoff_lng: effectiveDropoff?.lng ? Number(effectiveDropoff.lng) : null,
         distance_km: distanceKm,
-        item_notes: stopsCount > 0 ? `${note.trim()} (+${stopsCount} tempat beli)` : note.trim(),
+        item_notes:
+          extraStops > 0
+            ? `${note.trim()} (+${extraStops} tempat beli)`
+            : note.trim(),
         service_fee: serviceFee,
-        item_budget: budget,
-        total_price: totalPrice,
+        item_budget: 0, // Diisi oleh jastiper setelah menerima/berbelanja
+        total_price: serviceFee,
         payment_method: paymentMethod
       });
       setNote('');
-      setItemBudget('');
-      setExtraStops(0);
-      setPickupText('');
+      setPickupPlaces(['']);
       setDropoffText('');
       setGeocodedPickup(null);
       setGeocodedDropoff(null);
@@ -269,7 +343,7 @@ export function CreateOrderModal({
               {initialOrder ? 'Pesan ulang cepat' : 'Buat pesanan'}
             </h2>
             <p className="text-[11px] text-slate-500">
-              Ketik alamat langsung atau pakai peta (opsional)
+              Ketik tempat (muncul saran otomatis) atau pakai peta
             </p>
           </div>
           <button
@@ -287,7 +361,11 @@ export function CreateOrderModal({
           <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#f1f4f8] p-1">
             <button
               type="button"
-              onClick={() => { setServiceType('anjem'); setError(''); }}
+              onClick={() => {
+                setServiceType('anjem');
+                setPickupPlaces((prev) => [prev[0] || '']);
+                setError('');
+              }}
               className={`anim-press flex flex-col items-center justify-center rounded-xl px-3 py-2 text-center ${
                 !isJastip ? 'bg-[#0a3566] text-white shadow-sm' : 'text-slate-600'
               }`}
@@ -296,7 +374,7 @@ export function CreateOrderModal({
                 <Bike className={`h-4 w-4 ${!isJastip ? 'text-[#f7ca14]' : ''}`} /> Anjem
               </span>
               <span className={`num text-[10px] font-semibold ${!isJastip ? 'text-blue-100' : 'text-slate-500'}`}>
-                Mulai {fmtRp(ANJEM_BASE_FEE)}
+                Acuan {fmtRp(ANJEM_BASE_FEE)}
               </span>
             </button>
             <button
@@ -310,12 +388,12 @@ export function CreateOrderModal({
                 <ShoppingBag className="h-4 w-4" /> Jastip
               </span>
               <span className={`num text-[10px] font-semibold ${isJastip ? 'text-[#022638]/75' : 'text-slate-500'}`}>
-                Mulai {fmtRp(JASTIP_BASE_FEE)}
+                Acuan {fmtRp(JASTIP_BASE_FEE)}
               </span>
             </button>
           </div>
 
-          {/* 2. Mode Switch: Ketik Alamat (Default) vs Peta (Opsional) */}
+          {/* 2. Mode Switch */}
           <div className="flex items-center justify-between gap-2">
             <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-bold">
               <button
@@ -346,87 +424,246 @@ export function CreateOrderModal({
             </button>
           </div>
 
-          {/* Manual Input Mode */}
           {mode === 'manual' ? (
-            <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-[#f8fafc] p-3">
-              <label className="block space-y-1">
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-[#f8fafc] p-3.5">
+              {/* Polished Custom Zone Dropdown */}
+              <div ref={zoneMenuRef} className="relative space-y-1">
                 <span className="text-[11px] font-bold text-slate-600">Zona acuan ongkir</span>
-                <select
-                  value={zoneId}
-                  onChange={(e) => setZoneId(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-[#022638] outline-none focus:border-[#0a3566]"
+                <button
+                  type="button"
+                  onClick={() => setZoneMenuOpen((v) => !v)}
+                  className="anim-press flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-left text-xs font-bold text-[#022638] hover:border-[#0a3566]"
                 >
-                  {zoneList.map((z) => (
-                    <option key={z.id} value={z.id}>
-                      {z.name} — {fmtRp(isJastip ? z.jastip_fee : z.base_fare)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="shrink-0 rounded-md bg-[#e9eff6] px-1.5 py-0.5 text-[10px] font-extrabold text-[#0a3566]">
+                      {selectedZone?.area_group}
+                    </span>
+                    <span className="truncate">{selectedZone?.name}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    <span className="num font-extrabold text-[#0a3566]">
+                      {fmtRp(isJastip ? selectedZone?.jastip_fee : selectedZone?.base_fare)}
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 text-slate-400 transition-transform ${zoneMenuOpen ? 'rotate-180' : ''}`}
+                    />
+                  </span>
+                </button>
 
-              <div className="space-y-1">
-                <span className="text-[11px] font-bold text-[#0a3566]">
-                  A · {isJastip ? 'Beli di mana?' : 'Titik jemput'}
-                </span>
-                <div className="flex gap-1.5">
-                  <input
-                    required
-                    value={pickupText}
-                    onChange={(e) => { setPickupText(e.target.value); setGeocodedPickup(null); }}
-                    placeholder={isJastip ? 'Contoh: Mie Gacoan Sekaran' : 'Contoh: Kos Gang Mangga no. 12'}
-                    className="h-10 w-full flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#0a3566]"
-                  />
+                {zoneMenuOpen && (
+                  <div className="anim-dialog absolute inset-x-0 top-full z-40 mt-1.5 max-h-60 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-[#022638]/15">
+                    {zoneList.map((z) => {
+                      const active = z.id === zoneId;
+                      return (
+                        <button
+                          key={z.id}
+                          type="button"
+                          onClick={() => {
+                            setZoneId(z.id);
+                            setZoneMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs ${
+                            active ? 'bg-[#0a3566] text-white' : 'text-[#022638] hover:bg-[#f1f5f9]'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            {active ? (
+                              <Check className="h-3.5 w-3.5 shrink-0 text-[#f7ca14]" />
+                            ) : (
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-300" />
+                            )}
+                            <span className="truncate font-bold">{z.name}</span>
+                          </span>
+                          <span className={`num shrink-0 font-extrabold ${active ? 'text-[#f7ca14]' : 'text-[#0a3566]'}`}>
+                            {fmtRp(isJastip ? z.jastip_fee : z.base_fare)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Dynamic Pickup Place(s) A1, A2, ... */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-[#0a3566]">
+                    {isJastip ? 'A · Beli di mana?' : 'A · Titik jemput'}
+                  </span>
+                  {isJastip && (
+                    <button
+                      type="button"
+                      onClick={addPickupPlace}
+                      className="anim-press inline-flex items-center gap-1 rounded-full bg-[#fff6cf] px-2.5 py-0.5 text-[10px] font-extrabold text-[#755800]"
+                    >
+                      <Plus className="h-3 w-3" /> Tambah tempat (+2rb)
+                    </button>
+                  )}
+                </div>
+
+                {pickupPlaces.map((val, idx) => {
+                  const key = `pickup_${idx}`;
+                  const showDrop = suggestTarget === key && (searchingSuggest || suggestions.length > 0);
+                  return (
+                    <div key={key} className="relative space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        {isJastip && (
+                          <span className="flex h-10 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-[10px] font-extrabold text-[#f7ca14]">
+                            A{idx + 1}
+                          </span>
+                        )}
+                        <input
+                          required={idx === 0}
+                          value={val}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            setPickupPlaces((prev) => prev.map((p, i) => (i === idx ? nextVal : p)));
+                            if (idx === 0) setGeocodedPickup(null);
+                            triggerAutoSuggest(key, nextVal);
+                          }}
+                          onFocus={() => {
+                            if (val.trim().length >= 2) triggerAutoSuggest(key, val);
+                          }}
+                          placeholder={
+                            isJastip
+                              ? idx === 0
+                                ? 'Tempat beli 1 (cth: Gacoan Sekaran)'
+                                : `Tempat beli ${idx + 1} (cth: Mixue Sekaran)`
+                              : 'Ketik tempat / paste link Google Maps'
+                          }
+                          className="h-10 w-full flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#0a3566]"
+                        />
+                        {idx > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => removePickupPlace(idx)}
+                            aria-label="Hapus tempat beli"
+                            className="flex h-10 w-9 shrink-0 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={gpsBusy}
+                            onClick={() => handleUseCurrentFor('pickup')}
+                            title="Gunakan lokasi terkini"
+                            className="anim-press flex h-10 w-9 shrink-0 items-center justify-center rounded-xl border border-[#0a3566]/20 bg-white text-[#0a3566]"
+                          >
+                            <LocateFixed className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+
+                      {showDrop && (
+                        <div className="anim-fade absolute inset-x-0 top-full z-40 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                          {searchingSuggest && suggestions.length === 0 ? (
+                            <p className="px-3 py-2 text-[11px] text-slate-400">Mencari di sekitar UNNES...</p>
+                          ) : (
+                            suggestions.map((item) => (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => applySuggestion(key, item)}
+                                className="flex w-full items-start gap-2 border-b border-slate-100 px-3 py-2 text-left text-xs last:border-b-0 hover:bg-[#e9eff6]"
+                              >
+                                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
+                                <span className="min-w-0">
+                                  <span className="block truncate font-bold text-[#022638]">{item.label}</span>
+                                  <span className="block truncate text-[10px] text-slate-500">{item.subtitle || item.area}</span>
+                                </span>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {isJastip && (
+                  <div className="flex flex-wrap gap-1">
+                    {POPULAR_JASTIP_SPOTS.slice(0, 5).map((spot) => (
+                      <button
+                        key={spot}
+                        type="button"
+                        onClick={() => {
+                          setPickupPlaces((prev) => {
+                            const emptyIdx = prev.findIndex((p) => !p.trim());
+                            if (emptyIdx >= 0) return prev.map((p, i) => (i === emptyIdx ? spot : p));
+                            return [...prev, spot].slice(0, 6);
+                          });
+                        }}
+                        className="rounded-full bg-[#fff6cf] px-2 py-0.5 text-[10px] font-bold text-[#755800]"
+                      >
+                        + {spot}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Dropoff B with Recommended Current Location + Google Maps link */}
+              <div className="relative space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#9a7200]">B · Tujuan antar</span>
                   <button
                     type="button"
-                    disabled={searchingTarget === 'pickup'}
-                    onClick={() => handleFindOnMap('pickup')}
-                    title="Cari titik ini di peta"
-                    className="anim-press inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border border-[#0a3566]/20 bg-white px-2.5 text-[11px] font-bold text-[#0a3566]"
+                    disabled={gpsBusy}
+                    onClick={() => handleUseCurrentFor('dropoff')}
+                    className="anim-press inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700"
                   >
-                    <Search className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">{searchingTarget === 'pickup' ? 'Cari...' : 'Peta'}</span>
+                    <LocateFixed className="h-3 w-3" /> {gpsBusy ? 'Mencari...' : 'Lokasi terkini (rekomen)'}
                   </button>
                 </div>
+                <input
+                  required
+                  value={dropoffText}
+                  onChange={(e) => {
+                    setDropoffText(e.target.value);
+                    setGeocodedDropoff(null);
+                    triggerAutoSuggest('dropoff', e.target.value);
+                  }}
+                  onFocus={() => {
+                    if (dropoffText.trim().length >= 2) triggerAutoSuggest('dropoff', dropoffText);
+                  }}
+                  placeholder="Ketik alamat, pilih GPS, atau paste link Google Maps"
+                  className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#0a3566]"
+                />
+                {suggestTarget === 'dropoff' && (searchingSuggest || suggestions.length > 0) && (
+                  <div className="anim-fade absolute inset-x-0 top-full z-40 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                    {searchingSuggest && suggestions.length === 0 ? (
+                      <p className="px-3 py-2 text-[11px] text-slate-400">Mencari di sekitar UNNES...</p>
+                    ) : (
+                      suggestions.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => applySuggestion('dropoff', item)}
+                          className="flex w-full items-start gap-2 border-b border-slate-100 px-3 py-2 text-left text-xs last:border-b-0 hover:bg-[#fff9db]"
+                        >
+                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#b78900]" />
+                          <span className="min-w-0">
+                            <span className="block truncate font-bold text-[#022638]">{item.label}</span>
+                            <span className="block truncate text-[10px] text-slate-500">{item.subtitle || item.area}</span>
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
               </div>
 
-              <div className="space-y-1">
-                <span className="text-[11px] font-bold text-[#9a7200]">B · Tujuan antar</span>
-                <div className="flex gap-1.5">
-                  <input
-                    required
-                    value={dropoffText}
-                    onChange={(e) => { setDropoffText(e.target.value); setGeocodedDropoff(null); }}
-                    placeholder="Contoh: Gedung D6 FMIPA UNNES"
-                    className="h-10 w-full flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#0a3566]"
-                  />
-                  <button
-                    type="button"
-                    disabled={searchingTarget === 'dropoff'}
-                    onClick={() => handleFindOnMap('dropoff')}
-                    title="Cari titik ini di peta"
-                    className="anim-press inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border border-[#0a3566]/20 bg-white px-2.5 text-[11px] font-bold text-[#0a3566]"
-                  >
-                    <Search className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">{searchingTarget === 'dropoff' ? 'Cari...' : 'Peta'}</span>
+              {/* Mini auto-preview badge when coordinates are matched */}
+              {(geocodedPickup || geocodedDropoff) && (
+                <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800">
+                  <MapPin className="h-3 w-3" />
+                  Titik peta terdeteksi{distanceKm > 0 ? ` · ${distanceKm} km` : ''}
+                  <button type="button" onClick={() => setMode('map')} className="ml-1 underline">
+                    Lihat peta
                   </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-1 pt-0.5">
-                {UNNES_SPOTS.slice(0, 6).map((spot) => (
-                  <button
-                    key={spot.id}
-                    type="button"
-                    onClick={() => {
-                      if (!pickupText.trim()) setPickupText(spot.label);
-                      else setDropoffText(spot.label);
-                    }}
-                    className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:border-[#0a3566]"
-                  >
-                    + {spot.label}
-                  </button>
-                ))}
-              </div>
+                </p>
+              )}
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -435,7 +672,7 @@ export function CreateOrderModal({
                 dropoff={dropoff}
                 activeTarget={activeTarget}
                 onPickPoint={handlePickPoint}
-                onUseGps={handleUseGps}
+                onUseGps={() => handleUseCurrentFor(activeTarget)}
                 height={215}
               />
 
@@ -483,69 +720,20 @@ export function CreateOrderModal({
             </div>
           )}
 
-          {/* 3. Details */}
+          {/* 3. Details (Jastip total filled by Jastiper, NOT customer!) */}
           {isJastip ? (
-            <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-[#f8fafc] p-3">
-              <div className="flex flex-wrap gap-1.5">
-                {POPULAR_JASTIP_SPOTS.map((spot) => (
-                  <button
-                    key={spot}
-                    type="button"
-                    onClick={() => {
-                      setPickupText(spot);
-                      setPickup((prev) => ({ ...prev, label: spot }));
-                    }}
-                    className="anim-press rounded-full bg-[#fff6cf] px-2.5 py-1 text-[11px] font-bold text-[#755800]"
-                  >
-                    {spot}
-                  </button>
-                ))}
-              </div>
-              <input
+            <div className="space-y-2 rounded-2xl border border-amber-200 bg-[#fffdf4] p-3">
+              <textarea
+                rows={2}
                 required
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Titipan: contoh Gacoan Lv 2 + Es Teklek"
-                className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#0a3566]"
+                placeholder="Daftar titipan (cth: Gacoan Lv 2 + Es Teklek, Mixue Sundae Oreo)"
+                className="w-full rounded-xl border border-amber-200 bg-white p-3 text-sm outline-none focus:border-[#0a3566]"
               />
-              <div className="grid gap-2 sm:grid-cols-2">
-                <input
-                  inputMode="numeric"
-                  value={itemBudget}
-                  onChange={(e) => setItemBudget(e.target.value.replace(/\D/g, '').slice(0, 7))}
-                  placeholder="Perkiraan harga barang (Rp)"
-                  className="num h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#0a3566]"
-                />
-                <div className="flex h-10 items-center justify-between rounded-xl border border-slate-300 bg-white px-3 text-xs">
-                  <span className="font-bold text-[#022638]">
-                    + Tempat <span className="font-semibold text-[#9a7200]">(2rb)</span>
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      aria-label="Kurangi tambahan tempat"
-                      onClick={() => setExtraStops((v) => Math.max(0, v - 1))}
-                      className="anim-press flex h-6 w-6 items-center justify-center rounded-md border border-slate-300 text-[#022638]"
-                    >
-                      <Minus className="h-3 w-3" />
-                    </button>
-                    <span className="num w-3 text-center font-extrabold text-[#0a3566]">{extraStops}</span>
-                    <button
-                      type="button"
-                      aria-label="Tambah tempat"
-                      onClick={() => setExtraStops((v) => Math.min(5, v + 1))}
-                      className="anim-press flex h-6 w-6 items-center justify-center rounded-md bg-[#0a3566] text-[#f7ca14]"
-                    >
-                      <Plus className="h-3 w-3" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-              {extraStops > 0 && (
-                <p className="text-[11px] font-medium text-[#755800]">
-                  Tambahan {extraStops} tempat beli: +{fmtRp(extraStops * JASTIP_EXTRA_STOP_FEE)}
-                </p>
-              )}
+              <p className="text-[11px] leading-relaxed text-[#755800]">
+                <strong>Catatan:</strong> total harga barang belanjaan &amp; ongkir akhir akan <strong>diisi oleh jastiper</strong> setelah pesanan diterima / dibelanjakan. QRIS dinamis otomatis menyesuaikan nominal akhir.
+              </p>
             </div>
           ) : (
             <input
@@ -584,10 +772,12 @@ export function CreateOrderModal({
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
             <span>
-              Jasa acuan <strong className="num text-[#022638]">{fmtRp(serviceFee)}</strong>
-              {budget > 0 && <> + barang <strong className="num text-[#022638]">{fmtRp(budget)}</strong></>}
+              Acuan jasa <strong className="num text-[#022638]">{fmtRp(serviceFee)}</strong>
+              {extraStops > 0 && <span className="text-[#755800]"> (+{extraStops} tempat)</span>}
             </span>
-            <span className="text-[11px] text-slate-400">Opsional — bisa nego driver</span>
+            <span className="text-[11px] text-slate-400">
+              {isJastip ? 'Total belanja diisi jastiper' : 'Opsional — bisa nego driver'}
+            </span>
           </div>
 
           {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{error}</p>}
@@ -602,7 +792,7 @@ export function CreateOrderModal({
               {distanceKm > 0 ? `${distanceKm} km` : selectedZone?.area_group || 'Manual'}
             </span>
             <span>{busy ? 'Mengirim...' : 'Pesan sekarang'}</span>
-            <span className="num text-base font-extrabold">{fmtRp(totalPrice)}</span>
+            <span className="num text-base font-extrabold">{fmtRp(serviceFee)}</span>
           </button>
         </form>
       </div>

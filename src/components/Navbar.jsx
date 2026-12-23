@@ -1,6 +1,6 @@
 import { Bike, ClipboardList, LogOut, Shield, ShoppingBag, User } from 'lucide-react';
 
-export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount = 0 }) {
+export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount = 0, onlineCount = 1 }) {
   const isDriver = profile?.driver_status === 'approved' || profile?.role === 'admin';
   const isAdmin = profile?.role === 'admin';
 
@@ -69,6 +69,16 @@ export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount =
           </nav>
 
           <div className="flex items-center gap-2">
+            <span
+              title="Pengguna sedang online di Nesstip"
+              className="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 sm:inline-flex"
+            >
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              </span>
+              <span className="num">{Math.max(1, onlineCount)} online</span>
+            </span>
             <button
               type="button"
               onClick={() => onTabChange('profile')}

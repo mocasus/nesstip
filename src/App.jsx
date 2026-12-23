@@ -16,6 +16,7 @@ import { LegalPage } from './components/LegalPage';
 import { Navbar } from './components/Navbar';
 import { OrderDetailModal } from './components/OrderDetailModal';
 import { ProfilePanel } from './components/ProfilePanel';
+import { ToastBanner } from './components/ToastBanner';
 import { UnnesMapPicker } from './components/UnnesMapPicker';
 import { VerificationBadges } from './components/VerificationBadges';
 import {
@@ -69,13 +70,14 @@ export function App() {
   const profileRef = useRef(profile);
   profileRef.current = profile;
   const [selectedOrderId, setSelectedOrderId] = useState(null);
-  const [toast, setToast] = useState('');
+  const [onlineCount, setOnlineCount] = useState(1);
+  const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
 
-  const showToast = useCallback((msg) => {
-    setToast(msg);
+  const showToast = useCallback((msg, tone) => {
+    setToast(typeof msg === 'object' ? msg : { message: msg, tone });
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(''), 2800);
+    toastTimer.current = setTimeout(() => setToast(null), 3600);
   }, []);
 
   const refreshData = useCallback(async () => {
@@ -170,6 +172,38 @@ export function App() {
 
     return () => {
       supabase.removeChannel(channel);
+    };
+  }, [profile?.id]);
+
+  // Track all online users across the website via Supabase Realtime Presence
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !profile?.id) return undefined;
+    const presenceChannel = supabase.channel('nesstip-presence', {
+      config: { presence: { key: profile.id } }
+    });
+
+    const syncCount = () => {
+      const state = presenceChannel.presenceState();
+      const count = Object.keys(state || {}).length;
+      setOnlineCount(Math.max(1, count));
+    };
+
+    presenceChannel
+      .on('presence', { event: 'sync' }, syncCount)
+      .on('presence', { event: 'join' }, syncCount)
+      .on('presence', { event: 'leave' }, syncCount)
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          await presenceChannel.track({
+            user_id: profile.id,
+            name: profile.full_name || 'Pengguna',
+            online_at: new Date().toISOString()
+          });
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(presenceChannel);
     };
   }, [profile?.id]);
 
@@ -366,6 +400,7 @@ export function App() {
         onTabChange={setActiveTab}
         onSignOut={handleSignOut}
         openCount={openOrderCount}
+        onlineCount={onlineCount}
       />
 
       <main className="mx-auto max-w-6xl px-4 pt-5">
@@ -380,7 +415,7 @@ export function App() {
                     Mau dijemput atau nitip apa di UNNES hari ini?
                   </h1>
                   <p className="text-sm text-blue-100/85">
-                    {activeDrivers.length} driver terverifikasi siap bantu area Sekaran, Banaran, Patemon, dan Kampus.
+                    {activeDrivers.length} driver siap bantu · <span className="num font-bold text-[#f7ca14]">{Math.max(1, onlineCount)} orang online</span> di Nesstip sekarang.
                   </p>
                 </div>
 
@@ -644,11 +679,7 @@ export function App() {
         onToast={showToast}
       />
 
-      {toast && (
-        <div className="nesstip-toast fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#022638] px-4 py-2.5 text-xs font-bold text-[#f7ca14] shadow-xl md:bottom-6">
-          {toast}
-        </div>
-      )}
+      <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

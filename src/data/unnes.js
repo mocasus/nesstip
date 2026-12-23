@@ -162,26 +162,134 @@ export function playOrderChime() {
   }
 }
 
-export async function geocodeUnnesPlace(query) {
+export const LOCAL_PLACE_SUGGESTIONS = [
+  ...UNNES_SPOTS,
+  { id: 'gacoan-sekaran', label: 'Mie Gacoan Sekaran', area: 'Sekaran', lat: -7.0466, lng: 110.3917 },
+  { id: 'mixue-sekaran', label: 'Mixue Sekaran', area: 'Sekaran', lat: -7.0458, lng: 110.3921 },
+  { id: 'indomaret-banaran', label: 'Indomaret Banaran', area: 'Banaran', lat: -7.0552, lng: 110.3982 },
+  { id: 'alfamart-sekaran', label: 'Alfamart Sekaran', area: 'Sekaran', lat: -7.0452, lng: 110.3914 },
+  { id: 'warmindo-sekaran', label: 'Burjo / Warmindo Sekaran', area: 'Sekaran', lat: -7.0461, lng: 110.3925 },
+  { id: 'print-mangga', label: 'Print Gg. Mangga', area: 'Sekaran', lat: -7.0455, lng: 110.3922 },
+  { id: 'kantin-fmipa', label: 'Kantin FMIPA', area: 'Kampus UNNES', lat: -7.0524, lng: 110.3905 },
+  { id: 'masjid-ulul-albab', label: 'Masjid Ulul Albab UNNES', area: 'Kampus UNNES', lat: -7.0508, lng: 110.3913 },
+  { id: 'auditorium-unnes', label: 'Auditorium Prof. Wuryanto', area: 'Kampus UNNES', lat: -7.0496, lng: 110.3926 },
+  { id: 'perpustakaan-unnes', label: 'Perpustakaan Pusat UNNES', area: 'Kampus UNNES', lat: -7.0502, lng: 110.3932 },
+  { id: 'gerbang-utama', label: 'Gerbang Utama UNNES', area: 'Kampus UNNES', lat: -7.0488, lng: 110.3922 }
+];
+
+export function parseGmapsCoords(text) {
+  const s = String(text || '').trim();
+  if (!s) return null;
+  // Formats: @-7.0505,110.3924 | q=-7.0505,110.3924 | ll=-7.0505,110.3924 | !3d-7.0505!4d110.3924 | raw "-7.0505, 110.3924"
+  const patterns = [
+    /@(-?\d{1,2}\.\d{3,}),\s*(-?\d{1,3}\.\d{3,})/,
+    /!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{1,3}\.\d{3,})/,
+    /[?&](?:q|ll|query)=(-?\d{1,2}\.\d{3,}),\s*(-?\d{1,3}\.\d{3,})/,
+    /^\s*(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})\s*$/
+  ];
+  for (const re of patterns) {
+    const m = s.match(re);
+    if (m) {
+      const lat = Number(m[1]);
+      const lng = Number(m[2]);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+        return { lat, lng, label: 'Titik dari link Maps', area: 'Area UNNES' };
+      }
+    }
+  }
+  return null;
+}
+
+export async function searchUnnesPlaces(query) {
   const clean = String(query || '').trim();
-  if (clean.length < 3) return null;
-  const q = /unnes|semarang|sekaran|gunungpati/i.test(clean)
-    ? clean
-    : `${clean}, Sekaran, Gunungpati, Semarang`;
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=id&viewbox=110.34,-7.01,110.46,-7.10&q=${encodeURIComponent(q)}`;
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!res.ok) return null;
-  const rows = await res.json();
-  if (!Array.isArray(rows) || !rows.length) return null;
-  const lat = Number(rows[0].lat);
-  const lng = Number(rows[0].lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  return {
-    lat,
-    lng,
-    label: clean,
-    area: 'Area UNNES'
-  };
+  if (clean.length < 2) return [];
+
+  const parsed = parseGmapsCoords(clean);
+  if (parsed) return [parsed];
+
+  const lower = clean.toLowerCase();
+  const localHits = LOCAL_PLACE_SUGGESTIONS.filter(
+    (p) => p.label.toLowerCase().includes(lower) || p.area.toLowerCase().includes(lower)
+  ).slice(0, 4);
+
+  const remoteHits = [];
+  // Primary: Photon Komoot (fast, fuzzy, CORS-friendly around UNNES)
+  try {
+    const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(clean)}&lat=-7.0505&lon=110.3924&limit=5&lang=default`;
+    const res = await fetch(photonUrl, { headers: { Accept: 'application/json' } });
+    if (res.ok) {
+      const data = await res.json();
+      for (const f of data?.features || []) {
+        const coords = f?.geometry?.coordinates;
+        if (!Array.isArray(coords) || coords.length < 2) continue;
+        const lng = Number(coords[0]);
+        const lat = Number(coords[1]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        // Keep results within reasonable Semarang/Gunungpati radius (~25 km)
+        if (Math.hypot(lat - -7.0505, lng - 110.3924) > 0.25) continue;
+        const props = f.properties || {};
+        const name = props.name || props.street || props.district || clean;
+        const sub = [props.street && props.street !== name ? props.street : '', props.district || props.city || 'Semarang']
+          .filter(Boolean)
+          .join(', ');
+        remoteHits.push({
+          id: `ph_${props.osm_id || `${lat}_${lng}`}`,
+          label: name,
+          subtitle: sub,
+          area: props.district || 'Semarang',
+          lat,
+          lng
+        });
+      }
+    }
+  } catch {
+    // fall through to Nominatim
+  }
+
+  // Fallback: OpenStreetMap Nominatim without overly strict suffix
+  if (remoteHits.length === 0) {
+    try {
+      const q = /unnes|semarang|sekaran|gunungpati/i.test(clean) ? clean : `${clean} Semarang`;
+      const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=4&countrycodes=id&q=${encodeURIComponent(q)}`;
+      const res = await fetch(nomUrl, { headers: { Accept: 'application/json' } });
+      if (res.ok) {
+        const rows = await res.json();
+        for (const r of rows || []) {
+          const lat = Number(r.lat);
+          const lng = Number(r.lon);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+          const label = String(r.display_name || clean).split(',')[0].trim();
+          const subtitle = String(r.display_name || '').split(',').slice(1, 3).join(',').trim();
+          remoteHits.push({
+            id: `nm_${r.place_id}`,
+            label,
+            subtitle,
+            area: 'Semarang',
+            lat,
+            lng
+          });
+        }
+      }
+    } catch {
+      // keep localHits only
+    }
+  }
+
+  const seen = new Set();
+  const merged = [];
+  for (const item of [...localHits, ...remoteHits]) {
+    const key = `${item.label.toLowerCase()}_${item.lat.toFixed(3)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(item);
+    if (merged.length >= 6) break;
+  }
+  return merged;
+}
+
+export async function geocodeUnnesPlace(query) {
+  const hits = await searchUnnesPlaces(query);
+  return hits[0] || null;
 }
 
 export function getZoneFee(zones, zoneId, serviceType, extraStops = 0) {

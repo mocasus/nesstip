@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
+  Eye,
   LocateFixed,
   MapPin,
   MessageCircle,
@@ -48,6 +49,7 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
   const [editBudget, setEditBudget] = useState(String(order?.item_budget || 0));
   const [savingFee, setSavingFee] = useState(false);
   const [sharingLive, setSharingLive] = useState(false);
+  const [showProofFullscreen, setShowProofFullscreen] = useState(false);
   const liveWatchRef = useRef(null);
   const lastLivePushRef = useRef(0);
   const endRef = useRef(null);
@@ -371,49 +373,56 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
             </div>
 
             {(isAssignedDriver || isAdmin) && order.payment_status !== 'paid' && order.status !== 'cancelled' && (
-              <div className="flex flex-wrap items-end gap-2 border-t border-slate-200 pt-2.5 text-xs">
-                <label className="space-y-0.5">
-                  <span className="block text-[10px] font-bold text-slate-500">Jasa kesepakatan (Rp)</span>
-                  <input
-                    inputMode="numeric"
-                    value={editFee}
-                    onChange={(e) => setEditFee(e.target.value.replace(/\D/g, '').slice(0, 7))}
-                    className="num h-8 w-28 rounded-lg border border-slate-300 bg-white px-2 font-bold outline-none focus:border-[#0a3566]"
-                  />
-                </label>
+              <div className="space-y-2 border-t border-slate-200 pt-2.5 text-xs">
                 {order.service_type === 'jastip' && (
+                  <p className="text-[11px] font-semibold text-[#755800]">
+                    Jastiper: isi total harga barang belanjaan &amp; jasa akhir di bawah — QRIS dinamis otomatis menyesuaikan.
+                  </p>
+                )}
+                <div className="flex flex-wrap items-end gap-2">
                   <label className="space-y-0.5">
-                    <span className="block text-[10px] font-bold text-slate-500">Harga barang (Rp)</span>
+                    <span className="block text-[10px] font-bold text-slate-500">Jasa / ongkir akhir (Rp)</span>
                     <input
                       inputMode="numeric"
-                      value={editBudget}
-                      onChange={(e) => setEditBudget(e.target.value.replace(/\D/g, '').slice(0, 7))}
+                      value={editFee}
+                      onChange={(e) => setEditFee(e.target.value.replace(/\D/g, '').slice(0, 7))}
                       className="num h-8 w-28 rounded-lg border border-slate-300 bg-white px-2 font-bold outline-none focus:border-[#0a3566]"
                     />
                   </label>
-                )}
-                <button
-                  type="button"
-                  disabled={savingFee}
-                  onClick={async () => {
-                    const fee = Math.max(0, parseInt(editFee || '0', 10));
-                    const bdg = order.service_type === 'jastip' ? Math.max(0, parseInt(editBudget || '0', 10)) : 0;
-                    setSavingFee(true);
-                    try {
-                      await onUpdateOrder(order.id, {
-                        service_fee: fee,
-                        item_budget: bdg,
-                        total_price: fee + bdg
-                      });
-                      onToast?.('Tarif akhir diperbarui — QRIS otomatis ikut nominal baru.');
-                    } finally {
-                      setSavingFee(false);
-                    }
-                  }}
-                  className="anim-press h-8 rounded-lg bg-[#0a3566] px-3 text-[11px] font-extrabold text-[#f7ca14] disabled:opacity-60"
-                >
-                  {savingFee ? 'Menyimpan...' : 'Ubah harga akhir'}
-                </button>
+                  {order.service_type === 'jastip' && (
+                    <label className="space-y-0.5">
+                      <span className="block text-[10px] font-bold text-slate-500">Total belanja barang (Rp)</span>
+                      <input
+                        inputMode="numeric"
+                        value={editBudget}
+                        onChange={(e) => setEditBudget(e.target.value.replace(/\D/g, '').slice(0, 7))}
+                        className="num h-8 w-32 rounded-lg border border-slate-300 bg-white px-2 font-bold outline-none focus:border-[#0a3566]"
+                      />
+                    </label>
+                  )}
+                  <button
+                    type="button"
+                    disabled={savingFee}
+                    onClick={async () => {
+                      const fee = Math.max(0, parseInt(editFee || '0', 10));
+                      const bdg = order.service_type === 'jastip' ? Math.max(0, parseInt(editBudget || '0', 10)) : 0;
+                      setSavingFee(true);
+                      try {
+                        await onUpdateOrder(order.id, {
+                          service_fee: fee,
+                          item_budget: bdg,
+                          total_price: fee + bdg
+                        });
+                        onToast?.('Total akhir diperbarui — QRIS dinamis otomatis ikut nominal baru.');
+                      } finally {
+                        setSavingFee(false);
+                      }
+                    }}
+                    className="anim-press h-8 rounded-lg bg-[#0a3566] px-3 text-[11px] font-extrabold text-[#f7ca14] disabled:opacity-60"
+                  >
+                    {savingFee ? 'Menyimpan...' : 'Simpan total akhir'}
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -523,12 +532,22 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
               )}
 
               {order.payment_proof_url && (
-                <div className="space-y-1">
-                  <span className="text-[11px] font-bold text-slate-500">Bukti transfer terunggah:</span>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-500">Bukti transfer terunggah:</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowProofFullscreen(true)}
+                      className="anim-press inline-flex h-7 items-center gap-1 rounded-lg bg-[#0a3566] px-2.5 text-[11px] font-extrabold text-[#f7ca14]"
+                    >
+                      <Eye className="h-3.5 w-3.5" /> Tunjukkan ke driver
+                    </button>
+                  </div>
                   <img
                     src={order.payment_proof_url}
                     alt="Bukti Transfer"
-                    className="max-h-56 w-full rounded-xl border border-slate-200 bg-slate-50 object-contain"
+                    onClick={() => setShowProofFullscreen(true)}
+                    className="max-h-56 w-full cursor-pointer rounded-xl border border-slate-200 bg-slate-50 object-contain"
                   />
                 </div>
               )}
@@ -672,6 +691,49 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
           </div>
         </div>
       </div>
+
+      {/* Fullscreen Proof Card to Show Directly to Driver */}
+      {showProofFullscreen && order.payment_proof_url && (
+        <div className="anim-fade fixed inset-0 z-[80] flex flex-col justify-between bg-[#022638] p-5 text-white">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <span className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${payMeta.color}`}>
+                {payMeta.label}
+              </span>
+              <h3 className="mt-1 text-base font-extrabold">Bukti Pembayaran Nesstip</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowProofFullscreen(false)}
+              className="anim-press flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-white"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="my-4 flex flex-1 items-center justify-center overflow-hidden rounded-3xl bg-white p-3">
+            <img
+              src={order.payment_proof_url}
+              alt="Bukti Pembayaran Layar Penuh"
+              className="max-h-full max-w-full object-contain"
+            />
+          </div>
+
+          <div className="space-y-3 rounded-2xl bg-white/10 p-4 text-center backdrop-blur-sm">
+            <div className="num text-3xl font-extrabold text-[#f7ca14]">{fmtRp(order.total_price)}</div>
+            <p className="truncate text-xs text-blue-100">
+              {order.pickup_detail} → {order.dropoff_detail}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowProofFullscreen(false)}
+              className="anim-press h-11 w-full rounded-xl bg-[#f7ca14] text-sm font-extrabold text-[#022638]"
+            >
+              Tutup tampilan bukti
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
