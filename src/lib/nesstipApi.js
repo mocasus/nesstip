@@ -190,22 +190,48 @@ export async function fetchInitialData() {
   };
 }
 
+export const ONLINE_GRACE_MS = 15 * 60 * 1000;
+
+export function isRecentlyOnline(timestamp, nowMs = Date.now(), graceMs = ONLINE_GRACE_MS) {
+  if (!timestamp) return false;
+  const ms = typeof timestamp === 'number' ? timestamp : new Date(timestamp).getTime();
+  if (!Number.isFinite(ms)) return false;
+  return nowMs - ms <= graceMs;
+}
+
+export async function touchPresence(profileId) {
+  if (!profileId || !isSupabaseConfigured || !supabase) return;
+  try {
+    const res = await runWithMissingColumnRetry(
+      { last_seen_at: new Date().toISOString() },
+      (p) => (Object.keys(p).length ? supabase.from('profiles').update(p).eq('id', profileId) : Promise.resolve({ error: null })),
+      2
+    );
+    if (res?.error) {
+      // ignore quietly before v11 migration
+    }
+  } catch {
+    // ignore transient error
+  }
+}
+
 export async function fetchLobbySnapshot() {
   if (!isSupabaseConfigured || !supabase) {
-    return { drivers: [], recent_orders: [], announcements: [] };
+    return { online_15m: 0, drivers: [], recent_orders: [], announcements: [] };
   }
   try {
     const { data, error } = await supabase.rpc('get_lobby_snapshot');
     if (error || !data) {
-      return { drivers: [], recent_orders: [], announcements: [] };
+      return { online_15m: 0, drivers: [], recent_orders: [], announcements: [] };
     }
     return {
+      online_15m: Number(data.online_15m || 0),
       drivers: Array.isArray(data.drivers) ? data.drivers : [],
       recent_orders: Array.isArray(data.recent_orders) ? data.recent_orders : [],
       announcements: Array.isArray(data.announcements) ? data.announcements : []
     };
   } catch {
-    return { drivers: [], recent_orders: [], announcements: [] };
+    return { online_15m: 0, drivers: [], recent_orders: [], announcements: [] };
   }
 }
 

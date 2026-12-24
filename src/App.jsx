@@ -40,10 +40,13 @@ import {
   deleteAnnouncement,
   fetchInitialData,
   getOrCreateProfile,
+  isRecentlyOnline,
+  ONLINE_GRACE_MS,
   signInWithEmailOtp,
   signInWithGoogle,
   signOutAccount,
   toggleAnnouncement,
+  touchPresence,
   updateOrder,
   updateProfile,
   updateZone,
@@ -81,6 +84,9 @@ export function App() {
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [onlineCount, setOnlineCount] = useState(1);
+  const [livePresenceIds, setLivePresenceIds] = useState(() => new Set());
+  const [presenceTick, setPresenceTick] = useState(() => Date.now());
+  const recentSeenRef = useRef({});
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
 
@@ -186,23 +192,56 @@ export function App() {
     };
   }, [profile?.id]);
 
-  // Track all online users across the website via Supabase Realtime Presence
+  // Track all online users with a 15-minute grace period after closing the tab
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase || !profile?.id) return undefined;
+
+    try {
+      const saved = JSON.parse(localStorage.getItem('nesstip_recent_seen') || '{}');
+      if (saved && typeof saved === 'object') recentSeenRef.current = saved;
+    } catch {
+      // ignore storage errors
+    }
+
+    const persistRecent = () => {
+      const now = Date.now();
+      const cleaned = {};
+      for (const [k, ts] of Object.entries(recentSeenRef.current)) {
+        if (now - Number(ts) <= ONLINE_GRACE_MS) cleaned[k] = Number(ts);
+      }
+      recentSeenRef.current = cleaned;
+      try {
+        localStorage.setItem('nesstip_recent_seen', JSON.stringify(cleaned));
+      } catch {
+        // ignore storage errors
+      }
+    };
+
     const presenceChannel = supabase.channel('nesstip-presence', {
       config: { presence: { key: profile.id } }
     });
 
     const syncCount = () => {
-      const state = presenceChannel.presenceState();
-      const count = Object.keys(state || {}).length;
-      setOnlineCount(Math.max(1, count));
+      const state = presenceChannel.presenceState() || {};
+      const now = Date.now();
+      const activeKeys = new Set(Object.keys(state));
+      activeKeys.add(profile.id);
+      for (const key of activeKeys) {
+        recentSeenRef.current[key] = now;
+      }
+      persistRecent();
+      setLivePresenceIds(activeKeys);
+      setPresenceTick(now);
     };
 
     presenceChannel
       .on('presence', { event: 'sync' }, syncCount)
       .on('presence', { event: 'join' }, syncCount)
-      .on('presence', { event: 'leave' }, syncCount)
+      .on('presence', { event: 'leave' }, ({ key }) => {
+        if (key) recentSeenRef.current[key] = Date.now();
+        persistRecent();
+        syncCount();
+      })
       .subscribe(async (status) => {
         if (status === 'SUBSCRIBED') {
           await presenceChannel.track({
@@ -210,19 +249,61 @@ export function App() {
             name: profile.full_name || 'Pengguna',
             online_at: new Date().toISOString()
           });
+          recentSeenRef.current[profile.id] = Date.now();
+          persistRecent();
+          syncCount();
         }
       });
 
+    // Heartbeat last_seen_at to DB every 2 min so 15-min grace persists across devices
+    void touchPresence(profile.id);
+    const heartbeat = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        recentSeenRef.current[profile.id] = Date.now();
+        persistRecent();
+        void touchPresence(profile.id);
+      }
+      setPresenceTick(Date.now());
+    }, 120_000);
+
+    // Recompute expiry every 30s so users drop to offline cleanly after >15 minutes
+    const expiryTimer = setInterval(() => {
+      persistRecent();
+      setPresenceTick(Date.now());
+    }, 30_000);
+
     return () => {
+      clearInterval(heartbeat);
+      clearInterval(expiryTimer);
       supabase.removeChannel(presenceChannel);
     };
   }, [profile?.id]);
+
+  // Compute unified 15-minute online user count across Presence + DB last_seen_at
+  useEffect(() => {
+    const now = presenceTick;
+    const ids = new Set();
+    if (profile?.id) ids.add(profile.id);
+    for (const id of livePresenceIds) ids.add(id);
+    for (const [id, ts] of Object.entries(recentSeenRef.current)) {
+      if (isRecentlyOnline(Number(ts), now)) ids.add(id);
+    }
+    for (const p of profiles) {
+      if (p?.id && p.last_seen_at && isRecentlyOnline(p.last_seen_at, now)) {
+        ids.add(p.id);
+      }
+    }
+    setOnlineCount(Math.max(1, ids.size));
+  }, [profile?.id, livePresenceIds, profiles, presenceTick]);
 
   // Keep profiles & orders synced when switching back to tab or device
   useEffect(() => {
     if (!profile) return undefined;
     const onVisible = () => {
-      if (document.visibilityState === 'visible') refreshData();
+      if (document.visibilityState === 'visible') {
+        void touchPresence(profile.id);
+        refreshData();
+      }
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
@@ -401,13 +482,23 @@ export function App() {
     }
     return profiles
       .filter((p) => p.driver_status === 'approved' && p.role !== 'admin')
-      .map((p) => ({ ...p, completed_count: doneMap[p.id] || 0 }))
+      .map((p) => {
+        const withinGrace =
+          livePresenceIds.has(p.id) ||
+          isRecentlyOnline(recentSeenRef.current[p.id], presenceTick) ||
+          (p.last_seen_at ? isRecentlyOnline(p.last_seen_at, presenceTick) : true);
+        return {
+          ...p,
+          completed_count: doneMap[p.id] || 0,
+          is_effectively_online: p.is_online !== false && withinGrace
+        };
+      })
       .sort((a, b) => {
-        const onlineDiff = Number(b.is_online !== false) - Number(a.is_online !== false);
+        const onlineDiff = Number(b.is_effectively_online) - Number(a.is_effectively_online);
         if (onlineDiff !== 0) return onlineDiff;
         return Number(Boolean(b.is_admin_recommended)) - Number(Boolean(a.is_admin_recommended));
       });
-  }, [profiles, orders]);
+  }, [profiles, orders, livePresenceIds, presenceTick]);
 
   const activeAnnouncements = useMemo(
     () => announcements.filter((a) => a.active !== false),
@@ -635,7 +726,7 @@ export function App() {
                   ) : (
                     activeDrivers.slice(0, 3).map((d) => {
                       const badges = getDriverBadges(d);
-                      const isOnline = d.is_online !== false;
+                      const isOnline = Boolean(d.is_effectively_online);
                       return (
                         <div
                           key={d.id}

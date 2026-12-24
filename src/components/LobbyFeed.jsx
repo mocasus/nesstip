@@ -11,6 +11,7 @@ import {
   Star
 } from 'lucide-react';
 import { fmtDateRelative, formatDisplayName, ORDER_STATUS_META } from '../data/unnes';
+import { isRecentlyOnline } from '../lib/nesstipApi';
 import { VerificationBadges } from './VerificationBadges';
 
 function formatEventTime(value) {
@@ -200,13 +201,14 @@ export function LobbyFeed({
                   Driver &amp; jastiper aktif
                 </h3>
                 <span className="text-xs font-semibold text-slate-500">
-                  {drivers.filter((d) => d.is_online !== false).length} online
+                  {drivers.filter((d) => d.is_online !== false && (d.last_seen_at ? isRecentlyOnline(d.last_seen_at) : true)).length} online
                 </span>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 {drivers.slice(0, 6).map((d) => {
-                  const isOnline = d.is_online !== false;
+                  const isOnline =
+                    d.is_online !== false && (d.last_seen_at ? isRecentlyOnline(d.last_seen_at) : true);
                   const ratingVal = Number(d.rating_avg || 5).toFixed(1);
                   const ratingCnt = Number(d.rating_count || 0);
                   const doneCnt = Number(d.completed_count || 0);

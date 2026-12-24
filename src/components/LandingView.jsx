@@ -22,7 +22,7 @@ import {
   UNNES_SPOTS
 } from '../data/unnes';
 import { getGeoErrorInfo } from '../lib/geo';
-import { fetchLobbySnapshot } from '../lib/nesstipApi';
+import { fetchLobbySnapshot, isRecentlyOnline, ONLINE_GRACE_MS } from '../lib/nesstipApi';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { GeoHelpNotice } from './GeoHelpNotice';
 import { InstallPwaButton } from './InstallPwaButton';
@@ -65,7 +65,7 @@ export function LandingView({
   const [otpBusy, setOtpBusy] = useState(false);
   const [otpMsg, setOtpMsg] = useState('');
   const [otpErr, setOtpErr] = useState('');
-  const [lobby, setLobby] = useState({ drivers: [], recent_orders: [], announcements: [] });
+  const [lobby, setLobby] = useState({ online_15m: 0, drivers: [], recent_orders: [], announcements: [] });
   const [cooldownSec, setCooldownSec] = useState(() => {
     try {
       const until = Number(localStorage.getItem('nesstip_otp_cooldown_until') || 0);
@@ -105,27 +105,56 @@ export function LandingView({
       // ignore storage errors
     }
 
+    const recentSeen = {};
+    try {
+      const saved = JSON.parse(localStorage.getItem('nesstip_recent_seen') || '{}');
+      if (saved && typeof saved === 'object') Object.assign(recentSeen, saved);
+    } catch {
+      // ignore storage errors
+    }
+
     const ch = supabase.channel('nesstip-presence', {
       config: { presence: { key: guestKey } }
     });
     const sync = () => {
-      const state = ch.presenceState();
-      setTotalOnlineCount(Math.max(1, Object.keys(state || {}).length));
+      const now = Date.now();
+      const state = ch.presenceState() || {};
+      for (const k of Object.keys(state)) {
+        recentSeen[k] = now;
+      }
+      recentSeen[guestKey] = now;
+      const alive = {};
+      for (const [k, ts] of Object.entries(recentSeen)) {
+        if (now - Number(ts) <= ONLINE_GRACE_MS) alive[k] = Number(ts);
+      }
+      try {
+        localStorage.setItem('nesstip_recent_seen', JSON.stringify(alive));
+      } catch {
+        // ignore storage errors
+      }
+      setTotalOnlineCount(Math.max(1, Object.keys(alive).length));
     };
     ch
       .on('presence', { event: 'sync' }, sync)
       .on('presence', { event: 'join' }, sync)
-      .on('presence', { event: 'leave' }, sync)
+      .on('presence', { event: 'leave' }, ({ key }) => {
+        if (key) recentSeen[key] = Date.now();
+        sync();
+      })
       .subscribe(async (status) => {
         if (status === 'SUBSCRIBED') {
           await ch.track({
             guest: true,
             online_at: new Date().toISOString()
           });
+          sync();
         }
       });
 
+    const expiry = setInterval(sync, 30_000);
+
     return () => {
+      clearInterval(expiry);
       supabase.removeChannel(ch);
     };
   }, []);
@@ -235,7 +264,10 @@ export function LandingView({
     }
   };
 
-  const onlineDrivers = lobby.drivers.filter((d) => d.is_online !== false).length;
+  const displayOnlineCount = Math.max(1, totalOnlineCount, Number(lobby.online_15m || 0));
+  const onlineDrivers = lobby.drivers.filter(
+    (d) => d.is_online !== false && (d.last_seen_at ? isRecentlyOnline(d.last_seen_at) : true)
+  ).length;
 
   return (
     <div className="min-h-screen bg-[#f6f8fb] text-[#022638]">
@@ -303,7 +335,7 @@ export function LandingView({
                     <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
                   </span>
                   <span className="num">
-                    {Math.max(1, totalOnlineCount)} sedang online
+                    {displayOnlineCount} sedang online
                   </span>
                 </span>
                 {onlineDrivers > 0 && (
