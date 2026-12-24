@@ -1504,26 +1504,33 @@ export function AdminPanel({
 
       {/* MENFESS & BOT WA TAB */}
       {tab === 'menfess' && (
-        <div className="space-y-5">
-          <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
+        <div className="min-w-0 space-y-5">
+          <div className="flex flex-wrap items-start gap-2.5 rounded-2xl border border-[#0a3566]/15 bg-[#f4f7fb] px-4 py-3 text-xs text-[#022638]">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
+            <div className="min-w-0 flex-1 leading-relaxed">
+              <strong>Bedakan 2 layanan WA:</strong> Notif order ke driver sudah berjalan <strong>24/7 di cloud Vercel</strong> via <strong>WACatalyst</strong> &amp; <strong>Resend</strong> (tidak butuh laptop menyala dan <em>tidak</em> memakai indikator status bot di bawah). Status di bawah khusus untuk <strong>bot lokal Saluran WA Menfess</strong> (<code>bot-wa/</code>).
+            </div>
+          </div>
+
+          <div className="grid min-w-0 gap-5 lg:grid-cols-[1.15fr_0.85fr]">
             <form
               onSubmit={handleSaveBotConfig}
-              className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5"
+              className="min-w-0 space-y-4 overflow-hidden rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 sm:p-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-base font-extrabold text-[#022638]">
-                  <Bot className="h-5 w-5 text-emerald-700" />
-                  Saluran &amp; Bot WhatsApp Auto-Post
+                  <Bot className="h-5 w-5 shrink-0 text-emerald-700" />
+                  Saluran Menfess WA (Bot Lokal)
                 </div>
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${
                     botOnlineFresh
                       ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-white text-slate-600 border border-slate-200'
+                      : 'border border-slate-200 bg-white text-slate-600'
                   }`}
                 >
                   <span className={`h-2 w-2 rounded-full ${botOnlineFresh ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                  {botOnlineFresh ? 'Bot terhubung' : 'Belum terhubung'}
+                  {botOnlineFresh ? 'Bot Menfess aktif' : 'Bot Menfess offline'}
                 </span>
               </div>
 
