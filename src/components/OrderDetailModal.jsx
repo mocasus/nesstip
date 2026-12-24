@@ -115,8 +115,10 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
   const endRef = useRef(null);
 
   const isCustomer = order?.customer_id === profile?.id;
-  const isAssignedDriver = order?.driver_id === profile?.id;
+  const isAssignedDriver = Boolean(order?.driver_id && order.driver_id === profile?.id);
   const isAdmin = profile?.role === 'admin';
+  // Admin yang sedang MEMESAN sebagai customer TIDAK boleh melihat tombol driver (Otw/Selesai/Total akhir/Lunas)
+  const isActingDriver = isAssignedDriver || (isAdmin && !isCustomer);
   const canDrive = (profile?.driver_status === 'approved' || isAdmin) && order?.status === 'open' && !isCustomer;
   const canChat = isCustomer || isAssignedDriver || isAdmin;
 
@@ -266,7 +268,7 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
     Number.isFinite(Number(order.customer_live_lng)) &&
     Number(order.customer_live_lat) !== 0;
 
-  const gmapsUrl = hasLiveCustomer && (isAssignedDriver || isAdmin)
+  const gmapsUrl = hasLiveCustomer && isActingDriver
     ? `https://www.google.com/maps/dir/?api=1&destination=${order.customer_live_lat},${order.customer_live_lng}`
     : hasMapCoords
       ? `https://www.google.com/maps/dir/?api=1&origin=${order.pickup_lat},${order.pickup_lng}&destination=${order.dropoff_lat},${order.dropoff_lng}`
@@ -375,9 +377,16 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
     }
   };
 
+  const driverProfileObj = order.driver_id ? profiles.find((p) => p.id === order.driver_id) : null;
+
   return (
-    <div className="anim-fade fixed inset-0 z-50 flex items-end justify-center bg-[#022638]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
-      <div className="anim-dialog flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="anim-fade fixed inset-0 z-50 flex items-end justify-center bg-[#022638]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+    >
+      <div className="anim-dialog flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div className="min-w-0">
@@ -452,6 +461,96 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
             </div>
           )}
 
+          {/* Clean Status Hero Card (Customer Waiting / Driver Take Card / Matched Driver Card) */}
+          {canDrive && (
+            <div className="space-y-3 rounded-2xl border border-[#f7ca14] bg-[#fffdf2] p-4">
+              <div className="space-y-0.5">
+                <span className="text-[10px] font-extrabold uppercase tracking-wide text-[#9a7200]">
+                  Order terbuka siap diambil
+                </span>
+                <p className="text-sm font-extrabold text-[#022638]">
+                  {order.pickup_detail} → {order.dropoff_detail}
+                </p>
+                <p className="text-xs text-slate-600">
+                  Pemesan: <strong>{order.customer_name}</strong> · Acuan jasa{' '}
+                  <strong className="num text-[#0a3566]">{fmtRp(order.service_fee)}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={accepting}
+                onClick={handleAccept}
+                className="anim-press inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#0a3566] px-4 text-sm font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:opacity-60"
+              >
+                <Bike className="h-4 w-4" />
+                {accepting ? 'Mengambil order...' : 'Ambil order ini'}
+              </button>
+            </div>
+          )}
+
+          {isCustomer && order.status === 'open' && (
+            <div className="flex items-center gap-3 rounded-2xl border border-[#0a3566]/15 bg-[#f4f7fb] p-4">
+              <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0a3566] text-[#f7ca14]">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0a3566]/35" />
+                <Bike className="relative h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-extrabold text-[#022638]">Mencari driver UNNES...</div>
+                <p className="text-xs text-slate-600">
+                  Driver online sudah diberi tahu. Halaman ini otomatis terupdate begitu ada yang mengambil.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {isCustomer && order.driver_id && order.status !== 'cancelled' && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/55 p-3.5">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#0a3566] text-sm font-extrabold text-[#f7ca14]">
+                  {driverProfileObj?.avatar_url ? (
+                    <img
+                      src={driverProfileObj.avatar_url}
+                      alt={order.driver_name}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    (order.driver_name || 'D').charAt(0).toUpperCase()
+                  )}
+                </div>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                    {order.status === 'completed'
+                      ? 'Diantar oleh'
+                      : order.status === 'heading'
+                        ? 'Driver sedang menuju lokasimu'
+                        : order.status === 'in_progress'
+                          ? 'Pesanan sedang diantar'
+                          : 'Driver ditemukan'}
+                  </div>
+                  <div className="truncate text-sm font-extrabold text-[#022638]">
+                    {order.driver_name}
+                  </div>
+                  {driverProfileObj?.vehicle_info && (
+                    <div className="truncate text-[11px] font-medium text-slate-600">
+                      {driverProfileObj.vehicle_info}
+                    </div>
+                  )}
+                </div>
+              </div>
+              {waUrl && (
+                <a
+                  href={waUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="anim-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-extrabold text-white"
+                >
+                  <Phone className="h-3.5 w-3.5" /> WA
+                </a>
+              )}
+            </div>
+          )}
+
           {/* Embedded Route / Live Customer Map */}
           {(hasMapCoords || hasLiveCustomer) && (
             <div className="space-y-2">
@@ -468,7 +567,7 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
                     : null
                 }
                 readOnly
-                height={180}
+                height={150}
               />
               {hasLiveCustomer && (
                 <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
@@ -503,7 +602,7 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
                 className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-[#0a3566] hover:bg-[#e9eff6]"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
-                {hasLiveCustomer && (isAssignedDriver || isAdmin)
+                {hasLiveCustomer && isActingDriver
                   ? 'Navigasi ke lokasi live'
                   : hasMapCoords
                     ? 'Buka rute di Google Maps'
@@ -539,7 +638,7 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
               <span className="num text-base font-extrabold text-[#0a3566]">{fmtRp(order.total_price)}</span>
             </div>
 
-            {(isAssignedDriver || isAdmin) && order.payment_status !== 'paid' && order.status !== 'cancelled' && (
+            {isActingDriver && order.payment_status !== 'paid' && order.status !== 'cancelled' && (
               <div className="space-y-2 border-t border-slate-200 pt-2.5 text-xs">
                 {order.service_type === 'jastip' && (
                   <p className="text-[11px] font-semibold text-[#755800]">
@@ -594,46 +693,43 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
             )}
           </div>
 
-          {/* Driver Controls */}
-          {(canDrive || isAssignedDriver || isAdmin) && order.status !== 'completed' && order.status !== 'cancelled' && (
-            <div className="flex flex-wrap gap-2">
-              {canDrive && (
-                <button
-                  type="button"
-                  disabled={accepting}
-                  onClick={handleAccept}
-                  className="anim-press inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-white hover:bg-[#022638] disabled:opacity-60"
-                >
-                  <Bike className="h-4 w-4 text-[#f7ca14]" /> {accepting ? 'Mengambil...' : 'Ambil order ini'}
-                </button>
+          {/* Driver Controls — HANYA untuk driver yang bertugas (atau admin yang bukan pemesan!) */}
+          {isActingDriver && order.status !== 'completed' && order.status !== 'cancelled' && (
+            <div className="space-y-1.5">
+              {isAdmin && !isAssignedDriver && (
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                  Aksi Override Admin
+                </span>
               )}
-              {(isAssignedDriver || isAdmin) && order.status === 'accepted' && (
-                <button
-                  type="button"
-                  onClick={() => onUpdateOrder(order.id, { status: 'heading' })}
-                  className="anim-press h-10 flex-1 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-white"
-                >
-                  Otw menuju lokasi
-                </button>
-              )}
-              {(isAssignedDriver || isAdmin) && order.status === 'heading' && (
-                <button
-                  type="button"
-                  onClick={() => onUpdateOrder(order.id, { status: 'in_progress' })}
-                  className="anim-press h-10 flex-1 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-white"
-                >
-                  Sedang mengantar
-                </button>
-              )}
-              {(isAssignedDriver || isAdmin) && (order.status === 'in_progress' || order.status === 'heading') && (
-                <button
-                  type="button"
-                  onClick={() => onUpdateOrder(order.id, { status: 'completed' })}
-                  className="anim-press h-10 flex-1 rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white hover:bg-emerald-700"
-                >
-                  <CheckCircle2 className="mr-1 inline h-4 w-4" /> Selesaikan order
-                </button>
-              )}
+              <div className="flex flex-wrap gap-2">
+                {order.status === 'accepted' && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateOrder(order.id, { status: 'heading' })}
+                    className="anim-press h-10 flex-1 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-white"
+                  >
+                    Otw menuju lokasi
+                  </button>
+                )}
+                {order.status === 'heading' && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateOrder(order.id, { status: 'in_progress' })}
+                    className="anim-press h-10 flex-1 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-white"
+                  >
+                    Sedang mengantar
+                  </button>
+                )}
+                {(order.status === 'in_progress' || order.status === 'heading') && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateOrder(order.id, { status: 'completed' })}
+                    className="anim-press h-10 flex-1 rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white hover:bg-emerald-700"
+                  >
+                    <CheckCircle2 className="mr-1 inline h-4 w-4" /> Selesaikan order
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
@@ -766,7 +862,7 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
                   </label>
                 )}
 
-                {(isAssignedDriver || isAdmin) && order.payment_status === 'pending_verification' && (
+                {isActingDriver && order.payment_status === 'pending_verification' && (
                   <>
                     <button
                       type="button"

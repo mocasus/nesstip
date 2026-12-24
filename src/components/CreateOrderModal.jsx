@@ -67,11 +67,13 @@ export function CreateOrderModal({
   const [note, setNote] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('qris');
   const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!open) return;
     setError('');
+    setConfirmOpen(false);
     setGeoInfo(null);
     setZoneMenuOpen(false);
     setSuggestions([]);
@@ -260,7 +262,7 @@ export function CreateOrderModal({
     }
   };
 
-  const handleSubmit = async (e) => {
+  const validateBeforeConfirm = (e) => {
     e.preventDefault();
     const cleanedPlaces = pickupPlaces.map((p) => p.trim()).filter(Boolean);
     const finalPickupLabel = mode === 'map'
@@ -284,6 +286,16 @@ export function CreateOrderModal({
       setError('Tulis barang atau makanan yang dititipkan.');
       return;
     }
+    setError('');
+    setConfirmOpen(true);
+  };
+
+  const handleConfirmSubmit = async () => {
+    const cleanedPlaces = pickupPlaces.map((p) => p.trim()).filter(Boolean);
+    const finalPickupLabel = mode === 'map'
+      ? (isJastip && cleanedPlaces.length > 1 ? cleanedPlaces.join(' · ') : (pickup?.label || '').trim())
+      : cleanedPlaces.join(' · ');
+    const finalDropoffLabel = (mode === 'map' ? dropoff?.label : dropoffText).trim();
 
     setBusy(true);
     setError('');
@@ -310,8 +322,10 @@ export function CreateOrderModal({
       setDropoffText('');
       setGeocodedPickup(null);
       setGeocodedDropoff(null);
+      setConfirmOpen(false);
       onClose();
     } catch (err) {
+      setConfirmOpen(false);
       setError(err?.message || 'Gagal membuat pesanan. Coba ulangi.');
     } finally {
       setBusy(false);
@@ -355,7 +369,7 @@ export function CreateOrderModal({
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3.5 overflow-y-auto px-5 pb-5 pt-2">
+        <form onSubmit={validateBeforeConfirm} className="space-y-3.5 overflow-y-auto px-5 pb-5 pt-2">
           {/* 1. Service Toggle */}
           <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#f1f4f8] p-1">
             <button
@@ -711,13 +725,81 @@ export function CreateOrderModal({
             disabled={busy || sameMapPoint}
             className="anim-press flex h-12 w-full items-center justify-between rounded-2xl bg-[#0a3566] px-5 text-sm font-extrabold text-white shadow-lg shadow-[#0a3566]/20 hover:bg-[#022638] disabled:opacity-50"
           >
-            <span>{busy ? 'Mengirim...' : 'Pesan sekarang'}</span>
+            <span>{busy ? 'Mengirim...' : 'Lanjut konfirmasi'}</span>
             <span className="num text-[#f7ca14]">
               {fmtRp(serviceFee)}
               {extraStops > 0 ? ` (+${extraStops})` : ''}
             </span>
           </button>
         </form>
+
+        {/* Pre-submit Confirmation Dialog (prevent accidental taps) */}
+        {confirmOpen && (
+          <div className="anim-fade absolute inset-0 z-50 flex items-center justify-center bg-[#022638]/65 p-4">
+            <div className="anim-dialog w-full max-w-sm space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl">
+              <div className="space-y-1">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#e9eff6] px-2.5 py-0.5 text-[10px] font-extrabold text-[#0a3566]">
+                  {isJastip ? <ShoppingBag className="h-3 w-3 text-[#d4a400]" /> : <Bike className="h-3 w-3" />}
+                  Konfirmasi {isJastip ? 'Jastip' : 'Anjem'}
+                </span>
+                <h3 className="text-base font-extrabold">Sudah yakin dengan pesananmu?</h3>
+              </div>
+
+              <div className="space-y-2 rounded-2xl border border-slate-200 bg-[#f8fafc] p-3.5 text-xs">
+                <div>
+                  <span className="block text-[10px] font-bold uppercase text-slate-400">
+                    {isJastip ? 'Beli di (A)' : 'Jemput (A)'}
+                  </span>
+                  <span className="font-bold text-[#022638]">
+                    {(mode === 'map' ? pickup?.label : pickupPlaces.filter((p) => p.trim()).join(' · ')) || '-'}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] font-bold uppercase text-slate-400">Antar ke (B)</span>
+                  <span className="font-bold text-[#022638]">
+                    {(mode === 'map' ? dropoff?.label : dropoffText) || '-'}
+                  </span>
+                </div>
+                {note.trim() && (
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase text-slate-400">Catatan</span>
+                    <span className="text-slate-700">{note.trim()}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between border-t border-slate-200 pt-2">
+                  <span className="text-slate-600">
+                    {paymentMethod === 'qris' ? 'QRIS Dinamis' : 'Tunai (COD)'}
+                    {distanceKm > 0 ? ` · ${distanceKm} km` : ` · ${selectedZone?.area_group}`}
+                  </span>
+                  <strong className="num text-sm font-extrabold text-[#0a3566]">{fmtRp(serviceFee)}</strong>
+                </div>
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-slate-500">
+                Setelah terkirim, pesanan baru bisa dibatalkan setelah <strong>15 detik</strong> untuk mencegah salah pencet.
+              </p>
+
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setConfirmOpen(false)}
+                  className="h-10 flex-1 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700"
+                >
+                  Ubah dulu
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleConfirmSubmit}
+                  className="anim-press h-10 flex-1 rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14] disabled:opacity-60"
+                >
+                  {busy ? 'Mengirim...' : 'Ya, pesan'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
