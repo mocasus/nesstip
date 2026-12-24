@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nesstip-shell-v3';
+const CACHE_NAME = 'nesstip-shell-v4';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -13,7 +13,8 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first for navigation & never cache mismatched /assets/* chunks
+// Safari-safe network-first handler (never passes cache:'no-store' on navigate requests
+// and never intercepts /assets/*, /api/*, /auth/v1/*, or /rest/v1/*).
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || !req.url.startsWith(self.location.origin)) return;
@@ -28,7 +29,7 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req, { cache: 'no-store' }).catch(() => caches.match('/index.html'))
+      fetch(req).catch(() => caches.match('/index.html'))
     );
     return;
   }
@@ -60,27 +61,33 @@ self.addEventListener('push', (event) => {
       payload = { ...payload, ...parsed };
     }
   } catch {
-    const text = event.data?.text?.();
-    if (text) payload.body = text;
+    try {
+      const text = event.data && event.data.text ? event.data.text() : '';
+      if (text) payload.body = text;
+    } catch {
+      // ignore empty push payload
+    }
   }
 
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: '/logo-unnes-emblem.png',
-      badge: '/logo-unnes-emblem.png',
-      vibrate: [140, 60, 140],
-      renotify: true,
-      tag: payload.tag || 'nesstip-order',
-      data: { url: payload.url || '/' }
-    })
+    self.registration
+      .showNotification(payload.title, {
+        body: payload.body,
+        icon: '/logo-unnes-emblem.png',
+        badge: '/logo-unnes-emblem.png',
+        vibrate: [140, 60, 140],
+        renotify: true,
+        tag: payload.tag || 'nesstip-order',
+        data: { url: payload.url || '/' }
+      })
+      .catch(() => {})
   );
 });
 
 // Open or focus Nesstip when user taps a push notification
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = event.notification?.data?.url || '/';
+  const targetUrl = (event.notification && event.notification.data && event.notification.data.url) || '/';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {

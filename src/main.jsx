@@ -17,11 +17,23 @@ window.addEventListener('vite:preloadError', (event) => {
   }
 });
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+if (
+  typeof window !== 'undefined' &&
+  window.isSecureContext &&
+  'serviceWorker' in navigator &&
+  import.meta.env.PROD
+) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').then((reg) => {
-      reg.update().catch(() => {});
-    }).catch(() => {});
+    try {
+      navigator.serviceWorker
+        .register('/sw.js')
+        .then((reg) => {
+          reg.update().catch(() => {});
+        })
+        .catch(() => {});
+    } catch {
+      // ignore restricted Safari / WebView environments
+    }
   });
 }
 

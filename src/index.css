@@ -35,7 +35,17 @@
     background-color: #f5f7fa;
     color: #022638;
     -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
     caret-color: #0a3566;
+  }
+
+  /* Fallbacks for older iOS Safari (< 15.4) without dvh / overflow-x: clip */
+  @supports not (height: 1dvh) {
+    .max-h-\[92dvh\] { max-height: 92vh; }
+    .max-h-\[85dvh\] { max-height: 85vh; }
+  }
+  @supports not (overflow-x: clip) {
+    .overflow-x-clip { overflow-x: hidden; }
   }
 
   ::selection {
