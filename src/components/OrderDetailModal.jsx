@@ -96,6 +96,7 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
   const [geoInfo, setGeoInfo] = useState(null);
   const [showWaTemplates, setShowWaTemplates] = useState(false);
   const [showProofFullscreen, setShowProofFullscreen] = useState(false);
+  const [cancelWaitSec, setCancelWaitSec] = useState(0);
   const liveWatchRef = useRef(null);
   const lastLivePushRef = useRef(0);
   const msgInputRef = useRef(null);
@@ -130,6 +131,26 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
       supabase.removeChannel(channel);
     };
   }, [order?.id]);
+
+  useEffect(() => {
+    if (!order?.id || !isCustomer || order.status !== 'open') {
+      setCancelWaitSec(0);
+      return undefined;
+    }
+    const createdMs = order.created_at ? new Date(order.created_at).getTime() : 0;
+    const calcLeft = () => {
+      if (!createdMs || Number.isNaN(createdMs)) return 0;
+      const diff = 5000 - (Date.now() - createdMs);
+      return diff > 0 ? Math.ceil(diff / 1000) : 0;
+    };
+    setCancelWaitSec(calcLeft());
+    const t = setInterval(() => {
+      const left = calcLeft();
+      setCancelWaitSec(left);
+      if (left <= 0) clearInterval(t);
+    }, 250);
+    return () => clearInterval(t);
+  }, [order?.id, order?.created_at, order?.status, isCustomer]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -570,13 +591,29 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
           )}
 
           {isCustomer && order.status === 'open' && (
-            <button
-              type="button"
-              onClick={() => onUpdateOrder(order.id, { status: 'cancelled' }).then(() => onToast?.('Pesanan dibatalkan.'))}
-              className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700"
-            >
-              <XCircle className="h-3.5 w-3.5" /> Batalkan pesanan
-            </button>
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                disabled={cancelWaitSec > 0}
+                onClick={() => {
+                  const createdMs = order.created_at ? new Date(order.created_at).getTime() : 0;
+                  if (createdMs && Date.now() - createdMs < 5000) {
+                    onToast?.('Tunggu 5 detik setelah order dibuat sebelum membatalkan.', 'warning');
+                    return;
+                  }
+                  onUpdateOrder(order.id, { status: 'cancelled' }).then(() => onToast?.('Pesanan dibatalkan.'));
+                }}
+                className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                {cancelWaitSec > 0 ? `Batalkan pesanan (${cancelWaitSec} dtk)` : 'Batalkan pesanan'}
+              </button>
+              {cancelWaitSec > 0 && (
+                <p className="text-[11px] text-slate-500">
+                  Jeda 5 detik setelah order dibuat untuk mencegah pembatalan tidak sengaja / troll.
+                </p>
+              )}
+            </div>
           )}
 
           {/* DYNAMIC QRIS Section */}

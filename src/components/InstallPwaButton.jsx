@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, Share, Smartphone, X } from 'lucide-react';
 
 function isStandaloneMode() {
@@ -62,7 +63,7 @@ export function InstallPwaButton({ compact = false, className = '' }) {
         type="button"
         onClick={handleClick}
         title="Install aplikasi Nesstip di HP / laptop"
-        className={`anim-press inline-flex items-center justify-center gap-1.5 font-extrabold ${
+        className={`anim-press inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap font-extrabold ${
           compact
             ? 'h-9 rounded-xl border border-[#0a3566]/20 bg-[#e9eff6] px-2.5 text-[11px] text-[#0a3566] hover:bg-[#dce6f2]'
             : 'h-9 rounded-full border border-[#0a3566]/20 bg-white px-3.5 text-xs text-[#0a3566] hover:bg-[#e9eff6]'
@@ -72,8 +73,13 @@ export function InstallPwaButton({ compact = false, className = '' }) {
         <span className={compact ? 'hidden sm:inline' : ''}>Install App</span>
       </button>
 
-      {showGuide && (
-        <div className="anim-fade fixed inset-0 z-[90] flex items-end justify-center bg-[#022638]/60 p-4 backdrop-blur-xs sm:items-center">
+      {showGuide && typeof document !== 'undefined' && createPortal(
+        <div
+          className="anim-fade fixed inset-0 z-[100] flex items-end justify-center bg-[#022638]/60 p-4 backdrop-blur-xs sm:items-center"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowGuide(false);
+          }}
+        >
           <div className="anim-dialog w-full max-w-sm space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -129,7 +135,8 @@ export function InstallPwaButton({ compact = false, className = '' }) {
               Mengerti
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Award,
   Bike,
@@ -339,8 +340,8 @@ export function AdminPanel({
                       className="flex flex-col justify-between gap-4 rounded-3xl border border-[#f7ca14] bg-white p-5 shadow-sm"
                     >
                       {/* Header */}
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 items-start gap-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
                           <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#f7ca14]/60 bg-[#0a3566] text-base font-extrabold text-[#f7ca14]">
                             {d.avatar_url ? (
                               <img
@@ -353,11 +354,11 @@ export function AdminPanel({
                               (d.full_name || 'D').charAt(0).toUpperCase()
                             )}
                           </div>
-                          <div className="min-w-0 space-y-0.5">
-                            <h3 className="truncate text-base font-extrabold text-[#022638]">
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <h3 className="break-words text-base font-extrabold leading-snug text-[#022638]">
                               {formatDisplayName(d.full_name)}
                             </h3>
-                            <p className="truncate text-xs text-slate-500">{d.email}</p>
+                            <p className="break-all text-xs text-slate-500">{d.email}</p>
                             {d.admin_verify_requested_at && (
                               <p className="text-[11px] font-semibold text-[#9a7200]">
                                 Diajukan {fmtDateRelative(d.admin_verify_requested_at)}
@@ -370,28 +371,35 @@ export function AdminPanel({
                           <button
                             type="button"
                             onClick={() => handleOpenKtm(d)}
-                            className="anim-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#0a3566]/20 bg-[#f4f7fb] px-3 text-xs font-extrabold text-[#0a3566] hover:bg-[#e9eff6]"
+                            className="anim-press inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#0a3566]/20 bg-[#f4f7fb] px-3 text-xs font-extrabold text-[#0a3566] hover:bg-[#e9eff6]"
                           >
                             <Lock className="h-3.5 w-3.5" />
-                            <span>KTM</span>
+                            <span>Lihat KTM</span>
                             <Eye className="h-3.5 w-3.5" />
                           </button>
                         )}
                       </div>
 
+                      {/* Badges on dedicated un-clipped row */}
+                      {(Boolean(d.is_unnes_verified) || Boolean(d.is_admin_recommended)) && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <VerificationBadges profile={d} />
+                        </div>
+                      )}
+
                       {/* Structured Info Grid */}
-                      <div className="grid gap-2.5 rounded-2xl border border-slate-100 bg-[#f8fafc] p-3.5 text-xs sm:grid-cols-2">
-                        <div className="flex items-center justify-between gap-2">
+                      <div className="grid gap-3 rounded-2xl border border-slate-100 bg-[#f8fafc] p-3.5 text-xs sm:grid-cols-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="min-w-0">
                             <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">WhatsApp</span>
-                            <span className="block truncate font-bold text-[#022638]">{d.phone || 'Belum diisi'}</span>
+                            <span className="block break-all font-bold text-[#022638]">{d.phone || 'Belum diisi'}</span>
                           </div>
                           {hasPhone && (
                             <a
                               href={buildWaUrl(d.phone, `Halo ${formatDisplayName(d.full_name)}, saya Admin Nesstip terkait pengajuan badge Rekomendasi Admin.`)}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2 text-[10px] font-bold text-white"
+                              className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-600 px-2.5 text-[10px] font-bold text-white"
                             >
                               <Phone className="h-3 w-3" /> WA
                             </a>
@@ -399,28 +407,27 @@ export function AdminPanel({
                         </div>
                         <div className="min-w-0">
                           <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">Kendaraan</span>
-                          <span className="block truncate font-bold text-[#022638]">{d.vehicle_info || 'Belum diisi'}</span>
+                          <span className="block break-words font-bold text-[#022638]">{d.vehicle_info || 'Belum diisi'}</span>
                         </div>
                         <div className="min-w-0">
                           <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">Reputasi</span>
-                          <span className="inline-flex items-center gap-1 font-bold text-[#755800]">
-                            <Star className="h-3.5 w-3.5 fill-[#f7ca14] text-[#d4a400]" />
+                          <span className="inline-flex flex-wrap items-center gap-x-1 gap-y-0.5 font-bold text-[#755800]">
+                            <Star className="h-3.5 w-3.5 shrink-0 fill-[#f7ca14] text-[#d4a400]" />
                             <span className="num">{Number(d.rating_avg || 5).toFixed(1)}</span>
                             <span className="text-slate-500">({Number(d.rating_count || 0)}) · {doneCount} selesai</span>
                           </span>
                         </div>
                         <div className="min-w-0">
                           <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">QRIS Driver</span>
-                          <span className={`inline-flex items-center gap-1 font-bold ${hasQris ? 'text-emerald-700' : 'text-rose-600'}`}>
-                            <QrCode className="h-3.5 w-3.5" />
-                            {hasQris ? 'QRIS siap dipakai' : 'Belum upload QRIS'}
+                          <span className={`inline-flex flex-wrap items-center gap-1 font-bold ${hasQris ? 'text-emerald-700' : 'text-rose-600'}`}>
+                            <QrCode className="h-3.5 w-3.5 shrink-0" />
+                            <span>{hasQris ? 'QRIS siap dipakai' : 'Belum upload QRIS'}</span>
                           </span>
                         </div>
                       </div>
 
-                      {/* Checklist + Badges */}
-                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
-                        <VerificationBadges profile={d} compact />
+                      {/* Uniform 4-item Verification Checklist */}
+                      <div className="grid grid-cols-2 gap-2 text-[11px] font-bold sm:grid-cols-4">
                         {[
                           { ok: hasPhone, label: 'WA aktif' },
                           { ok: hasVehicle, label: 'Kendaraan' },
@@ -429,12 +436,14 @@ export function AdminPanel({
                         ].map((chk) => (
                           <span
                             key={chk.label}
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${
-                              chk.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'
+                            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-center ${
+                              chk.ok
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                : 'border-rose-200 bg-rose-50 text-rose-600'
                             }`}
                           >
-                            {chk.ok ? <CheckCircle2 className="h-3 w-3" /> : <X className="h-3 w-3" />}
-                            {chk.label}
+                            {chk.ok ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0" />}
+                            <span className="whitespace-nowrap">{chk.label}</span>
                           </span>
                         ))}
                       </div>
@@ -1409,22 +1418,29 @@ export function AdminPanel({
         </div>
       )}
 
-      {ktmPreview.url && (
-        <div className="anim-fade fixed inset-0 z-50 flex items-center justify-center bg-[#022638]/70 p-4 backdrop-blur-xs">
+      {ktmPreview.url && typeof document !== 'undefined' && createPortal(
+        <div
+          className="anim-fade fixed inset-0 z-[100] flex items-center justify-center bg-[#022638]/75 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setKtmPreview({ name: '', url: '' });
+          }}
+        >
           <div className="anim-dialog w-full max-w-lg space-y-3 rounded-3xl bg-white p-4 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-[#022638]">KTM / Identitas — {ktmPreview.name}</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="truncate text-sm font-extrabold text-[#022638]">KTM / Identitas — {ktmPreview.name}</h3>
               <button
                 type="button"
                 onClick={() => setKtmPreview({ name: '', url: '' })}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200"
+                aria-label="Tutup pratinjau KTM"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <img src={ktmPreview.url} alt={`KTM ${ktmPreview.name}`} className="max-h-[70vh] w-full rounded-2xl border border-slate-200 object-contain" />
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

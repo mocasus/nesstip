@@ -78,6 +78,8 @@ export function App() {
   const profileRef = useRef(profile);
   profileRef.current = profile;
   const [selectedOrderId, setSelectedOrderId] = useState(null);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
   const [onlineCount, setOnlineCount] = useState(1);
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
@@ -262,10 +264,16 @@ export function App() {
   };
 
   const handleSignOut = async () => {
-    await signOutAccount();
-    setProfile(null);
-    setSelectedOrderId(null);
-    setActiveTab('home');
+    setLogoutBusy(true);
+    try {
+      await signOutAccount();
+      setLogoutOpen(false);
+      setProfile(null);
+      setSelectedOrderId(null);
+      setActiveTab('home');
+    } finally {
+      setLogoutBusy(false);
+    }
   };
 
   const handleCreateOrder = async (payload) => {
@@ -416,7 +424,50 @@ export function App() {
     return (
       <>
         <MenfessPanel standalone onBack={() => navigatePath('/')} onToast={showToast} />
-        <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+        {logoutOpen && (
+        <div
+          className="anim-fade fixed inset-0 z-[100] flex items-center justify-center bg-[#022638]/60 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !logoutBusy) setLogoutOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-title"
+            className="anim-dialog w-full max-w-sm space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl"
+          >
+            <div className="space-y-1">
+              <h2 id="logout-title" className="text-base font-extrabold">
+                Keluar dari akun Nesstip?
+              </h2>
+              <p className="text-xs leading-relaxed text-slate-600">
+                Kamu akan keluar dari <strong>{profile.email}</strong>. Riwayat pesanan dan profilmu tetap tersimpan aman.
+              </p>
+            </div>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                disabled={logoutBusy}
+                onClick={() => setLogoutOpen(false)}
+                className="anim-press h-10 flex-1 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={logoutBusy}
+                onClick={handleSignOut}
+                className="anim-press h-10 flex-1 rounded-xl bg-rose-600 text-xs font-extrabold text-white hover:bg-rose-700 disabled:opacity-60"
+              >
+                {logoutBusy ? 'Keluar...' : 'Ya, keluar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
       </>
     );
   }
@@ -451,7 +502,7 @@ export function App() {
         profile={profile}
         activeTab={activeTab}
         onTabChange={setActiveTab}
-        onSignOut={handleSignOut}
+        onSignOut={() => setLogoutOpen(true)}
         openCount={openOrderCount}
         onlineCount={onlineCount}
       />
@@ -767,6 +818,49 @@ export function App() {
         onRepeatOrder={handleRepeatOrder}
         onToast={showToast}
       />
+
+      {logoutOpen && (
+        <div
+          className="anim-fade fixed inset-0 z-[100] flex items-center justify-center bg-[#022638]/60 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !logoutBusy) setLogoutOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-title"
+            className="anim-dialog w-full max-w-sm space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl"
+          >
+            <div className="space-y-1">
+              <h2 id="logout-title" className="text-base font-extrabold">
+                Keluar dari akun Nesstip?
+              </h2>
+              <p className="text-xs leading-relaxed text-slate-600">
+                Kamu akan keluar dari <strong>{profile.email}</strong>. Riwayat pesanan dan profilmu tetap tersimpan aman.
+              </p>
+            </div>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                disabled={logoutBusy}
+                onClick={() => setLogoutOpen(false)}
+                className="anim-press h-10 flex-1 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={logoutBusy}
+                onClick={handleSignOut}
+                className="anim-press h-10 flex-1 rounded-xl bg-rose-600 text-xs font-extrabold text-white hover:bg-rose-700 disabled:opacity-60"
+              >
+                {logoutBusy ? 'Keluar...' : 'Ya, keluar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
     </div>

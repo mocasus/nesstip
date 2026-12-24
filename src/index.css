@@ -131,12 +131,12 @@
 }
 
 .anim-dialog {
-  animation: dialogIn 240ms var(--ease-out) both;
+  animation: dialogIn 240ms var(--ease-out) backwards;
 }
 
 @media (max-width: 639px) {
   .anim-dialog {
-    animation: sheetIn 280ms var(--ease-drawer) both;
+    animation: sheetIn 280ms var(--ease-drawer) backwards;
   }
 }
 
