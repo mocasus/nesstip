@@ -285,7 +285,7 @@ export function UnnesMapPicker({
   ]);
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-[#0a3566]/15 bg-[#e9eff6]">
+    <div className="relative isolate z-0 overflow-hidden rounded-2xl border border-[#0a3566]/15 bg-[#e9eff6]">
       <div ref={containerRef} style={{ height: `${height}px`, width: '100%' }} />
       {readOnly && (Number(pickup?.lat) !== 0 || Number(dropoff?.lat) !== 0 || Number(liveCustomerPoint?.lat) !== 0) && (
         <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-[400] flex items-center justify-between gap-2">

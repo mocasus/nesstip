@@ -119,7 +119,12 @@ export function OrderDetailModal({
   const [geoInfo, setGeoInfo] = useState(null);
   const [showWaTemplates, setShowWaTemplates] = useState(false);
   const [showProofFullscreen, setShowProofFullscreen] = useState(false);
-  const [cancelWaitSec, setCancelWaitSec] = useState(0);
+  const [cancelWaitSec, setCancelWaitSec] = useState(() => {
+    const createdMs = order?.created_at ? new Date(order.created_at).getTime() : 0;
+    if (!createdMs || Number.isNaN(createdMs) || order?.status !== 'open') return 0;
+    const diff = 75000 - (Date.now() - createdMs);
+    return diff > 0 ? Math.ceil(diff / 1000) : 0;
+  });
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState('Order fiktif / troll');
   const [reportDetails, setReportDetails] = useState('');
@@ -189,7 +194,7 @@ export function OrderDetailModal({
     };
   }, [order?.id]);
 
-  // 15-second cooldown before customer can cancel an open order (anti-troll)
+  // 1m 15s (75s) cooldown before customer can cancel an open order (anti-troll)
   useEffect(() => {
     if (!order?.id || !isCustomer || order.status !== 'open') {
       setCancelWaitSec(0);
@@ -198,7 +203,7 @@ export function OrderDetailModal({
     const createdMs = order.created_at ? new Date(order.created_at).getTime() : 0;
     const calcLeft = () => {
       if (!createdMs || Number.isNaN(createdMs)) return 0;
-      const diff = 15000 - (Date.now() - createdMs);
+      const diff = 75000 - (Date.now() - createdMs);
       return diff > 0 ? Math.ceil(diff / 1000) : 0;
     };
     setCancelWaitSec(calcLeft());
@@ -209,6 +214,14 @@ export function OrderDetailModal({
     }, 250);
     return () => clearInterval(t);
   }, [order?.id, order?.created_at, order?.status, isCustomer]);
+
+  const fmtCancelWait = (sec) => {
+    const s = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    if (m > 0) return `${m}m ${String(r).padStart(2, '0')}d`;
+    return `${r} dtk`;
+  };
 
   // 5-second confirmation countdown inside the "Harga tidak cocok" cancel dialog
   useEffect(() => {
@@ -1318,8 +1331,14 @@ export function OrderDetailModal({
             (isCustomer && order.status === 'open') ||
             ((isCustomer || isAssignedDriver) && ['accepted', 'heading', 'in_progress'].includes(order.status) && order.payment_status !== 'paid')) && (
             <div className="space-y-2 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm">
+              {isCustomer && order.status === 'accepted' && !drvConfirmed && (
+                <p className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] font-semibold text-sky-900">
+                  Tombol <strong>Tandai pesanan selesai</strong> akan aktif setelah driver mulai <strong>Otw</strong> atau <strong>Jalan</strong>.
+                </p>
+              )}
+
               {isCustomer &&
-                ['accepted', 'heading', 'in_progress'].includes(order.status) &&
+                ['heading', 'in_progress'].includes(order.status) &&
                 !drvConfirmed && (
                   <button
                     type="button"
@@ -1342,20 +1361,21 @@ export function OrderDetailModal({
                 )}
 
               {isCustomer && order.status === 'open' && (
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <button
                     type="button"
                     disabled={cancelWaitSec > 0}
                     onClick={() => {
                       const createdMs = order.created_at ? new Date(order.created_at).getTime() : 0;
-                      if (createdMs && Date.now() - createdMs < 15000) {
-                        onToast?.('Tunggu 15 detik setelah order dibuat sebelum membatalkan.', 'warning');
+                      if (createdMs && Date.now() - createdMs < 75000) {
+                        onToast?.('Tunggu 1 menit 15 detik setelah order dibuat sebelum membatalkan.', 'warning');
                         return;
                       }
                       openConfirm({
-                        title: 'Batalkan pesanan ini?',
-                        description: 'Pesanan terbuka ini akan langsung dibatalkan dan hilang dari papan order driver.',
-                        confirmLabel: 'Ya, batalkan',
+                        title: 'Yakin ingin membatalkan pesanan?',
+                        description:
+                          'Peringatan: pesanan terbuka ini akan langsung dihapus dari papan order. Membatalkan order secara sembarangan dapat merugikan driver yang sudah bersiap dan tercatat oleh admin.',
+                        confirmLabel: 'Ya, tetap batalkan',
                         tone: 'rose',
                         run: () => onUpdateOrder(order.id, { status: 'cancelled' }).then(() => onToast?.('Pesanan dibatalkan.', 'warning'))
                       });
@@ -1363,13 +1383,16 @@ export function OrderDetailModal({
                     className="anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <XCircle className="h-3.5 w-3.5" />
-                    {cancelWaitSec > 0 ? `Batalkan pesanan (${cancelWaitSec} dtk)` : 'Batalkan pesanan'}
+                    {cancelWaitSec > 0 ? `Batalkan pesanan (${fmtCancelWait(cancelWaitSec)})` : 'Batalkan pesanan'}
                   </button>
-                  {cancelWaitSec > 0 && (
-                    <p className="text-center text-[11px] text-slate-500">
-                      Jeda 15 detik setelah order dibuat untuk mencegah pembatalan tidak sengaja / iseng.
-                    </p>
-                  )}
+                  <p className="flex items-start gap-1.5 rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-[11px] leading-relaxed text-[#755800]">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                    <span>
+                      {cancelWaitSec > 0
+                        ? <>Pesanan baru bisa dibatalkan setelah <strong>1 menit 15 detik</strong> untuk mencegah pembatalan iseng / salah pencet.</>
+                        : <><strong>Peringatan:</strong> batalkan hanya jika benar-benar perlu — pembatalan sembarangan dapat tercatat untuk evaluasi admin.</>}
+                    </span>
+                  </p>
                 </div>
               )}
 

@@ -915,37 +915,66 @@ export function App() {
                 Belum ada riwayat pesanan.
               </div>
             ) : (
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid min-w-0 gap-3 md:grid-cols-2">
                 {myOrders.map((o) => {
                   const st = ORDER_STATUS_META[o.status] || ORDER_STATUS_META.open;
                   const pm = PAYMENT_STATUS_META[o.payment_status] || PAYMENT_STATUS_META.unpaid;
                   return (
                     <div
                       key={o.id}
-                      className="card-hover flex flex-col justify-between gap-2.5 rounded-2xl border border-slate-200 bg-white p-4"
+                      className="card-hover flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
                     >
                       <button
                         type="button"
                         onClick={() => setSelectedOrderId(o.id)}
-                        className="text-left"
+                        className="w-full min-w-0 space-y-2.5 text-left"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${st.color}`}>{st.label}</span>
-                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${pm.color}`}>{pm.label}</span>
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#e9eff6] px-2 py-0.5 text-[10px] font-bold text-[#0a3566]">
+                              {o.service_type === 'jastip' ? <ShoppingBag className="h-3 w-3 text-[#d4a400]" /> : <Bike className="h-3 w-3" />}
+                              {o.service_type === 'jastip' ? 'Jastip' : 'Anjem'}
+                            </span>
+                            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${st.color}`}>{st.label}</span>
+                          </div>
+                          <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${pm.color}`}>{pm.label}</span>
                         </div>
-                        <p className="mt-2 truncate text-sm font-extrabold text-[#022638]">{o.pickup_detail} → {o.dropoff_detail}</p>
-                        <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
-                          <span>{fmtDateRelative(o.created_at)}</span>
-                          <strong className="num text-sm text-[#0a3566]">{fmtRp(o.total_price)}</strong>
+
+                        <div className="relative pl-5 text-xs">
+                          <span className="absolute bottom-2 left-[5px] top-2.5 border-l border-dashed border-slate-300" aria-hidden="true" />
+                          <div className="relative pb-1">
+                            <span className="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full bg-[#0a3566] ring-2 ring-white" aria-hidden="true" />
+                            <p className="break-words font-extrabold text-[#022638]">{o.pickup_detail}</p>
+                          </div>
+                          <div className="relative">
+                            <span className="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full bg-[#f7ca14] ring-2 ring-white" aria-hidden="true" />
+                            <p className="break-words font-bold text-slate-700">{o.dropoff_detail}</p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs text-slate-500">
+                          <span className="min-w-0 truncate">
+                            {fmtDateRelative(o.created_at)}
+                            {o.driver_name ? <> · <strong className="text-emerald-700">{formatDisplayName(o.driver_name)}</strong></> : ''}
+                          </span>
+                          <strong className="num shrink-0 text-sm font-extrabold text-[#0a3566]">{fmtRp(o.total_price)}</strong>
                         </div>
                       </button>
-                      <div className="flex justify-end border-t border-slate-100 pt-2">
+
+                      <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
                           onClick={() => handleRepeatOrder(o)}
-                          className="anim-press inline-flex h-7 items-center gap-1 rounded-lg bg-[#e9eff6] px-2.5 text-[11px] font-bold text-[#0a3566]"
+                          className="anim-press inline-flex h-8 items-center gap-1 rounded-lg bg-[#e9eff6] px-3 text-[11px] font-bold text-[#0a3566] hover:bg-[#dce6f2]"
                         >
                           <RotateCcw className="h-3 w-3" /> Pesan lagi
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedOrderId(o.id)}
+                          className="anim-press inline-flex h-8 items-center rounded-lg bg-[#0a3566] px-3 text-[11px] font-extrabold text-[#f7ca14]"
+                        >
+                          Detail
                         </button>
                       </div>
                     </div>

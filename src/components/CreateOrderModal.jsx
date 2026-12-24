@@ -899,8 +899,8 @@ export function CreateOrderModal({
                 </div>
               </div>
 
-              <p className="text-[11px] leading-relaxed text-slate-500">
-                Setelah terkirim, pesanan baru bisa dibatalkan setelah <strong>15 detik</strong> untuk mencegah salah pencet.
+              <p className="rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-[11px] leading-relaxed text-[#755800]">
+                Setelah terkirim, pesanan baru bisa dibatalkan setelah <strong>1 menit 15 detik</strong>. Pastikan rute dan nominal sudah sesuai agar tidak merugikan driver.
               </p>
 
               <div className="flex gap-2.5">

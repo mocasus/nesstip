@@ -456,7 +456,7 @@ export function LandingView({
             {/* Right: Crisp Live Map Card */}
             <div className="space-y-3">
               <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                <div className="relative">
+                <div className="relative isolate z-0">
                   <UnnesMapPicker
                     pickup={pickup}
                     dropoff={dropoff}

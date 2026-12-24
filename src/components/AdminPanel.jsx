@@ -242,19 +242,19 @@ export function AdminPanel({
   ];
 
   return (
-    <div className="anim-dialog space-y-6 pb-8">
+    <div className="anim-dialog min-w-0 max-w-full space-y-6 overflow-x-clip pb-8">
       {/* Spacious Admin Header Card */}
-      <section className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6">
+      <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 sm:p-6">
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14]">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14]">
                 <Shield className="h-5 w-5" />
               </span>
               <h1 className="text-xl font-extrabold tracking-tight text-[#022638] sm:text-2xl">
                 Panel Admin Nesstip
               </h1>
-              <span className="rounded-full bg-[#e9eff6] px-2.5 py-0.5 text-[11px] font-bold text-[#0a3566]">
+              <span className="max-w-full truncate rounded-full bg-[#e9eff6] px-2.5 py-0.5 text-[11px] font-bold text-[#0a3566]">
                 {profile?.email || 'Admin'}
               </span>
             </div>
@@ -355,7 +355,7 @@ export function AdminPanel({
                   return (
                     <article
                       key={d.id}
-                      className="flex flex-col justify-between gap-4 rounded-3xl border border-[#f7ca14] bg-white p-5 shadow-sm"
+                      className="flex min-w-0 flex-col justify-between gap-4 overflow-hidden rounded-3xl border border-[#f7ca14] bg-white p-4 shadow-sm sm:p-5"
                     >
                       {/* Header */}
                       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -572,11 +572,11 @@ export function AdminPanel({
             ) : (
               <div className="grid gap-4 lg:grid-cols-2">
                 {pendingDrivers.map((d) => (
-                  <div key={d.id} className="space-y-3 rounded-2xl border border-[#f7ca14]/70 bg-white p-5">
-                    <div className="space-y-1">
-                      <div className="text-base font-extrabold text-[#022638]">{formatDisplayName(d.full_name)}</div>
-                      <div className="text-xs text-slate-500">{d.email} · {d.phone || 'No. HP kosong'}</div>
-                      <div className="text-xs font-semibold text-[#333333]">{d.vehicle_info || 'Kendaraan kosong'}</div>
+                  <div key={d.id} className="min-w-0 space-y-3 overflow-hidden rounded-2xl border border-[#f7ca14]/70 bg-white p-4 sm:p-5">
+                    <div className="min-w-0 space-y-1">
+                      <div className="break-words text-base font-extrabold text-[#022638]">{formatDisplayName(d.full_name)}</div>
+                      <div className="break-all text-xs text-slate-500">{d.email} · {d.phone || 'No. HP kosong'}</div>
+                      <div className="break-words text-xs font-semibold text-[#333333]">{d.vehicle_info || 'Kendaraan kosong'}</div>
                     </div>
                     <div className="flex gap-2.5">
                       <button
@@ -616,7 +616,7 @@ export function AdminPanel({
                   return (
                     <div
                       key={d.id}
-                      className={`flex flex-col justify-between gap-4 rounded-2xl border bg-white p-5 ${
+                      className={`flex min-w-0 flex-col justify-between gap-4 overflow-hidden rounded-2xl border bg-white p-4 sm:p-5 ${
                         badges.isAdminRecommended ? 'border-[#f7ca14]' : 'border-slate-200'
                       }`}
                     >
@@ -744,8 +744,8 @@ export function AdminPanel({
 
       {/* ORDERS TAB */}
       {tab === 'orders' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap gap-2">
+        <div className="min-w-0 space-y-4">
+          <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
             {[
               { id: 'all', label: `Semua (${orders.length})` },
               { id: 'open', label: `Terbuka (${orders.filter((o) => o.status === 'open').length})` },
@@ -757,7 +757,7 @@ export function AdminPanel({
                 key={f.id}
                 type="button"
                 onClick={() => setOrderFilter(f.id)}
-                className={`anim-press rounded-full border px-3 py-1.5 text-xs font-bold ${
+                className={`anim-press shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-bold ${
                   orderFilter === f.id
                     ? 'border-[#0a3566] bg-[#0a3566] text-white'
                     : 'border-slate-200 bg-white text-slate-600 hover:bg-[#e9eff6]'
@@ -768,7 +768,7 @@ export function AdminPanel({
             ))}
           </div>
 
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid min-w-0 gap-3 lg:grid-cols-2">
             {filteredOrders.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 lg:col-span-2">
                 Tidak ada pesanan pada filter ini.
@@ -782,30 +782,45 @@ export function AdminPanel({
                 return (
                   <div
                     key={o.id}
-                    className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"
+                    className="flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
                   >
                     <button
                       type="button"
                       onClick={() => onSelectOrder(o)}
-                      className="space-y-2 text-left"
+                      className="w-full min-w-0 space-y-2.5 text-left"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${st.color}`}>{st.short}</span>
-                          <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${pm.color}`}>{pm.label}</span>
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#e9eff6] px-2 py-0.5 text-[10px] font-bold text-[#0a3566]">
+                            {o.service_type === 'jastip' ? 'Jastip' : 'Anjem'}
+                          </span>
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${st.color}`}>{st.short}</span>
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${pm.color}`}>{pm.label}</span>
                         </div>
-                        <span className="num text-base font-extrabold text-[#0a3566]">{fmtRp(o.total_price)}</span>
+                        <span className="num shrink-0 text-sm font-extrabold text-[#0a3566] sm:text-base">{fmtRp(o.total_price)}</span>
                       </div>
-                      <div className="truncate text-sm font-extrabold text-[#022638]">{o.pickup_detail} → {o.dropoff_detail}</div>
+
+                      <div className="relative pl-5 text-xs">
+                        <span className="absolute bottom-2 left-[5px] top-2.5 border-l border-dashed border-slate-300" aria-hidden="true" />
+                        <div className="relative pb-1">
+                          <span className="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full bg-[#0a3566] ring-2 ring-white" aria-hidden="true" />
+                          <p className="break-words font-extrabold text-[#022638]">{o.pickup_detail}</p>
+                        </div>
+                        <div className="relative">
+                          <span className="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full bg-[#f7ca14] ring-2 ring-white" aria-hidden="true" />
+                          <p className="break-words font-bold text-slate-700">{o.dropoff_detail}</p>
+                        </div>
+                      </div>
+
                       <div className="grid gap-1.5 rounded-xl bg-[#f8fafc] p-2.5 text-xs sm:grid-cols-2">
                         <div className="min-w-0">
                           <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">Pemesan</span>
-                          <span className="block truncate font-bold text-[#022638]">{formatDisplayName(o.customer_name)}</span>
+                          <span className="block break-words font-bold text-[#022638]">{formatDisplayName(o.customer_name)}</span>
                         </div>
                         <div className="min-w-0">
                           <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">Diambil oleh</span>
                           {o.driver_name ? (
-                            <span className="block truncate font-extrabold text-emerald-700">
+                            <span className="block break-words font-extrabold text-emerald-700">
                               {formatDisplayName(o.driver_name)}
                               {driverProf?.phone ? ` · ${driverProf.phone}` : ''}
                             </span>
@@ -817,8 +832,8 @@ export function AdminPanel({
                     </button>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs">
-                      <span className="text-slate-500">{fmtDateRelative(o.created_at)}</span>
-                      <div className="flex items-center gap-2">
+                      <span className="text-[11px] text-slate-500">{fmtDateRelative(o.created_at)}</span>
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() => {
@@ -829,7 +844,7 @@ export function AdminPanel({
                           className="anim-press inline-flex h-8 items-center gap-1 rounded-lg border border-[#0a3566]/20 bg-[#e9eff6] px-2.5 text-[11px] font-bold text-[#0a3566]"
                         >
                           <MessageCircle className="h-3.5 w-3.5" />
-                          {msgCount > 0 ? `Lihat chat (${msgCount})` : 'Cek chat'}
+                          {msgCount > 0 ? `Chat (${msgCount})` : 'Cek chat'}
                         </button>
                         <button
                           type="button"
@@ -874,9 +889,9 @@ export function AdminPanel({
             </div>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-[0.88fr_1.12fr]">
+          <div className="grid min-w-0 gap-4 lg:grid-cols-[0.88fr_1.12fr]">
             {/* Order list */}
-            <div className="max-h-[540px] space-y-2 overflow-y-auto pr-1">
+            <div className="max-h-[540px] min-w-0 space-y-2 overflow-y-auto pr-1">
               {chatOrderList.length === 0 ? (
                 <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
                   Belum ada percakapan di order mana pun.
@@ -892,7 +907,7 @@ export function AdminPanel({
                       key={o.id}
                       type="button"
                       onClick={() => setSelectedChatOrderId(o.id)}
-                      className={`flex w-full flex-col gap-1.5 rounded-2xl border p-3.5 text-left transition-colors ${
+                      className={`flex w-full min-w-0 flex-col gap-1.5 overflow-hidden rounded-2xl border p-3.5 text-left transition-colors ${
                         active
                           ? 'border-[#0a3566] bg-[#e9eff6]/65'
                           : 'border-slate-200 bg-white hover:bg-slate-50'
@@ -924,7 +939,7 @@ export function AdminPanel({
             </div>
 
             {/* Conversation viewer */}
-            <div className="flex max-h-[540px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            <div className="flex max-h-[540px] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
               {!activeChatOrder ? (
                 <div className="flex flex-1 items-center justify-center p-10 text-center text-sm text-slate-400">
                   Pilih salah satu order di kiri untuk melihat percakapan.
@@ -933,11 +948,11 @@ export function AdminPanel({
                 <>
                   <div className="space-y-2 border-b border-slate-100 bg-[#f8fafc] p-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h3 className="truncate text-sm font-extrabold text-[#022638]">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="break-words text-sm font-extrabold text-[#022638]">
                           {activeChatOrder.pickup_detail} → {activeChatOrder.dropoff_detail}
                         </h3>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="break-all text-[11px] text-slate-500">
                           ID: <code>{activeChatOrder.id}</code> · {fmtRp(activeChatOrder.total_price)}
                         </p>
                       </div>
@@ -1065,7 +1080,7 @@ export function AdminPanel({
                 return (
                   <div
                     key={r.id}
-                    className={`space-y-3 rounded-3xl border bg-white p-5 text-xs ${
+                    className={`min-w-0 space-y-3 overflow-hidden rounded-3xl border bg-white p-4 text-xs sm:p-5 ${
                       r.status === 'open' ? 'border-rose-300' : 'border-slate-200'
                     }`}
                   >
