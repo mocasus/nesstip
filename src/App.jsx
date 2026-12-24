@@ -14,6 +14,7 @@ import { DriverPanel } from './components/DriverPanel';
 import { LandingView } from './components/LandingView';
 import { LegalPage } from './components/LegalPage';
 import { LobbyFeed } from './components/LobbyFeed';
+import { MenfessPanel } from './components/MenfessPanel';
 import { Navbar } from './components/Navbar';
 import { OrderDetailModal } from './components/OrderDetailModal';
 import { ProfilePanel } from './components/ProfilePanel';
@@ -403,6 +404,14 @@ export function App() {
   if (pathname === '/terms') {
     return <LegalPage type="terms" onBack={() => navigatePath('/')} />;
   }
+  if (pathname === '/menfess') {
+    return (
+      <>
+        <MenfessPanel standalone onBack={() => navigatePath('/')} onToast={showToast} />
+        <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
 
   if (!authReady) {
     return (
@@ -463,24 +472,24 @@ export function App() {
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="grid w-full grid-cols-2 gap-2.5 sm:w-auto sm:flex sm:flex-nowrap">
                   <button
                     type="button"
                     onClick={() => { setRepeatOrder(null); setCreateType('anjem'); setCreateOpen(true); }}
-                    className="anim-press inline-flex h-11 items-center gap-2 rounded-xl bg-[#f7ca14] px-4 text-sm font-extrabold text-[#022638] hover:bg-[#f8ce31]"
+                    className="anim-press inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#f7ca14] px-3.5 text-xs font-extrabold text-[#022638] hover:bg-[#f8ce31] sm:px-4 sm:text-sm"
                   >
                     <Bike className="h-4 w-4 shrink-0" />
-                    <span>Pesan anjem</span>
-                    <span className="num rounded-md bg-[#022638]/10 px-1.5 py-0.5 text-[11px] font-bold">7rb</span>
+                    <span>Anjem</span>
+                    <span className="num rounded-md bg-[#022638]/12 px-1.5 py-0.5 text-[10px] font-bold">7rb</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => { setRepeatOrder(null); setCreateType('jastip'); setCreateOpen(true); }}
-                    className="anim-press inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-extrabold text-[#022638] hover:bg-blue-50"
+                    className="anim-press inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-3.5 text-xs font-extrabold text-[#022638] hover:bg-blue-50 sm:px-4 sm:text-sm"
                   >
                     <ShoppingBag className="h-4 w-4 shrink-0 text-[#b78900]" />
-                    <span>Pesan jastip</span>
-                    <span className="num rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-600">6rb</span>
+                    <span>Jastip</span>
+                    <span className="num rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">6rb</span>
                   </button>
                 </div>
               </div>
@@ -712,6 +721,10 @@ export function App() {
             onToggleAnnouncement={handleToggleAnnouncement}
             onDeleteAnnouncement={handleDeleteAnnouncement}
           />
+        )}
+
+        {activeTab === 'menfess' && (
+          <MenfessPanel onToast={showToast} />
         )}
 
         {activeTab === 'profile' && (

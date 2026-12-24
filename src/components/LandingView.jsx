@@ -222,8 +222,8 @@ export function LandingView({
 
             <nav className="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex" aria-label="Navigasi utama">
               <a href="#lobby" className="transition-colors hover:text-[#0a3566]">Driver aktif</a>
+              <a href="/menfess" onClick={(e) => goLegal(e, '/menfess')} className="font-bold text-[#0a3566] transition-colors hover:underline">Menfess</a>
               <a href="#cara-pesan" className="transition-colors hover:text-[#0a3566]">Cara pesan</a>
-              <a href="#verifikasi" className="transition-colors hover:text-[#0a3566]">Verifikasi</a>
               <a href="#tarif" className="transition-colors hover:text-[#0a3566]">Acuan tarif</a>
             </nav>
 
@@ -701,6 +701,9 @@ export function LandingView({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-5 font-medium">
+            <a href="/menfess" onClick={(e) => goLegal(e, '/menfess')} className="font-bold text-[#0a3566] hover:underline">
+              Menfess Anonim
+            </a>
             <a href="/privacy" onClick={(e) => goLegal(e, '/privacy')} className="hover:text-[#0a3566]">
               Kebijakan Privasi
             </a>

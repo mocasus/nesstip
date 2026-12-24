@@ -346,27 +346,66 @@ export async function updateZone(zoneId, patch) {
   return data;
 }
 
-export async function fileToCompressedDataUrl(file, maxDim = 900, quality = 0.78) {
+export function formatBytes(bytes) {
+  const b = Number(bytes) || 0;
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${Math.round(b / 1024)} KB`;
+  return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function canvasToBlob(canvas, type, quality) {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), type, quality);
+  });
+}
+
+export async function fileToCompressedDataUrl(file, maxDim = 1080, quality = 0.8, targetMaxBytes = 240_000) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Gagal membaca gambar.'));
     reader.onload = () => {
       const img = new Image();
       img.onerror = () => reject(new Error('Format gambar tidak didukung.'));
-      img.onload = () => {
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob(
-          (blob) => {
-            if (!blob) return reject(new Error('Gagal memproses gambar.'));
-            resolve({ blob, dataUrl: canvas.toDataURL('image/webp', quality) });
-          },
-          'image/webp',
-          quality
-        );
+      img.onload = async () => {
+        const originalSize = file?.size || 0;
+        const dimSteps = [maxDim, Math.min(maxDim, 900), Math.min(maxDim, 720)];
+        const qualSteps = [quality, 0.68, 0.56, 0.44, 0.34];
+        let bestBlob = null;
+        let bestCanvas = null;
+
+        for (const dim of dimSteps) {
+          const scale = Math.min(1, dim / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          for (const q of qualSteps) {
+            const blob = await canvasToBlob(canvas, 'image/webp', q);
+            if (!blob) continue;
+            bestBlob = blob;
+            bestCanvas = canvas;
+            if (blob.size <= targetMaxBytes) {
+              resolve({
+                blob,
+                dataUrl: canvas.toDataURL('image/webp', q),
+                originalSize,
+                compressedSize: blob.size
+              });
+              return;
+            }
+          }
+        }
+
+        if (!bestBlob || !bestCanvas) {
+          return reject(new Error('Gagal mengompres gambar.'));
+        }
+        resolve({
+          blob: bestBlob,
+          dataUrl: bestCanvas.toDataURL('image/webp', 0.34),
+          originalSize,
+          compressedSize: bestBlob.size
+        });
       };
       img.src = reader.result;
     };
@@ -376,7 +415,13 @@ export async function fileToCompressedDataUrl(file, maxDim = 900, quality = 0.78
 
 export async function uploadImage(bucket, file, prefix = 'img') {
   requireSupabase();
-  const { blob, dataUrl } = await fileToCompressedDataUrl(file);
+  const isQris = bucket === 'driver-qris';
+  const { blob, dataUrl } = await fileToCompressedDataUrl(
+    file,
+    isQris ? 1200 : 1080,
+    isQris ? 0.82 : 0.78,
+    isQris ? 320_000 : 220_000
+  );
   const path = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.webp`;
   const { error } = await supabase.storage.from(bucket).upload(path, blob, {
     contentType: 'image/webp',
@@ -389,16 +434,106 @@ export async function uploadImage(bucket, file, prefix = 'img') {
 
 export async function uploadPrivateKtm(userId, file) {
   requireSupabase();
-  const { blob } = await fileToCompressedDataUrl(file, 1200, 0.84);
+  const { blob } = await fileToCompressedDataUrl(file, 1280, 0.82, 340_000);
   const path = `${userId}/ktm-${Date.now()}.webp`;
   const { error } = await supabase.storage.from('driver-ktm').upload(path, blob, {
     contentType: 'image/webp',
     upsert: true
   });
   if (error) {
-    throw new Error('Bucket driver-ktm belum tersedia. Jalankan migrate_v5.sql di Supabase SQL Editor.');
+    throw new Error('Bucket driver-ktm belum tersedia. Jalankan fix_accept_order.sql di Supabase SQL Editor.');
   }
   return path;
+}
+
+export async function fetchMenfess(includeAll = false) {
+  if (!isSupabaseConfigured || !supabase) return [];
+  let q = supabase.from('menfess').select('*').order('created_at', { ascending: false }).limit(80);
+  if (!includeAll) q = q.eq('status', 'approved');
+  const { data } = await q;
+  return data || [];
+}
+
+export async function createMenfess({ category, trigger_tag = 'unnes!', body, image_url = '' }) {
+  requireSupabase();
+  const row = {
+    id: makeId('fess'),
+    category,
+    trigger_tag,
+    body: String(body || '').trim().slice(0, 500),
+    image_url,
+    likes_count: 0,
+    status: 'approved',
+    created_at: new Date().toISOString()
+  };
+  const { data, error } = await supabase.from('menfess').insert(row).select('*').single();
+  if (error) throw error;
+  return data;
+}
+
+export async function likeMenfess(postId) {
+  if (!supabase) return 0;
+  try {
+    const { data } = await supabase.rpc('increment_menfess_like', { post_id: postId });
+    return Number(data) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+export async function updateMenfessStatus(postId, status) {
+  requireSupabase();
+  const { data, error } = await supabase.from('menfess').update({ status }).eq('id', postId).select('*').single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteMenfess(postId) {
+  requireSupabase();
+  const { error } = await supabase.from('menfess').delete().eq('id', postId);
+  if (error) throw error;
+}
+
+export async function uploadMenfessImage(file) {
+  requireSupabase();
+  const { blob, dataUrl, originalSize, compressedSize } = await fileToCompressedDataUrl(file, 1080, 0.78, 220_000);
+  const path = `fess-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.webp`;
+  const { error } = await supabase.storage.from('menfess-images').upload(path, blob, {
+    contentType: 'image/webp',
+    upsert: true
+  });
+  if (error) {
+    return { url: dataUrl, originalSize, compressedSize };
+  }
+  const { data } = supabase.storage.from('menfess-images').getPublicUrl(path);
+  return { url: data?.publicUrl || dataUrl, originalSize, compressedSize };
+}
+
+export async function fetchWaChannelUrl() {
+  const envUrl = (import.meta.env.VITE_WA_CHANNEL_URL || '').trim();
+  if (!isSupabaseConfigured || !supabase) return envUrl;
+  try {
+    const { data } = await supabase
+      .from('app_settings')
+      .select('value')
+      .eq('key', 'wa_channel_url')
+      .maybeSingle();
+    return (data?.value || envUrl || '').trim();
+  } catch {
+    return envUrl;
+  }
+}
+
+export async function saveWaChannelUrl(url) {
+  requireSupabase();
+  const clean = String(url || '').trim();
+  const { data, error } = await supabase
+    .from('app_settings')
+    .upsert({ key: 'wa_channel_url', value: clean, updated_at: new Date().toISOString() })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
 }
 
 export async function getSignedKtmUrl(path) {

@@ -1,7 +1,15 @@
-import { useState } from 'react';
-import { Award, Check, Eye, MapPin, Megaphone, Plus, Shield, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Award, Check, Copy, ExternalLink, Eye, MapPin, Megaphone, MessageSquareHeart, Plus, Shield, Trash2, X } from 'lucide-react';
 import { fmtRp, getDriverBadges } from '../data/unnes';
-import { getSignedKtmUrl } from '../lib/nesstipApi';
+import {
+  deleteMenfess,
+  fetchMenfess,
+  fetchWaChannelUrl,
+  getSignedKtmUrl,
+  saveWaChannelUrl,
+  updateMenfessStatus
+} from '../lib/nesstipApi';
+import { formatMenfessForWa } from './MenfessPanel';
 import { VerificationBadges } from './VerificationBadges';
 
 export function AdminPanel({
@@ -22,6 +30,15 @@ export function AdminPanel({
   const [annBody, setAnnBody] = useState('');
   const [annTone, setAnnTone] = useState('info');
   const [annBusy, setAnnBusy] = useState(false);
+  const [menfessList, setMenfessList] = useState([]);
+  const [waChannelInput, setWaChannelInput] = useState('');
+  const [waSaving, setWaSaving] = useState(false);
+
+  useEffect(() => {
+    if (tab !== 'menfess') return;
+    fetchMenfess(true).then(setMenfessList).catch(() => {});
+    fetchWaChannelUrl().then(setWaChannelInput).catch(() => {});
+  }, [tab]);
   const pendingDrivers = profiles.filter((p) => p.driver_status === 'pending');
   const pendingVerify = profiles.filter((p) => p.admin_verify_status === 'pending');
   const approvedDrivers = profiles
@@ -46,7 +63,8 @@ export function AdminPanel({
             { id: 'drivers', label: `Driver (${pendingDrivers.length + pendingVerify.length})` },
             { id: 'zones', label: 'Tarif' },
             { id: 'orders', label: `Order (${orders.length})` },
-            { id: 'info', label: `Info (${announcements.length})` }
+            { id: 'info', label: `Info (${announcements.length})` },
+            { id: 'menfess', label: 'Menfess' }
           ].map((t) => (
             <button
               key={t.id}
@@ -362,6 +380,102 @@ export function AdminPanel({
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'menfess' && (
+        <div className="space-y-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setWaSaving(true);
+              try {
+                await saveWaChannelUrl(waChannelInput);
+              } finally {
+                setWaSaving(false);
+              }
+            }}
+            className="space-y-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4"
+          >
+            <div className="flex items-center gap-2 text-sm font-extrabold text-[#022638]">
+              <MessageSquareHeart className="h-4 w-4 text-emerald-700" />
+              Link Saluran WhatsApp Menfess
+            </div>
+            <p className="text-[11px] text-slate-600">
+              Tempel URL Saluran WA (`https://whatsapp.com/channel/...`) agar tombol <strong>Ikuti Saluran WA</strong> muncul di halaman Menfess.
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                value={waChannelInput}
+                onChange={(e) => setWaChannelInput(e.target.value)}
+                placeholder="https://whatsapp.com/channel/..."
+                className="h-10 flex-1 rounded-xl border border-emerald-300 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
+              />
+              <button
+                type="submit"
+                disabled={waSaving}
+                className="anim-press h-10 shrink-0 rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white disabled:opacity-60"
+              >
+                {waSaving ? 'Menyimpan...' : 'Simpan link WA'}
+              </button>
+            </div>
+          </form>
+
+          <div className="space-y-2.5">
+            {menfessList.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
+                Belum ada menfess masuk (atau migrate_v7_menfess.sql belum dijalankan).
+              </p>
+            ) : (
+              menfessList.map((m) => (
+                <div key={m.id} className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded-full bg-[#e9eff6] px-2 py-0.5 text-[10px] font-bold text-[#0a3566]">{m.category}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${m.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                        {m.status}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await navigator.clipboard?.writeText(formatMenfessForWa(m));
+                          if (waChannelInput.trim()) window.open(waChannelInput.trim(), '_blank', 'noreferrer');
+                        }}
+                        className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[10px] font-bold text-white"
+                      >
+                        <Copy className="h-3 w-3" /> Salin &amp; WA <ExternalLink className="h-2.5 w-2.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const next = m.status === 'approved' ? 'hidden' : 'approved';
+                          const up = await updateMenfessStatus(m.id, next);
+                          setMenfessList((prev) => prev.map((x) => (x.id === m.id ? up : x)));
+                        }}
+                        className="h-7 rounded-lg border border-slate-200 px-2 text-[10px] font-bold text-slate-600"
+                      >
+                        {m.status === 'approved' ? 'Sembunyikan' : 'Tampilkan'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await deleteMenfess(m.id);
+                          setMenfessList((prev) => prev.filter((x) => x.id !== m.id));
+                        }}
+                        aria-label="Hapus menfess"
+                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="whitespace-pre-line text-[#022638]">{m.body}</p>
                 </div>
               ))
             )}

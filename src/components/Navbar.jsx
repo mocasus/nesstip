@@ -1,4 +1,4 @@
-import { Bike, ClipboardList, LogOut, Shield, ShoppingBag, User } from 'lucide-react';
+import { Bike, ClipboardList, LogOut, MessageSquareHeart, Shield, ShoppingBag, User } from 'lucide-react';
 import { InstallPwaButton } from './InstallPwaButton';
 
 export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount = 0, onlineCount = 1 }) {
@@ -8,6 +8,7 @@ export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount =
   const navItems = [
     { id: 'home', label: 'Beranda', icon: ShoppingBag },
     { id: 'orders', label: 'Pesanan', icon: ClipboardList },
+    { id: 'menfess', label: 'Menfess', icon: MessageSquareHeart },
     ...(isDriver ? [{ id: 'driver', label: 'Driver', icon: Bike, badge: openCount }] : []),
     ...(isAdmin ? [{ id: 'admin', label: 'Admin', icon: Shield }] : []),
     { id: 'profile', label: 'Profil', icon: User }
