@@ -769,8 +769,15 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
 
           {/* Live Internal Chat */}
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-            <div className="flex items-center gap-2 border-b border-slate-100 bg-[#f5f7fa] px-4 py-2.5 text-xs font-extrabold text-[#022638]">
-              <MessageCircle className="h-4 w-4 text-[#0a3566]" /> Chat pesanan
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-[#f5f7fa] px-4 py-2.5 text-xs font-extrabold text-[#022638]">
+              <span className="inline-flex items-center gap-2">
+                <MessageCircle className="h-4 w-4 text-[#0a3566]" /> Chat pesanan
+              </span>
+              {isAdmin && !isCustomer && !isAssignedDriver && (
+                <span className="rounded-full bg-[#0a3566] px-2 py-0.5 text-[10px] font-bold text-[#f7ca14]">
+                  Mode pantau Admin
+                </span>
+              )}
             </div>
             <div className="max-h-56 space-y-2 overflow-y-auto p-3.5">
               {messages.length === 0 ? (

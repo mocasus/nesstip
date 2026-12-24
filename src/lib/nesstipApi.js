@@ -252,6 +252,17 @@ export async function fetchOrderMessages(orderId) {
   return data || [];
 }
 
+export async function fetchAllOrderMessages(limit = 500) {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('order_messages')
+    .select('*')
+    .order('created_at', { ascending: true })
+    .limit(limit);
+  if (error) return [];
+  return data || [];
+}
+
 export async function createOrder(payload) {
   requireSupabase();
   const row = {
