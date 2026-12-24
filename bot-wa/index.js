@@ -30,6 +30,7 @@ const POSTED_FILE = path.join(DATA_DIR, 'posted.json');
 const IS_TEST_MODE = process.argv.includes('--test');
 const SUPABASE_URL = String(process.env.SUPABASE_URL || '').trim();
 const SUPABASE_ANON_KEY = String(process.env.SUPABASE_ANON_KEY || '').trim();
+const SUPABASE_SERVICE_ROLE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 const SITE_URL = normalizeSiteUrl(process.env.SITE_URL || DEFAULT_SITE_URL);
 const ENV_CHANNEL_JID = String(process.env.WA_CHANNEL_JID || '').trim();
 const ENV_CHANNEL_URL = String(process.env.WA_CHANNEL_URL || '').trim();
@@ -43,12 +44,13 @@ const MAX_SEND_ATTEMPTS = 3;
 
 const logger = pino({ level: BAILEYS_LOG_LEVEL });
 
-const hasSupabase = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+const hasSupabase = Boolean(SUPABASE_URL && (SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY));
 const supabase = hasSupabase
-  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY, {
       auth: { persistSession: false, autoRefreshToken: false }
     })
   : null;
+const canWriteHeartbeat = Boolean(SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY);
 
 if (!IS_TEST_MODE && !hasSupabase) {
   console.error('[CONFIG] SUPABASE_URL dan SUPABASE_ANON_KEY wajib diisi di bot-wa/.env');
@@ -72,10 +74,39 @@ let isDraining = false;
 let isShuttingDown = false;
 let realtimeChannel = null;
 let pollTimer = null;
+let heartbeatTimer = null;
 let reconnectTimer = null;
 let reconnectAttempt = 0;
 let lastSentAt = 0;
 let backlogSynced = false;
+
+async function updateBotHeartbeat(status) {
+  if (!canWriteHeartbeat || !supabase) return;
+  try {
+    const now = new Date().toISOString();
+    await supabase.from('app_settings').upsert([
+      { key: 'wa_bot_status', value: status, updated_at: now },
+      { key: 'wa_bot_last_seen', value: now, updated_at: now }
+    ]);
+  } catch (err) {
+    log('HEARTBEAT', `Gagal update status bot: ${err.message}`);
+  }
+}
+
+async function isAutoPostEnabled() {
+  if (!supabase) return true;
+  try {
+    const { data } = await supabase
+      .from('app_settings')
+      .select('value')
+      .eq('key', 'wa_bot_autopost')
+      .maybeSingle();
+    if (!data?.value) return true;
+    return String(data.value).toLowerCase() !== 'false';
+  } catch {
+    return true;
+  }
+}
 
 function log(scope, message, extra) {
   const ts = new Date().toLocaleTimeString('id-ID', { hour12: false });
@@ -260,6 +291,14 @@ async function drainQueue() {
         break;
       }
 
+      if (!(await isAutoPostEnabled())) {
+        log('PAUSED', `Auto-post sedang dijeda dari Admin Panel; menahan ${item.id} di antrean.`);
+        queuedIds.add(item.id);
+        queue.unshift(item);
+        await sleep(15000);
+        continue;
+      }
+
       try {
         await sendMenfessToChannel(sock, channelJid, item);
         lastSentAt = Date.now();
@@ -361,12 +400,24 @@ function startSupabaseWatchers() {
   pollTimer = setInterval(() => {
     void pollRecentMenfess();
   }, POLL_INTERVAL_MS);
+
+  if (canWriteHeartbeat) {
+    void updateBotHeartbeat('online');
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    heartbeatTimer = setInterval(() => {
+      void updateBotHeartbeat(isConnected ? 'online' : 'offline');
+    }, 60000);
+  }
 }
 
 function stopSupabaseWatchers() {
   if (pollTimer) {
     clearInterval(pollTimer);
     pollTimer = null;
+  }
+  if (heartbeatTimer) {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
   }
   if (realtimeChannel && supabase) {
     void supabase.removeChannel(realtimeChannel);
@@ -471,6 +522,7 @@ async function startBot() {
 
       if (statusCode === DisconnectReason.loggedOut) {
         log('WA', 'Sesi WA keluar / logout. Hapus folder bot-wa/auth_info lalu jalankan ulang untuk scan QR baru.');
+        void updateBotHeartbeat('offline');
         stopSupabaseWatchers();
         process.exit(1);
       }
@@ -485,6 +537,7 @@ function handleShutdown(signal) {
   isShuttingDown = true;
   log('SYSTEM', `Menerima ${signal}, mematikan bot dengan aman...`);
   if (reconnectTimer) clearTimeout(reconnectTimer);
+  void updateBotHeartbeat('offline');
   stopSupabaseWatchers();
   if (sock) {
     try {

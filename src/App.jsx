@@ -333,14 +333,22 @@ export function App() {
       showToast('Kamu tidak bisa mengambil pesanan sendiri.', 'error');
       return;
     }
+    if (order.driver_id && order.driver_id !== profile.id) {
+      showToast('Pesanan ini sudah diambil driver lain.', 'warning');
+      await refreshData();
+      return;
+    }
     try {
       const badges = getDriverBadges(profile);
       const updated = await acceptOrder(order.id, profile, badges);
       setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
       setSelectedOrderId(order.id);
       showToast(`Order ${order.customer_name} berhasil diambil!`, 'success');
+      return updated;
     } catch (err) {
+      await refreshData();
       showToast(err?.message || 'Gagal mengambil order. Coba lagi.', 'error');
+      throw err;
     }
   };
 
@@ -448,7 +456,7 @@ export function App() {
         onlineCount={onlineCount}
       />
 
-      <main className="mx-auto max-w-6xl px-4 pt-5">
+      <main className={`mx-auto px-4 pt-5 ${activeTab === 'admin' ? 'max-w-7xl' : 'max-w-6xl'}`}>
         {activeTab === 'home' && (
           <div className="anim-dialog space-y-6">
             {/* Bold UNNES Navy + Gold Command Hero */}
@@ -708,12 +716,14 @@ export function App() {
           />
         )}
 
-        {activeTab === 'admin' && (
+        {activeTab === 'admin' && profile.role === 'admin' && (
           <AdminPanel
+            profile={profile}
             profiles={profiles}
             zones={zones}
             orders={orders}
             announcements={announcements}
+            onlineCount={onlineCount}
             onUpdateProfile={handleUpdateProfile}
             onUpdateZone={handleUpdateZone}
             onSelectOrder={(o) => setSelectedOrderId(o.id)}
@@ -752,6 +762,7 @@ export function App() {
         profile={profile}
         profiles={profiles}
         onClose={() => setSelectedOrderId(null)}
+        onAcceptOrder={handleAcceptOrder}
         onUpdateOrder={handleUpdateOrder}
         onRepeatOrder={handleRepeatOrder}
         onToast={showToast}

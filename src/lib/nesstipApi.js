@@ -124,7 +124,10 @@ export async function getOrCreateProfile(user) {
   const { data } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (data) {
     const patch = {};
-    if (metaAvatar && metaAvatar !== data.avatar_url) {
+    const hasCustomAvatar =
+      typeof data.avatar_url === 'string' &&
+      (data.avatar_url.includes('/avatars/') || data.avatar_url.startsWith('data:image/'));
+    if (metaAvatar && !hasCustomAvatar && metaAvatar !== data.avatar_url) {
       patch.avatar_url = metaAvatar;
     }
     if (metaName && (!data.full_name || data.full_name === email.split('@')[0])) {
@@ -295,7 +298,14 @@ export async function acceptOrder(orderId, driverProfile, badges) {
   };
 
   const res = await runWithMissingColumnRetry(patch, (p) =>
-    supabase.from('orders').update(p).eq('id', orderId).eq('status', 'open').select('*').maybeSingle()
+    supabase
+      .from('orders')
+      .update(p)
+      .eq('id', orderId)
+      .eq('status', 'open')
+      .is('driver_id', null)
+      .select('*')
+      .maybeSingle()
   );
 
   if (res.error) {
@@ -304,10 +314,13 @@ export async function acceptOrder(orderId, driverProfile, badges) {
     if (code === '42501' || /row-level security/i.test(msg)) {
       throw new Error('Izin ambil order ditolak database (RLS). Jalankan supabase/fix_accept_order.sql atau pastikan mode driver aktif.');
     }
+    if (/sudah diambil|tidak tersedia|ditutup/i.test(msg)) {
+      throw new Error('Yah, pesanan ini barusan sudah diambil driver lain.');
+    }
     throw new Error(msg || 'Gagal mengambil order.');
   }
   if (!res.data) {
-    throw new Error('Order tidak bisa diambil (mungkin sudah diambil driver lain, dibatalkan, atau RLS memblokir update).');
+    throw new Error('Yah, pesanan ini sudah diambil driver lain atau dibatalkan. Daftar order diperbarui.');
   }
   return res.data;
 }
@@ -446,6 +459,31 @@ export async function uploadPrivateKtm(userId, file) {
   return path;
 }
 
+export async function uploadAvatar(userId, file) {
+  requireSupabase();
+  const { blob, dataUrl, originalSize, compressedSize } = await fileToCompressedDataUrl(file, 512, 0.82, 120_000);
+  const path = `${userId}/avatar-${Date.now()}.webp`;
+  const { error } = await supabase.storage.from('avatars').upload(path, blob, {
+    contentType: 'image/webp',
+    upsert: true
+  });
+  if (error) {
+    return { url: dataUrl, originalSize, compressedSize };
+  }
+  const { data } = supabase.storage.from('avatars').getPublicUrl(path);
+  return { url: data?.publicUrl || dataUrl, originalSize, compressedSize };
+}
+
+export async function fetchGoogleAvatarFromSession() {
+  if (!supabase) return '';
+  try {
+    const { data } = await supabase.auth.getUser();
+    return data?.user?.user_metadata?.avatar_url || data?.user?.user_metadata?.picture || '';
+  } catch {
+    return '';
+  }
+}
+
 export async function fetchMenfess(includeAll = false) {
   if (!isSupabaseConfigured || !supabase) return [];
   let q = supabase.from('menfess').select('*').order('created_at', { ascending: false }).limit(80);
@@ -560,6 +598,45 @@ export async function saveWaChannelUrl(url) {
     .single();
   if (error) throw error;
   return data;
+}
+
+export async function fetchBotSettings() {
+  const defaults = {
+    wa_channel_url: (import.meta.env.VITE_WA_CHANNEL_URL || '').trim(),
+    wa_bot_number: '',
+    wa_bot_autopost: 'true',
+    wa_bot_status: 'offline',
+    wa_bot_last_seen: ''
+  };
+  if (!isSupabaseConfigured || !supabase) return defaults;
+  try {
+    const { data } = await supabase
+      .from('app_settings')
+      .select('key, value')
+      .in('key', Object.keys(defaults));
+    const map = { ...defaults };
+    for (const row of data || []) {
+      if (row?.key in map && typeof row.value === 'string') {
+        map[row.key] = row.value;
+      }
+    }
+    return map;
+  } catch {
+    return defaults;
+  }
+}
+
+export async function saveBotSettings({ wa_channel_url, wa_bot_number, wa_bot_autopost }) {
+  requireSupabase();
+  const now = new Date().toISOString();
+  const rows = [
+    { key: 'wa_channel_url', value: String(wa_channel_url || '').trim(), updated_at: now },
+    { key: 'wa_bot_number', value: String(wa_bot_number || '').replace(/[^\d+]/g, '').slice(0, 18), updated_at: now },
+    { key: 'wa_bot_autopost', value: wa_bot_autopost === false || wa_bot_autopost === 'false' ? 'false' : 'true', updated_at: now }
+  ];
+  const { error } = await supabase.from('app_settings').upsert(rows);
+  if (error) throw error;
+  return rows;
 }
 
 export async function getSignedKtmUrl(path) {

@@ -1,7 +1,13 @@
 import { useState } from 'react';
-import { Award, BadgeCheck, Bike, CheckCircle2, FileCheck2, QrCode, ShieldAlert, Upload } from 'lucide-react';
+import { Award, BadgeCheck, Bike, Camera, CheckCircle2, FileCheck2, QrCode, RotateCcw, ShieldAlert, Upload } from 'lucide-react';
 import { getDriverBadges } from '../data/unnes';
-import { uploadImage, uploadPrivateKtm } from '../lib/nesstipApi';
+import {
+  fetchGoogleAvatarFromSession,
+  formatBytes,
+  uploadAvatar,
+  uploadImage,
+  uploadPrivateKtm
+} from '../lib/nesstipApi';
 import { decodeQrisFromImageFile, isValidQrisPayload } from '../lib/qris';
 import { VerificationBadges } from './VerificationBadges';
 
@@ -12,6 +18,8 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
   const [bio, setBio] = useState(profile.bio || '');
   const [qrisUrl, setQrisUrl] = useState(profile.qris_url || '');
   const [qrisPayload, setQrisPayload] = useState(profile.qris_payload || '');
+  const [avatarUrl, setAvatarUrl] = useState(profile.avatar_url || '');
+  const [avatarUploading, setAvatarUploading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [ktmUploading, setKtmUploading] = useState(false);
   const [ktmPath, setKtmPath] = useState(profile.admin_verify_doc_url || '');
@@ -21,6 +29,44 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
   const validDynamic = isValidQrisPayload(qrisPayload);
   const badges = getDriverBadges(profile);
   const adminStatus = badges.isAdminRecommended ? 'approved' : (profile.admin_verify_status || 'none');
+  const isCustomAvatar =
+    typeof avatarUrl === 'string' &&
+    (avatarUrl.includes('/avatars/') || avatarUrl.startsWith('data:image/'));
+
+  const handleUploadAvatar = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAvatarUploading(true);
+    try {
+      const up = await uploadAvatar(profile.id, file);
+      setAvatarUrl(up.url);
+      await onUpdateProfile(profile.id, { avatar_url: up.url });
+      const info =
+        up.originalSize > 0 && up.compressedSize > 0
+          ? ` (${formatBytes(up.originalSize)} → ${formatBytes(up.compressedSize)})`
+          : '';
+      onToast?.(`Foto profil diperbarui!${info}`, 'success');
+    } catch (err) {
+      onToast?.(err?.message || 'Gagal mengganti foto profil.', 'error');
+    } finally {
+      setAvatarUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleResetAvatar = async () => {
+    setAvatarUploading(true);
+    try {
+      const googleAvatar = await fetchGoogleAvatarFromSession();
+      setAvatarUrl(googleAvatar);
+      await onUpdateProfile(profile.id, { avatar_url: googleAvatar });
+      onToast?.(googleAvatar ? 'Foto profil dikembalikan ke avatar Google.' : 'Foto profil kustom dihapus.', 'success');
+    } catch (err) {
+      onToast?.(err?.message || 'Gagal mengembalikan foto profil.', 'error');
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
 
   const handleUploadKtm = async (e) => {
     const file = e.target.files?.[0];
@@ -141,20 +187,60 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
   return (
     <div className="anim-dialog mx-auto max-w-2xl space-y-5">
       <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
-        <div className="flex items-center gap-3.5">
-          {profile.avatar_url ? (
-            <img
-              src={profile.avatar_url}
-              alt={profile.full_name}
-              referrerPolicy="no-referrer"
-              className="h-14 w-14 rounded-2xl border border-slate-200 object-cover"
-            />
-          ) : (
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0a3566] text-xl font-extrabold text-[#f7ca14]">
-              {(profile.full_name || 'N').charAt(0).toUpperCase()}
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="flex flex-col items-center gap-1.5">
+            <label
+              title="Ganti foto profil (opsional)"
+              className="group relative h-16 w-16 cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-[#0a3566]"
+            >
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={profile.full_name}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center text-2xl font-extrabold text-[#f7ca14]">
+                  {(profile.full_name || 'N').charAt(0).toUpperCase()}
+                </div>
+              )}
+              <span className="absolute inset-0 flex items-center justify-center bg-[#022638]/55 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                <Camera className="h-5 w-5" />
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                disabled={avatarUploading}
+                onChange={handleUploadAvatar}
+              />
+            </label>
+            <div className="flex items-center gap-1">
+              <label className="cursor-pointer rounded-md bg-[#e9eff6] px-2 py-0.5 text-[10px] font-bold text-[#0a3566] hover:bg-[#dce6f2]">
+                {avatarUploading ? 'Upload...' : 'Ganti foto'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  disabled={avatarUploading}
+                  onChange={handleUploadAvatar}
+                />
+              </label>
+              {isCustomAvatar && (
+                <button
+                  type="button"
+                  disabled={avatarUploading}
+                  onClick={handleResetAvatar}
+                  title="Kembalikan ke avatar Google"
+                  className="flex h-5 w-5 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-100"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" />
+                </button>
+              )}
             </div>
-          )}
-          <div>
+          </div>
+          <div className="min-w-0 flex-1">
             <h2 className="text-lg font-extrabold text-[#022638]">{profile.full_name}</h2>
             <p className="text-xs text-slate-500">{profile.email}</p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -173,6 +259,9 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
               )}
             </div>
             <VerificationBadges profile={profile} compact className="mt-2" />
+            <p className="mt-1.5 text-[11px] text-slate-500">
+              Foto profil opsional — otomatis mengikuti avatar Google, atau upload fotomu sendiri (otomatis dikompres ringan).
+            </p>
           </div>
         </div>
 

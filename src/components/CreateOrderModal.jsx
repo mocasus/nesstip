@@ -29,6 +29,8 @@ import {
   searchUnnesPlaces,
   UNNES_SPOTS
 } from '../data/unnes';
+import { requestCurrentPosition } from '../lib/geo';
+import { GeoHelpNotice } from './GeoHelpNotice';
 import { UnnesMapPicker } from './UnnesMapPicker';
 
 export function CreateOrderModal({
@@ -64,6 +66,8 @@ export function CreateOrderModal({
   const [geocodedPickup, setGeocodedPickup] = useState(null);
   const [geocodedDropoff, setGeocodedDropoff] = useState(null);
   const [gpsBusy, setGpsBusy] = useState(false);
+  const [geoInfo, setGeoInfo] = useState(null);
+  const [lastGpsTarget, setLastGpsTarget] = useState('dropoff');
 
   const [note, setNote] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('qris');
@@ -227,39 +231,38 @@ export function CreateOrderModal({
     }
   };
 
-  const handleUseCurrentFor = (target) => {
-    if (!navigator.geolocation) {
-      onToast?.('GPS tidak tersedia di browser ini.');
-      return;
-    }
+  const handleUseCurrentFor = async (target) => {
+    setLastGpsTarget(target);
+    setGeoInfo(null);
     setGpsBusy(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const point = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          label: 'Lokasi terkini (GPS)',
-          area: 'GPS'
-        };
-        if (target === 'dropoff') {
-          setDropoffText(point.label);
-          setDropoff(point);
-          setGeocodedDropoff(point);
-          onToast?.('Tujuan antar diisi ke lokasi terkinimu.');
-        } else {
-          setPickupPlaces((prev) => prev.map((p, i) => (i === 0 ? point.label : p)));
-          setPickup(point);
-          setGeocodedPickup(point);
-          onToast?.('Titik jemput diisi ke lokasi terkinimu.');
-        }
-        setGpsBusy(false);
-      },
-      () => {
-        setGpsBusy(false);
-        onToast?.('Izin lokasi ditolak. Bisa ketik alamat atau paste link Google Maps.');
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
+    try {
+      const pos = await requestCurrentPosition();
+      const point = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        label: 'Lokasi terkini (GPS)',
+        area: 'GPS'
+      };
+      if (target === 'dropoff') {
+        setDropoffText(point.label);
+        setDropoff(point);
+        setGeocodedDropoff(point);
+        onToast?.('Tujuan antar diisi ke lokasi terkinimu.', 'success');
+      } else {
+        setPickupPlaces((prev) => prev.map((p, i) => (i === 0 ? point.label : p)));
+        setPickup(point);
+        setGeocodedPickup(point);
+        onToast?.('Titik jemput diisi ke lokasi terkinimu.', 'success');
+      }
+    } catch (err) {
+      setGeoInfo(err?.geoInfo || {
+        code: 'denied',
+        title: 'Izin lokasi diblokir',
+        message: 'Ketuk ikon setelan/gembok di browser → Lokasi → Izinkan, lalu coba lagi.'
+      });
+    } finally {
+      setGpsBusy(false);
+    }
   };
 
   const addPickupPlace = () => {
@@ -779,6 +782,13 @@ export function CreateOrderModal({
           </div>
 
           {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{error}</p>}
+          {geoInfo && (
+            <GeoHelpNotice
+              info={geoInfo}
+              onRetry={() => handleUseCurrentFor(lastGpsTarget)}
+              onDismiss={() => setGeoInfo(null)}
+            />
+          )}
 
           <button
             type="submit"

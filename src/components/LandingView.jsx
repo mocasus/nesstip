@@ -21,8 +21,10 @@ import {
   POPULAR_JASTIP_SPOTS,
   UNNES_SPOTS
 } from '../data/unnes';
+import { getGeoErrorInfo } from '../lib/geo';
 import { fetchLobbySnapshot } from '../lib/nesstipApi';
-import { isSupabaseConfigured } from '../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { GeoHelpNotice } from './GeoHelpNotice';
 import { InstallPwaButton } from './InstallPwaButton';
 import { LobbyFeed } from './LobbyFeed';
 import { UnnesMapPicker } from './UnnesMapPicker';
@@ -52,8 +54,9 @@ export function LandingView({
   const [pickup, setPickup] = useState(UNNES_SPOTS[1]);
   const [dropoff, setDropoff] = useState(UNNES_SPOTS[8]);
   const [liveTracking, setLiveTracking] = useState(false);
-  const [gpsStatus, setGpsStatus] = useState('');
+  const [geoInfo, setGeoInfo] = useState(null);
   const [gpsAccuracy, setGpsAccuracy] = useState(null);
+  const [totalOnlineCount, setTotalOnlineCount] = useState(1);
   const watchIdRef = useRef(null);
 
   const [email, setEmail] = useState('');
@@ -89,28 +92,62 @@ export function LandingView({
   useEffect(() => () => stopLiveGps(), []);
 
   useEffect(() => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured) return undefined;
     fetchLobbySnapshot().then(setLobby).catch(() => {});
+
+    if (!supabase) return undefined;
+    let guestKey = 'guest_' + Math.random().toString(36).slice(2, 10);
+    try {
+      const saved = sessionStorage.getItem('nesstip_guest_presence_key');
+      if (saved) guestKey = saved;
+      else sessionStorage.setItem('nesstip_guest_presence_key', guestKey);
+    } catch {
+      // ignore storage errors
+    }
+
+    const ch = supabase.channel('nesstip-presence', {
+      config: { presence: { key: guestKey } }
+    });
+    const sync = () => {
+      const state = ch.presenceState();
+      setTotalOnlineCount(Math.max(1, Object.keys(state || {}).length));
+    };
+    ch
+      .on('presence', { event: 'sync' }, sync)
+      .on('presence', { event: 'join' }, sync)
+      .on('presence', { event: 'leave' }, sync)
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          await ch.track({
+            guest: true,
+            online_at: new Date().toISOString()
+          });
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(ch);
+    };
   }, []);
 
   const toggleLiveGps = () => {
     if (liveTracking) {
       stopLiveGps();
-      setGpsStatus('');
+      setGeoInfo(null);
       setGpsAccuracy(null);
       return;
     }
-    if (!navigator.geolocation) {
-      setGpsStatus('GPS tidak tersedia di browser ini.');
+    if (!navigator.geolocation || !window.isSecureContext) {
+      setGeoInfo(getGeoErrorInfo(null));
       return;
     }
-    setGpsStatus('Mencari lokasi...');
+    setGeoInfo(null);
     setLiveTracking(true);
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
         const acc = Math.round(pos.coords.accuracy || 0);
         setGpsAccuracy(acc);
-        setGpsStatus(`Live GPS (±${acc} m)`);
+        setGeoInfo(null);
         setPickup({
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
@@ -122,13 +159,9 @@ export function LandingView({
       (err) => {
         stopLiveGps();
         setGpsAccuracy(null);
-        setGpsStatus(
-          err.code === 1
-            ? 'Izin lokasi ditolak browser. Ketuk peta untuk memilih titik.'
-            : 'Lokasi belum terdeteksi. Ketuk peta untuk memilih titik.'
-        );
+        setGeoInfo(getGeoErrorInfo(err));
       },
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
     );
   };
 
@@ -264,10 +297,18 @@ export function LandingView({
                   <ShoppingBag className="h-3.5 w-3.5" />
                   Jastip <span className="num">6rb</span>
                 </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-emerald-800">
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                  </span>
+                  <span className="num">
+                    {Math.max(1, totalOnlineCount)} sedang online
+                  </span>
+                </span>
                 {onlineDrivers > 0 && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-emerald-700">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    <span className="num">{onlineDrivers} driver online</span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-slate-700">
+                    <span className="num">{onlineDrivers} driver siap</span>
                   </span>
                 )}
               </div>
@@ -472,8 +513,14 @@ export function LandingView({
                     </div>
                   </div>
 
-                  {gpsStatus && !liveTracking && (
-                    <p className="mt-2 text-[11px] font-medium text-amber-800">{gpsStatus}</p>
+                  {geoInfo && (
+                    <div className="mt-2.5">
+                      <GeoHelpNotice
+                        info={geoInfo}
+                        onRetry={toggleLiveGps}
+                        onDismiss={() => setGeoInfo(null)}
+                      />
+                    </div>
                   )}
                 </div>
               </div>

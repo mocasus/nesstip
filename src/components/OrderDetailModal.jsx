@@ -18,7 +18,15 @@ import {
   X,
   XCircle
 } from 'lucide-react';
-import { buildWaUrl, fmtRp, fmtTime, getDriverBadges, ORDER_STATUS_META, PAYMENT_STATUS_META } from '../data/unnes';
+import {
+  buildWaUrl,
+  fmtRp,
+  fmtTime,
+  getDriverBadges,
+  ORDER_STATUS_META,
+  PAYMENT_STATUS_META
+} from '../data/unnes';
+import { getGeoErrorInfo } from '../lib/geo';
 import { fetchOrderMessages, sendOrderMessage, uploadImage } from '../lib/nesstipApi';
 import {
   buildDynamicQris,
@@ -27,8 +35,43 @@ import {
   renderQrDataUrl
 } from '../lib/qris';
 import { supabase } from '../lib/supabase';
+import { GeoHelpNotice } from './GeoHelpNotice';
 import { UnnesMapPicker } from './UnnesMapPicker';
 import { VerificationBadges } from './VerificationBadges';
+
+function getQuickTemplates({ isCustomer, isJastip }) {
+  if (isCustomer) {
+    return isJastip
+      ? [
+          'Halo kak, boleh minta update pesanan jastip?',
+          'Boleh info total akhirnya kak?',
+          'Sudah saya transfer via QRIS ya',
+          'Titik antar persisnya dekat...',
+          'Terima kasih banyak kak!'
+        ]
+      : [
+          'Halo kak, saya sudah di titik jemput ya',
+          'Titik persisnya dekat...',
+          'Sudah saya transfer via QRIS ya',
+          'Maaf sebentar lagi turun/keluar ya',
+          'Terima kasih banyak kak!'
+        ];
+  }
+  return isJastip
+    ? [
+        'Order diterima! Pesanan jastip sedang aku belikan ya',
+        'Maaf salah satu menu habis, mau diganti apa?',
+        'Sudah dibeli, total akhir sudah aku update di aplikasi ya',
+        'Otw antar ke lokasimu sekarang',
+        'Sudah sampai titik antar, terima kasih!'
+      ]
+    : [
+        'Order diterima! Aku otw ke titik jemput ya',
+        'Sudah sampai titik jemput, posisimu di mana?',
+        'Maaf agak ramai/macet, tunggu sebentar ya',
+        'Sudah sampai tujuan, terima kasih!'
+      ];
+}
 
 const STEPS = [
   { id: 'open', label: 'Mencari' },
@@ -38,7 +81,7 @@ const STEPS = [
   { id: 'completed', label: 'Selesai' }
 ];
 
-export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpdateOrder, onRepeatOrder, onToast }) {
+export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcceptOrder, onUpdateOrder, onRepeatOrder, onToast }) {
   const [messages, setMessages] = useState([]);
   const [msgText, setMsgText] = useState('');
   const [sending, setSending] = useState(false);
@@ -50,9 +93,12 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
   const [savingFee, setSavingFee] = useState(false);
   const [accepting, setAccepting] = useState(false);
   const [sharingLive, setSharingLive] = useState(false);
+  const [geoInfo, setGeoInfo] = useState(null);
+  const [showWaTemplates, setShowWaTemplates] = useState(false);
   const [showProofFullscreen, setShowProofFullscreen] = useState(false);
   const liveWatchRef = useRef(null);
   const lastLivePushRef = useRef(0);
+  const msgInputRef = useRef(null);
   const endRef = useRef(null);
 
   const isCustomer = order?.customer_id === profile?.id;
@@ -113,10 +159,11 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
       onToast?.('Berbagi lokasi live dihentikan.');
       return;
     }
-    if (!navigator.geolocation) {
-      onToast?.('GPS tidak tersedia di browser ini.');
+    if (!navigator.geolocation || !window.isSecureContext) {
+      setGeoInfo(getGeoErrorInfo(null));
       return;
     }
+    setGeoInfo(null);
     setSharingLive(true);
     onToast?.('Mengirim lokasi live ke driver...');
     liveWatchRef.current = navigator.geolocation.watchPosition(
@@ -130,11 +177,11 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
           customer_live_updated_at: new Date().toISOString()
         }).catch(() => {});
       },
-      () => {
+      (err) => {
         stopLiveShare();
-        onToast?.('Izin lokasi ditolak. Aktifkan GPS browser.');
+        setGeoInfo(getGeoErrorInfo(err));
       },
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
     );
   };
 
@@ -188,21 +235,40 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
       )
     : '';
 
-  const handleSend = async (e) => {
-    e.preventDefault();
-    if (!msgText.trim() || sending) return;
+  const sendChatText = async (rawText) => {
+    const clean = String(rawText || '').trim();
+    if (!clean || sending) return;
     setSending(true);
     try {
-      const sent = await sendOrderMessage({ orderId: order.id, sender: profile, body: msgText });
+      const sent = await sendOrderMessage({ orderId: order.id, sender: profile, body: clean });
       if (sent) {
         setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
       }
       setMsgText('');
     } catch (err) {
-      onToast?.(err?.message || 'Gagal mengirim pesan.');
+      onToast?.(err?.message || 'Gagal mengirim pesan.', 'error');
     } finally {
       setSending(false);
     }
+  };
+
+  const handleSend = async (e) => {
+    e.preventDefault();
+    await sendChatText(msgText);
+  };
+
+  const quickTemplates = getQuickTemplates({
+    isCustomer,
+    isJastip: order.service_type === 'jastip'
+  });
+
+  const handleTemplateTap = (tpl) => {
+    if (tpl.endsWith('...')) {
+      setMsgText(tpl.replace(/\.\.\.$/, ' '));
+      msgInputRef.current?.focus();
+      return;
+    }
+    void sendChatText(tpl);
   };
 
   const handleUploadProof = async (e) => {
@@ -229,21 +295,31 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
       onToast?.('Kamu tidak bisa mengambil pesanan sendiri.', 'error');
       return;
     }
+    if (order.driver_id && order.driver_id !== profile.id) {
+      onToast?.('Pesanan ini sudah diambil driver lain.', 'warning');
+      return;
+    }
     setAccepting(true);
     try {
-      const badges = getDriverBadges(profile);
-      await onUpdateOrder(order.id, {
-        driver_id: profile.id,
-        driver_name: profile.full_name,
-        driver_qris_url: profile.qris_url || '',
-        driver_qris_payload: profile.qris_payload || '',
-        driver_is_unnes_verified: badges.isUnnesVerified,
-        driver_is_admin_recommended: badges.isAdminRecommended,
-        status: 'accepted'
-      });
-      onToast?.('Order berhasil diambil!', 'success');
+      if (onAcceptOrder) {
+        await onAcceptOrder(order);
+      } else {
+        const badges = getDriverBadges(profile);
+        await onUpdateOrder(order.id, {
+          driver_id: profile.id,
+          driver_name: profile.full_name,
+          driver_qris_url: profile.qris_url || '',
+          driver_qris_payload: profile.qris_payload || '',
+          driver_is_unnes_verified: badges.isUnnesVerified,
+          driver_is_admin_recommended: badges.isAdminRecommended,
+          status: 'accepted'
+        });
+        onToast?.('Order berhasil diambil!', 'success');
+      }
     } catch (err) {
-      onToast?.(err?.message || 'Gagal mengambil order.', 'error');
+      if (!onAcceptOrder) {
+        onToast?.(err?.message || 'Pesanan sudah diambil driver lain atau gagal diperbarui.', 'error');
+      }
     } finally {
       setAccepting(false);
     }
@@ -336,34 +412,44 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
           )}
 
           {/* Live GPS Share (for customer) + Google Maps navigation (for driver/customer) */}
-          <div className="flex flex-wrap gap-2">
-            {isCustomer && order.status !== 'completed' && order.status !== 'cancelled' && (
-              <button
-                type="button"
-                onClick={toggleLiveShare}
-                className={`anim-press inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold ${
-                  sharingLive
-                    ? 'bg-emerald-600 text-white'
-                    : 'border border-[#0a3566]/20 bg-[#e9eff6] text-[#0a3566]'
-                }`}
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              {isCustomer && order.status !== 'completed' && order.status !== 'cancelled' && (
+                <button
+                  type="button"
+                  onClick={toggleLiveShare}
+                  className={`anim-press inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold ${
+                    sharingLive
+                      ? 'bg-emerald-600 text-white'
+                      : 'border border-[#0a3566]/20 bg-[#e9eff6] text-[#0a3566]'
+                  }`}
+                >
+                  <LocateFixed className="h-3.5 w-3.5" />
+                  {sharingLive ? 'Live GPS aktif (Stop)' : 'Bagikan lokasi live (GPS)'}
+                </button>
+              )}
+              <a
+                href={gmapsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-[#0a3566] hover:bg-[#e9eff6]"
               >
-                <LocateFixed className="h-3.5 w-3.5" />
-                {sharingLive ? 'Live GPS aktif (Stop)' : 'Bagikan lokasi live (GPS)'}
-              </button>
+                <ExternalLink className="h-3.5 w-3.5" />
+                {hasLiveCustomer && (isAssignedDriver || isAdmin)
+                  ? 'Navigasi ke lokasi live'
+                  : hasMapCoords
+                    ? 'Buka rute di Google Maps'
+                    : 'Cari alamat di Google Maps'}
+              </a>
+            </div>
+            {geoInfo && (
+              <GeoHelpNotice
+                info={geoInfo}
+                compact
+                onRetry={toggleLiveShare}
+                onDismiss={() => setGeoInfo(null)}
+              />
             )}
-            <a
-              href={gmapsUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-[#0a3566] hover:bg-[#e9eff6]"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              {hasLiveCustomer && (isAssignedDriver || isAdmin)
-                ? 'Navigasi ke lokasi live'
-                : hasMapCoords
-                  ? 'Buka rute di Google Maps'
-                  : 'Cari alamat di Google Maps'}
-            </a>
           </div>
 
           {/* Summary */}
@@ -597,27 +683,57 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
             </div>
           )}
 
-          {/* Quick Actions: WhatsApp & Repeat Order */}
+          {/* Quick Actions: WhatsApp + Templates & Repeat Order */}
           {(waUrl || (isCustomer && onRepeatOrder && (order.status === 'completed' || order.status === 'cancelled'))) && (
-            <div className="flex flex-wrap gap-2">
-              {waUrl && (
-                <a
-                  href={waUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-extrabold text-white hover:bg-emerald-700"
-                >
-                  <Phone className="h-3.5 w-3.5" /> Hubungi {isCustomer ? 'driver' : 'pemesan'} via WhatsApp
-                </a>
-              )}
-              {isCustomer && onRepeatOrder && (order.status === 'completed' || order.status === 'cancelled') && (
-                <button
-                  type="button"
-                  onClick={() => onRepeatOrder(order)}
-                  className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#0a3566]/25 bg-[#e9eff6] px-3.5 text-xs font-extrabold text-[#0a3566]"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" /> Pesan ulang rute ini
-                </button>
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                {waUrl && (
+                  <>
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-extrabold text-white hover:bg-emerald-700"
+                    >
+                      <Phone className="h-3.5 w-3.5" /> Hubungi {isCustomer ? 'driver' : 'pemesan'} via WhatsApp
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setShowWaTemplates((v) => !v)}
+                      className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800"
+                    >
+                      Template WA
+                    </button>
+                  </>
+                )}
+                {isCustomer && onRepeatOrder && (order.status === 'completed' || order.status === 'cancelled') && (
+                  <button
+                    type="button"
+                    onClick={() => onRepeatOrder(order)}
+                    className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#0a3566]/25 bg-[#e9eff6] px-3.5 text-xs font-extrabold text-[#0a3566]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> Pesan ulang rute ini
+                  </button>
+                )}
+              </div>
+
+              {showWaTemplates && counterparty?.phone && (
+                <div className="anim-fade flex flex-wrap gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/50 p-2.5">
+                  {quickTemplates.map((tpl) => {
+                    const text = `Halo ${counterparty.full_name || ''}, ${tpl} (Order Nesstip: ${order.pickup_detail} → ${order.dropoff_detail})`;
+                    return (
+                      <a
+                        key={tpl}
+                        href={buildWaUrl(counterparty.phone, text)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
+                      >
+                        {tpl}
+                      </a>
+                    );
+                  })}
+                </div>
               )}
             </div>
           )}
@@ -686,21 +802,37 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onUpd
             </div>
 
             {canChat && (
-              <form onSubmit={handleSend} className="flex gap-2 border-t border-slate-100 p-2.5">
-                <input
-                  value={msgText}
-                  onChange={(e) => setMsgText(e.target.value)}
-                  placeholder="Tulis pesan..."
-                  className="h-10 flex-1 rounded-xl border border-slate-200 bg-[#f5f7fa] px-3 text-xs outline-none focus:border-[#0a3566]"
-                />
-                <button
-                  type="submit"
-                  disabled={sending || !msgText.trim()}
-                  className="anim-press inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14] disabled:opacity-50"
-                >
-                  <Send className="h-4 w-4" />
-                </button>
-              </form>
+              <div className="border-t border-slate-100 bg-[#fafbfd]">
+                <div className="flex gap-1.5 overflow-x-auto px-2.5 pb-1 pt-2 [scrollbar-width:none]">
+                  {quickTemplates.map((tpl) => (
+                    <button
+                      key={tpl}
+                      type="button"
+                      disabled={sending}
+                      onClick={() => handleTemplateTap(tpl)}
+                      className="anim-press shrink-0 rounded-full border border-[#0a3566]/15 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0a3566] hover:border-[#0a3566] hover:bg-[#e9eff6] disabled:opacity-50"
+                    >
+                      {tpl}
+                    </button>
+                  ))}
+                </div>
+                <form onSubmit={handleSend} className="flex gap-2 p-2.5 pt-1.5">
+                  <input
+                    ref={msgInputRef}
+                    value={msgText}
+                    onChange={(e) => setMsgText(e.target.value)}
+                    placeholder="Tulis pesan atau ketuk template di atas..."
+                    className="h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sending || !msgText.trim()}
+                    className="anim-press inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14] disabled:opacity-50"
+                  >
+                    <Send className="h-4 w-4" />
+                  </button>
+                </form>
+              </div>
             )}
           </div>
         </div>
