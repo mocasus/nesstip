@@ -67,6 +67,8 @@ export function App() {
   const [profiles, setProfiles] = useState([]);
   const [zones, setZones] = useState(DEFAULT_ZONES);
   const [orders, setOrders] = useState([]);
+  const [totalOrdersCount, setTotalOrdersCount] = useState(0);
+  const [totalProfilesCount, setTotalProfilesCount] = useState(0);
   const [announcements, setAnnouncements] = useState([]);
   const [activeTab, setActiveTab] = useState('home');
   const [createOpen, setCreateOpen] = useState(false);
@@ -108,6 +110,8 @@ export function App() {
       if (data.zones?.length) setZones(data.zones);
       setOrders(data.orders || []);
       setProfiles(data.profiles || []);
+      setTotalOrdersCount(Number(data.totalOrdersCount || (data.orders || []).length));
+      setTotalProfilesCount(Number(data.totalProfilesCount || (data.profiles || []).length));
       setAnnouncements(data.announcements || []);
       setProfile((prev) => {
         if (!prev) return prev;
@@ -931,6 +935,8 @@ export function App() {
             profiles={profiles}
             zones={zones}
             orders={orders}
+            totalOrdersCount={totalOrdersCount}
+            totalProfilesCount={totalProfilesCount}
             announcements={announcements}
             onlineCount={onlineCount}
             onUpdateProfile={handleUpdateProfile}

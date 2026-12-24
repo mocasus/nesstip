@@ -171,21 +171,28 @@ export async function getOrCreateProfile(user) {
 
 export async function fetchInitialData() {
   requireSupabase();
-  const [zonesRes, ordersRes, profilesRes, annRes] = await Promise.all([
+  const [zonesRes, ordersRes, profilesRes, annRes, ordersCountRes, profilesCountRes] = await Promise.all([
     supabase.from('zones').select('*').order('sort_order', { ascending: true }),
-    supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(120),
-    supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(120),
-    supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(20)
+    supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(500),
+    supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(1000),
+    supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(30),
+    supabase.from('orders').select('*', { count: 'exact', head: true }),
+    supabase.from('profiles').select('*', { count: 'exact', head: true })
   ]);
 
   if (zonesRes.error) console.warn('Nesstip zones warning:', zonesRes.error.message);
   if (ordersRes.error) console.warn('Nesstip orders warning:', ordersRes.error.message);
   if (profilesRes.error) console.warn('Nesstip profiles warning:', profilesRes.error.message);
 
+  const orders = ordersRes.data || [];
+  const profiles = profilesRes.data || [];
+
   return {
     zones: zonesRes.data?.length ? zonesRes.data : DEFAULT_ZONES,
-    orders: ordersRes.data || [],
-    profiles: profilesRes.data || [],
+    orders,
+    profiles,
+    totalOrdersCount: typeof ordersCountRes.count === 'number' ? ordersCountRes.count : orders.length,
+    totalProfilesCount: typeof profilesCountRes.count === 'number' ? profilesCountRes.count : profiles.length,
     announcements: annRes.data || []
   };
 }

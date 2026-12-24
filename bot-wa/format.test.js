@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   addPostedId,
   extractWaInviteCode,
+  formatDriverOrderAlertForWa,
   formatMenfessForWa,
   formatMenfessReplyForWa,
   formatSnippet,
@@ -69,6 +70,24 @@ test('addPostedId enforces maxSize FIFO trimming', () => {
 test('formatSnippet collapses whitespace and truncates cleanly', () => {
   assert.equal(formatSnippet('  halo\n  dunia  ', 50), 'halo dunia');
   assert.equal(formatSnippet('a'.repeat(100), 10), 'aaaaaaaaa…');
+});
+
+test('formatDriverOrderAlertForWa includes route, fee, link, and take-order tutorial', () => {
+  const msg = formatDriverOrderAlertForWa(
+    {
+      service_type: 'jastip',
+      pickup_detail: 'Gacoan Sekaran',
+      dropoff_detail: 'FMIPA (D6)',
+      customer_name: 'Sari',
+      total_price: 8000
+    },
+    'https://nesstip.my.id'
+  );
+  assert.match(msg, /\*Order Jastip Baru — Nesstip\*/);
+  assert.match(msg, /Gacoan Sekaran → FMIPA \(D6\)/);
+  assert.match(msg, /Cara ambil:/);
+  assert.match(msg, /1\. Buka link & masuk tab Driver/);
+  assert.match(msg, /4\. Jastip: isi total belanja akhir agar QRIS pas/);
 });
 
 test('formatMenfessReplyForWa produces compact block with quote, reply, and reply link only', () => {

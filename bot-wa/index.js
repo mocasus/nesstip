@@ -16,6 +16,7 @@ import {
   addPostedId,
   DEFAULT_SITE_URL,
   extractWaInviteCode,
+  formatDriverOrderAlertForWa,
   formatMenfessForWa,
   formatMenfessReplyForWa,
   isValidNewsletterJid,
@@ -473,14 +474,7 @@ async function notifyOnlineDriversByWa(activeSock, order) {
       .limit(30);
     if (error || !drivers?.length) return;
 
-    const serviceLabel = order.service_type === 'jastip' ? 'Jastip' : 'Anjem';
-    const feeStr = `Rp ${Number(order.total_price || order.service_fee || 0).toLocaleString('id-ID')}`;
-    const text = [
-      `*Order ${serviceLabel} Baru — Nesstip*`,
-      `${order.pickup_detail} → ${order.dropoff_detail}`,
-      `Pemesan: ${order.customer_name || 'Mahasiswa'} · Jasa: ${feeStr}`,
-      `Cek & ambil: ${SITE_URL}`
-    ].join('\n');
+    const text = formatDriverOrderAlertForWa(order, SITE_URL);
 
     let sentCount = 0;
     for (const d of drivers) {

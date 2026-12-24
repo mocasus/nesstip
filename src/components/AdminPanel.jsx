@@ -57,6 +57,8 @@ export function AdminPanel({
   profiles,
   zones,
   orders,
+  totalOrdersCount = 0,
+  totalProfilesCount = 0,
   announcements = [],
   onlineCount = 1,
   onUpdateProfile,
@@ -270,8 +272,8 @@ export function AdminPanel({
           {[
             { label: 'Menunggu review', value: totalPending, accent: totalPending > 0 ? 'text-[#9a7200] bg-[#fffdf2] border-[#f7ca14]/70' : 'text-[#022638] bg-[#f8fafc] border-slate-200' },
             { label: 'Driver aktif', value: approvedDrivers.length, accent: 'text-[#0a3566] bg-[#f8fafc] border-slate-200' },
-            { label: 'Total pesanan', value: orders.length, accent: 'text-[#022638] bg-[#f8fafc] border-slate-200' },
-            { label: 'Total pengguna', value: profiles.length, accent: 'text-emerald-800 bg-[#f8fafc] border-slate-200' }
+            { label: 'Total pesanan', value: Math.max(orders.length, Number(totalOrdersCount || 0)), accent: 'text-[#022638] bg-[#f8fafc] border-slate-200' },
+            { label: 'Total pengguna', value: Math.max(profiles.length, Number(totalProfilesCount || 0)), accent: 'text-emerald-800 bg-[#f8fafc] border-slate-200' }
           ].map((stat) => (
             <div key={stat.label} className={`rounded-2xl border px-4 py-3.5 ${stat.accent}`}>
               <div className="text-xs font-semibold text-slate-500">{stat.label}</div>
