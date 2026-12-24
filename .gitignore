@@ -3,3 +3,7 @@ dist/
 .env
 .env.local
 .DS_Store
+bot-wa/node_modules/
+bot-wa/.env
+bot-wa/auth_info/
+bot-wa/data/

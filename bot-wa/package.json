@@ -1,0 +1,23 @@
+{
+  "name": "nesstip-wa-bot",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Bot auto-post Menfess Anonim Nesstip ke Saluran WhatsApp via Baileys",
+  "scripts": {
+    "start": "node index.js",
+    "test-post": "node index.js --test",
+    "test": "node --test format.test.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.0",
+    "@whiskeysockets/baileys": "^7.0.0-rc.9",
+    "dotenv": "^16.4.7",
+    "pino": "^9.6.0",
+    "qrcode-terminal": "^0.12.0",
+    "sharp": "^0.33.5"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
