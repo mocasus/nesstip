@@ -10,10 +10,17 @@ function isStandaloneMode() {
   );
 }
 
-function isIosSafari() {
+function isIosDevice() {
   if (typeof window === 'undefined') return false;
   const ua = window.navigator.userAgent || '';
-  return /iphone|ipad|ipod/i.test(ua) && /safari/i.test(ua) && !/crios|fxios/i.test(ua);
+  const isTouchMac = window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1;
+  return /iphone|ipad|ipod/i.test(ua) || isTouchMac;
+}
+
+function isIosNonSafari() {
+  if (typeof window === 'undefined') return false;
+  const ua = window.navigator.userAgent || '';
+  return isIosDevice() && /crios|fxios|edgios|opios/i.test(ua);
 }
 
 export function InstallPwaButton({ compact = false, className = '' }) {
@@ -40,22 +47,34 @@ export function InstallPwaButton({ compact = false, className = '' }) {
     };
   }, [installed]);
 
+  // Lock background scroll cleanly while guide sheet is open (important on iPhone Safari)
+  useEffect(() => {
+    if (!showGuide || typeof document === 'undefined') return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [showGuide]);
+
   if (installed) return null;
 
   const handleClick = async () => {
     if (deferredPrompt) {
-      deferredPrompt.prompt();
       try {
+        await deferredPrompt.prompt();
         await deferredPrompt.userChoice;
-      } finally {
+        setDeferredPrompt(null);
+        return;
+      } catch {
         setDeferredPrompt(null);
       }
-      return;
     }
     setShowGuide(true);
   };
 
-  const ios = isIosSafari();
+  const ios = isIosDevice();
+  const iosAltBrowser = isIosNonSafari();
 
   return (
     <>
@@ -75,52 +94,64 @@ export function InstallPwaButton({ compact = false, className = '' }) {
 
       {showGuide && typeof document !== 'undefined' && createPortal(
         <div
-          className="anim-fade fixed inset-0 z-[100] flex items-end justify-center bg-[#022638]/60 p-4 backdrop-blur-xs sm:items-center"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowGuide(false);
-          }}
+          role="presentation"
+          onClick={() => setShowGuide(false)}
+          className="fixed inset-0 z-[120] flex items-end justify-center bg-[#022638]/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4"
         >
-          <div className="anim-dialog w-full max-w-sm space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pwa-guide-title"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[85dvh] w-full max-w-sm space-y-4 overflow-y-auto rounded-3xl bg-white p-5 text-[#022638] shadow-2xl"
+          >
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <img
                   src="/logo-unnes-icon-192.png"
                   alt="Nesstip"
-                  className="h-11 w-11 rounded-2xl border border-slate-200 object-contain p-1"
+                  className="h-11 w-11 shrink-0 rounded-2xl border border-slate-200 object-contain p-1"
                 />
-                <div>
-                  <h3 className="text-sm font-extrabold">Install Nesstip di HP</h3>
+                <div className="min-w-0">
+                  <h3 id="pwa-guide-title" className="text-sm font-extrabold">
+                    Install Nesstip di {ios ? 'iPhone / iPad' : 'HP / Laptop'}
+                  </h3>
                   <p className="text-[11px] text-slate-500">Buka lebih cepat seperti aplikasi</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
-                aria-label="Tutup"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500"
+                aria-label="Tutup panduan install"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {ios ? (
-              <ol className="space-y-2 rounded-2xl bg-[#f5f7fa] p-3.5 text-xs leading-relaxed text-[#333333]">
-                <li className="flex items-start gap-2">
+              <ol className="space-y-2.5 rounded-2xl bg-[#f5f7fa] p-3.5 text-xs leading-relaxed text-[#333333]">
+                {iosAltBrowser && (
+                  <li className="rounded-xl bg-[#fff6cf] px-3 py-2 text-[11px] font-semibold text-[#755800]">
+                    Di iPhone, disarankan buka alamat ini lewat <strong>Safari</strong> (tombol <strong>Bagikan</strong> juga ada di Chrome iOS).
+                  </li>
+                )}
+                <li className="flex items-start gap-2.5">
                   <Share className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
-                  <span>Ketuk ikon <strong>Bagikan (Share)</strong> di bagian bawah Safari.</span>
+                  <span>Ketuk ikon <strong>Bagikan (Share)</strong> — kotak dengan panah ke atas.</span>
                 </li>
-                <li className="flex items-start gap-2">
+                <li className="flex items-start gap-2.5">
                   <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
-                  <span>Pilih <strong>Tambah ke Layar Utama (Add to Home Screen)</strong>, lalu tekan <strong>Tambah</strong>.</span>
+                  <span>Geser ke bawah, pilih <strong>Tambah ke Layar Utama</strong>, lalu ketuk <strong>Tambah</strong>.</span>
                 </li>
               </ol>
             ) : (
-              <ol className="space-y-2 rounded-2xl bg-[#f5f7fa] p-3.5 text-xs leading-relaxed text-[#333333]">
-                <li className="flex items-start gap-2">
+              <ol className="space-y-2.5 rounded-2xl bg-[#f5f7fa] p-3.5 text-xs leading-relaxed text-[#333333]">
+                <li className="flex items-start gap-2.5">
                   <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
-                  <span>Ketuk ikon menu <strong>⋮</strong> di pojok kanan atas Chrome/Edge.</span>
+                  <span>Ketuk menu <strong>⋮</strong> di pojok kanan atas Chrome/Edge.</span>
                 </li>
-                <li className="flex items-start gap-2">
+                <li className="flex items-start gap-2.5">
                   <Download className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
                   <span>Pilih <strong>Install aplikasi</strong> atau <strong>Tambahkan ke layar utama</strong>.</span>
                 </li>
@@ -130,7 +161,7 @@ export function InstallPwaButton({ compact = false, className = '' }) {
             <button
               type="button"
               onClick={() => setShowGuide(false)}
-              className="anim-press h-10 w-full rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]"
+              className="anim-press h-11 w-full rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]"
             >
               Mengerti
             </button>

@@ -400,7 +400,8 @@ export function LandingView({
                   <p className="flex items-start gap-2 pt-0.5 text-[11px] leading-relaxed text-slate-600">
                     <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
                     <span>
-                      Akun <strong className="text-[#022638]">@students.unnes.ac.id</strong> otomatis dapat badge <strong>Terverifikasi UNNES</strong>. Upload QRIS di Profil untuk aktif sebagai driver.
+                      Akun <strong className="text-[#022638]">@students.unnes.ac.id</strong> otomatis dapat badge <strong>Terverifikasi UNNES</strong>. Upload QRIS di Profil untuk aktif sebagai driver.{' '}
+                      <span className="font-semibold text-slate-500">Ribet? Yaudah sih — ragumu, rugimu.</span>
                     </span>
                   </p>
                 </div>

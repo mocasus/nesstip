@@ -185,8 +185,9 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
   };
 
   return (
-    <div className="anim-dialog mx-auto max-w-2xl space-y-5">
-      <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+    <div className="anim-dialog mx-auto max-w-4xl space-y-5 pb-8">
+      {/* Spacious Profile Hero Card */}
+      <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6">
         <div className="flex flex-wrap items-start gap-4">
           <div className="flex flex-col items-center gap-1.5">
             <label
@@ -384,7 +385,7 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
       </div>
 
       {/* Tier 2 Rekomendasi Admin Request & Progress Tracker */}
-      <div className="space-y-4 rounded-2xl border border-[#f7ca14]/80 bg-[#fffdf4] p-5">
+      <div className="space-y-4 rounded-3xl border border-[#f7ca14]/80 bg-[#fffdf4] p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Award className="h-5 w-5 text-[#b78900]" />
@@ -441,10 +442,17 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
         ) : (
           <div className="space-y-3 text-xs">
             {adminStatus === 'rejected' && (
-              <p className="flex items-start gap-2 rounded-xl bg-rose-50 p-3 font-semibold text-rose-700">
+              <div className="flex items-start gap-2 rounded-xl bg-rose-50 p-3 font-semibold text-rose-700">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>Pengajuan sebelumnya ditolak. Pastikan No. WA aktif, info kendaraan jelas, dan foto KTM terbaca sebelum mengajukan ulang.</span>
-              </p>
+                <div className="space-y-0.5">
+                  <p>Pengajuan sebelumnya ditolak. Pastikan No. WA aktif, info kendaraan jelas, dan foto KTM terbaca sebelum mengajukan ulang.</p>
+                  {profile.admin_verify_note && (
+                    <p className="text-[11px] text-rose-800">
+                      <strong>Alasan admin:</strong> {profile.admin_verify_note}
+                    </p>
+                  )}
+                </div>
+              </div>
             )}
 
             <p className="text-slate-600">

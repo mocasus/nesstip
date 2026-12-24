@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Check,
@@ -41,18 +42,11 @@ export function getMenfessReplyUrl(id) {
 }
 
 export function formatMenfessForWa(item) {
-  const lines = [
-    `*#UNNESFESS · ${item.category}*`,
-    `${item.trigger_tag || 'unnes!'}`,
-    '',
-    item.body,
-    '',
-    'Balas anonim di sini:',
-    getMenfessReplyUrl(item.id),
-    '',
-    'Kirim menfess baru: https://nesstip.my.id/menfess'
-  ];
-  return lines.join('\n');
+  return [
+    `*#UNNESFESS · ${item.category}* — ${item.trigger_tag || 'unnes!'}`,
+    String(item.body || '').trim(),
+    `Balas: ${getMenfessReplyUrl(item.id)}`
+  ].join('\n');
 }
 
 export function MenfessPanel({ standalone = false, onBack, onToast }) {
@@ -283,16 +277,20 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
   };
 
   const content = (
-    <div className="anim-dialog mx-auto max-w-3xl space-y-6">
+    <div className="anim-dialog mx-auto max-w-3xl space-y-5">
       {/* Header Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#0a3566]/15 bg-white p-5">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14]">
+      <div className="flex flex-col justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#0a3566] text-[#f7ca14]">
             <MessageSquareHeart className="h-5 w-5" />
           </span>
           <div>
-            <h1 className="text-lg font-extrabold text-[#022638]">Menfess Anonim UNNES</h1>
-            <p className="text-xs text-slate-500">100% tanpa identitas — bisa dibalas anonim langsung dari Saluran WA</p>
+            <h1 className="text-lg font-extrabold tracking-tight text-[#022638] sm:text-xl">
+              Menfess Anonim UNNES
+            </h1>
+            <p className="text-xs text-slate-500">
+              100% tanpa identitas — terkirim &amp; bisa dibalas otomatis dari Saluran WA
+            </p>
           </div>
         </div>
         {waChannelUrl ? (
@@ -300,20 +298,25 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
             href={waChannelUrl}
             target="_blank"
             rel="noreferrer"
-            className="anim-press inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white hover:bg-emerald-700"
+            className="anim-press inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white hover:bg-emerald-700"
           >
             <ExternalLink className="h-3.5 w-3.5" /> Ikuti Saluran WA
           </a>
         ) : (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e9eff6] px-3 py-1.5 text-[11px] font-bold text-[#0a3566]">
+          <span className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full bg-[#e9eff6] px-3 py-1.5 text-[11px] font-bold text-[#0a3566] sm:self-auto">
             <ShieldCheck className="h-3.5 w-3.5" /> Mode Anonim Aktif
           </span>
         )}
       </div>
 
       {/* Anonymous Composer */}
-      <form onSubmit={handleSubmit} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-        <div className="flex flex-wrap gap-1.5">
+      <form onSubmit={handleSubmit} className="space-y-3.5 rounded-3xl border border-slate-200 bg-white p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-extrabold text-[#022638]">Pilih kategori</span>
+          <span className="num text-[11px] font-semibold text-slate-400">{body.length}/500</span>
+        </div>
+
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
           {CATEGORIES.map((cat) => {
             const active = category === cat;
             return (
@@ -321,7 +324,7 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
-                className={`anim-press rounded-full px-3 py-1 text-xs font-bold ${
+                className={`anim-press shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold ${
                   active ? 'bg-[#0a3566] text-[#f7ca14]' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
@@ -338,37 +341,34 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
           value={body}
           onChange={(e) => setBody(e.target.value)}
           placeholder="unnes! Tulis curhat, pertanyaan, cari partner, info kos, atau salam anonim di sini..."
-          className="w-full rounded-xl border border-slate-300 bg-[#f8fafc] p-3.5 text-sm leading-relaxed outline-none focus:border-[#0a3566] focus:bg-white"
+          className="w-full rounded-2xl border border-slate-200 bg-[#f8fafc] p-3.5 text-sm leading-relaxed outline-none transition-colors focus:border-[#0a3566] focus:bg-white"
         />
 
         {imagePreview && (
-          <div className="relative inline-block overflow-hidden rounded-xl border border-slate-200">
-            <img src={imagePreview} alt="Pratinjau lampiran" className="max-h-40 object-contain" />
+          <div className="relative inline-block overflow-hidden rounded-2xl border border-slate-200">
+            <img src={imagePreview} alt="Pratinjau lampiran" className="max-h-44 object-contain" />
             <button
               type="button"
               onClick={() => { setImageFile(null); setImagePreview(''); }}
               aria-label="Hapus gambar"
-              className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#022638]/85 text-white"
+              className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-[#022638]/85 text-white"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-          <div className="flex items-center gap-2">
-            <label className="anim-press inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-[#0a3566] hover:bg-[#e9eff6]">
-              <ImagePlus className="h-3.5 w-3.5" />
-              <span>{imageFile ? 'Ganti foto' : 'Tambah foto'}</span>
-              <input type="file" accept="image/*" hidden onChange={handleSelectImage} />
-            </label>
-            <span className="num text-[11px] font-medium text-slate-500">{body.length}/500</span>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-3">
+          <label className="anim-press inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-bold text-[#0a3566] hover:bg-[#e9eff6]">
+            <ImagePlus className="h-4 w-4" />
+            <span>{imageFile ? 'Ganti foto' : 'Tambah foto'}</span>
+            <input type="file" accept="image/*" hidden onChange={handleSelectImage} />
+          </label>
 
           <button
             type="submit"
             disabled={sending || cooldownSec > 0 || body.trim().length < 5}
-            className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:opacity-50"
+            className="anim-press inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0a3566] px-5 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:opacity-50"
           >
             <Send className="h-3.5 w-3.5" />
             <span>
@@ -378,18 +378,18 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
         </div>
 
         <p className="text-[11px] leading-relaxed text-slate-500">
-          Identitas, email, dan akunmu <strong>tidak pernah disimpan</strong>. Jangan tulis nama lengkap, nomor HP, atau alamat pribadi orang lain.
+          Identitas, email, dan akunmu <strong>tidak pernah disimpan</strong>. Hindari mencantumkan nama lengkap, nomor HP, atau alamat pribadi orang lain.
         </p>
       </form>
 
       {/* Filter Pills */}
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
         {['Semua', ...CATEGORIES].map((cat) => (
           <button
             key={cat}
             type="button"
             onClick={() => setFilterCat(cat)}
-            className={`anim-press rounded-full px-3 py-1 text-xs font-bold ${
+            className={`anim-press shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold ${
               filterCat === cat
                 ? 'bg-[#022638] text-[#f7ca14]'
                 : 'border border-slate-200 bg-white text-slate-600 hover:border-[#0a3566]'
@@ -404,11 +404,11 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
       {loading ? (
         <p className="py-10 text-center text-xs font-semibold text-slate-500">Memuat menfess...</p>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
           Belum ada menfess di kategori ini. Jadilah yang pertama mengirim secara anonim!
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3.5">
           {filtered.map((item) => {
             const liked = likedIds.has(item.id);
             const copied = copiedId === item.id;
@@ -420,38 +420,41 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
               <article
                 id={`fess-${item.id}`}
                 key={item.id}
-                className={`space-y-3 rounded-2xl border bg-white p-4 ${
+                className={`space-y-3.5 rounded-3xl border bg-white p-4 sm:p-5 ${
                   isFocused ? 'border-[#f7ca14] ring-2 ring-[#f7ca14]/35' : 'border-slate-200'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#e9eff6] text-[11px] font-extrabold text-[#0a3566]">
+                      A
+                    </span>
+                    <span className="text-xs font-extrabold text-[#022638]">Anonim</span>
                     <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${CATEGORY_STYLE[item.category] || CATEGORY_STYLE.Random}`}>
                       {item.category}
                     </span>
-                    <span className="text-[11px] font-bold text-[#0a3566]">Anonim</span>
                     {isFocused && (
                       <span className="rounded-full bg-[#f7ca14] px-2 py-0.5 text-[10px] font-extrabold text-[#022638]">
-                        Dari tautan WA
+                        Dari WA
                       </span>
                     )}
                   </div>
-                  <span className="text-[11px] text-slate-500">{fmtDateRelative(item.created_at)}</span>
+                  <span className="shrink-0 text-[11px] text-slate-500">{fmtDateRelative(item.created_at)}</span>
                 </div>
 
-                <p className="whitespace-pre-line text-sm leading-relaxed text-[#022638]">{item.body}</p>
+                <p className="whitespace-pre-line text-[15px] leading-relaxed text-[#022638]">{item.body}</p>
 
                 {item.image_url && (
                   <img
                     src={item.image_url}
                     alt="Lampiran menfess"
                     onClick={() => setLightboxUrl(item.image_url)}
-                    className="max-h-72 w-full cursor-pointer rounded-xl border border-slate-100 bg-slate-50 object-contain"
+                    className="max-h-72 w-full cursor-pointer rounded-2xl border border-slate-100 bg-slate-50 object-contain"
                   />
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
-                  <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => handleLike(item)}
@@ -482,26 +485,26 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
                     className="anim-press inline-flex h-8 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-[11px] font-bold text-[#0a3566] hover:bg-[#e9eff6]"
                   >
                     {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                    <span>{copied ? 'Disalin' : 'Format WA'}</span>
+                    <span>{copied ? 'Disalin' : 'Salin link'}</span>
                   </button>
                 </div>
 
                 {/* Anonymous Threaded Replies */}
                 {repliesOpen && (
-                  <div className="space-y-2.5 rounded-xl border border-slate-200/80 bg-[#f8fafc] p-3">
+                  <div className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-[#f8fafc] p-3.5">
                     {replies.length === 0 ? (
                       <p className="text-[11px] text-slate-500">
                         Belum ada balasan. Tulis balasan anonim pertama di bawah!
                       </p>
                     ) : (
-                      <div className="space-y-2">
+                      <div className="space-y-2 border-l-2 border-[#0a3566]/15 pl-3">
                         {replies.map((rep, idx) => (
-                          <div key={rep.id} className="rounded-xl bg-white px-3 py-2 text-xs">
+                          <div key={rep.id} className="rounded-xl bg-white px-3 py-2 text-xs shadow-2xs">
                             <div className="mb-0.5 flex items-center justify-between text-[10px] font-bold text-slate-500">
                               <span className="text-[#0a3566]">Penjawab #{idx + 1}</span>
                               <span>{fmtDateRelative(rep.created_at)}</span>
                             </div>
-                            <p className="whitespace-pre-line text-[#022638]">{rep.body}</p>
+                            <p className="whitespace-pre-line leading-relaxed text-[#022638]">{rep.body}</p>
                           </div>
                         ))}
                       </div>
@@ -513,14 +516,14 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
                         value={replyDrafts[item.id] || ''}
                         onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
                         placeholder="Tulis balasan anonim..."
-                        className="h-9 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
+                        className="h-10 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
                       />
                       <button
                         type="submit"
                         disabled={replyBusyId === item.id || String(replyDrafts[item.id] || '').trim().length < 2}
-                        className="anim-press inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-[#0a3566] px-3.5 text-xs font-extrabold text-[#f7ca14] disabled:opacity-50"
+                        className="anim-press inline-flex h-10 shrink-0 items-center gap-1 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] disabled:opacity-50"
                       >
-                        <Send className="h-3 w-3" />
+                        <Send className="h-3.5 w-3.5" />
                         {replyBusyId === item.id ? '...' : 'Kirim'}
                       </button>
                     </form>
@@ -532,13 +535,14 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
         </div>
       )}
 
-      {lightboxUrl && (
+      {lightboxUrl && typeof document !== 'undefined' && createPortal(
         <div
           onClick={() => setLightboxUrl('')}
-          className="anim-fade fixed inset-0 z-[90] flex items-center justify-center bg-[#022638]/85 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-[#022638]/85 p-4"
         >
-          <img src={lightboxUrl} alt="Lampiran penuh" className="max-h-[85vh] max-w-full rounded-2xl object-contain" />
-        </div>
+          <img src={lightboxUrl} alt="Lampiran penuh" className="max-h-[85dvh] max-w-full rounded-2xl object-contain" />
+        </div>,
+        document.body
       )}
     </div>
   );

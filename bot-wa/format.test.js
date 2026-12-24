@@ -11,7 +11,7 @@ import {
   parseDataUrl
 } from './format.js';
 
-test('formatMenfessForWa produces exact caption with deep reply link', () => {
+test('formatMenfessForWa produces compact single-block message with only reply link', () => {
   const msg = formatMenfessForWa(
     {
       id: 'fess_abc 123',
@@ -22,11 +22,11 @@ test('formatMenfessForWa produces exact caption with deep reply link', () => {
     'https://nesstip.my.id/'
   );
 
-  assert.match(msg, /\*#UNNESFESS · Tanya\*/);
-  assert.match(msg, /unnes!/);
-  assert.match(msg, /Ada rekomendasi kos dekat Gang Mangga\?/);
-  assert.match(msg, /https:\/\/nesstip\.my\.id\/menfess\?id=fess_abc%20123/);
-  assert.match(msg, /Kirim menfess baru: https:\/\/nesstip\.my\.id\/menfess/);
+  assert.equal(
+    msg,
+    '*#UNNESFESS · Tanya* — unnes!\nAda rekomendasi kos dekat Gang Mangga?\nBalas: https://nesstip.my.id/menfess?id=fess_abc%20123'
+  );
+  assert.doesNotMatch(msg, /Kirim menfess baru/);
 });
 
 test('getMenfessReplyUrl uses default domain when empty', () => {
@@ -71,14 +71,14 @@ test('formatSnippet collapses whitespace and truncates cleanly', () => {
   assert.equal(formatSnippet('a'.repeat(100), 10), 'aaaaaaaaa…');
 });
 
-test('formatMenfessReplyForWa includes parent quote, reply text, and deep link', () => {
+test('formatMenfessReplyForWa produces compact block with quote, reply, and reply link only', () => {
   const msg = formatMenfessReplyForWa(
     { id: 'frep_1', menfess_id: 'fess_99', body: 'Setuju banget kak, di Gg Mangga murah!' },
     { id: 'fess_99', category: 'Tanya', body: 'Rekomendasi kos dekat UNNES dong' },
     'https://nesstip.my.id'
   );
-  assert.match(msg, /\*#BALAS · UNNESFESS · Tanya\*/);
-  assert.match(msg, /Membalas: "Rekomendasi kos dekat UNNES dong"/);
-  assert.match(msg, /Setuju banget kak, di Gg Mangga murah!/);
-  assert.match(msg, /https:\/\/nesstip\.my\.id\/menfess\?id=fess_99/);
+  assert.equal(
+    msg,
+    '*#BALAS · Tanya*\n> "Rekomendasi kos dekat UNNES dong"\nSetuju banget kak, di Gg Mangga murah!\nhttps://nesstip.my.id/menfess?id=fess_99'
+  );
 });

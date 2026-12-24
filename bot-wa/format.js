@@ -16,15 +16,9 @@ export function formatMenfessForWa(item, siteUrl = DEFAULT_SITE_URL) {
   const body = String(item?.body || '').trim();
 
   return [
-    `*#UNNESFESS · ${category}*`,
-    trigger,
-    '',
+    `*#UNNESFESS · ${category}* — ${trigger}`,
     body,
-    '',
-    'Balas anonim di sini:',
-    getMenfessReplyUrl(item?.id, base),
-    '',
-    `Kirim menfess baru: ${base}/menfess`
+    `Balas: ${getMenfessReplyUrl(item?.id, base)}`
   ].join('\n');
 }
 
@@ -38,19 +32,15 @@ export function formatMenfessReplyForWa(reply, parentMenfess, siteUrl = DEFAULT_
   const base = normalizeSiteUrl(siteUrl);
   const category = parentMenfess?.category || 'Random';
   const parentId = parentMenfess?.id || reply?.menfess_id || '';
-  const snippet = formatSnippet(parentMenfess?.body || '', 90);
+  const snippet = formatSnippet(parentMenfess?.body || '', 80);
   const replyBody = String(reply?.body || '').trim();
 
-  const lines = [
-    `*#BALAS · UNNESFESS · ${category}*`,
-    snippet ? `Membalas: "${snippet}"` : 'Balasan anonim baru:',
-    '',
+  return [
+    `*#BALAS · ${category}*`,
+    ...(snippet ? [`> "${snippet}"`] : []),
     replyBody,
-    '',
-    'Lihat utas & ikut balas anonim:',
     getMenfessReplyUrl(parentId, base)
-  ];
-  return lines.join('\n');
+  ].join('\n');
 }
 
 export function extractWaInviteCode(input) {
