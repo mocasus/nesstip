@@ -205,34 +205,34 @@ export function LandingView({
   const onlineDrivers = lobby.drivers.filter((d) => d.is_online !== false).length;
 
   return (
-    <div className="min-h-screen bg-[#f4f6f9] text-[#022638]">
-      {/* Dark Navy Hero Shell with Crisp Header */}
-      <div className="bg-[linear-gradient(155deg,#022638_0%,#0a3566_65%,#0d417d_100%)] text-white">
-        <header className="sticky top-0 z-30 border-b border-white/10 bg-[#022638]/85 backdrop-blur-md">
+    <div className="min-h-screen bg-[#f6f8fb] text-[#022638]">
+      {/* Bright Clean White Header + Hero (navy & gold used strictly as crisp accents) */}
+      <div className="border-b border-slate-200/80 bg-white">
+        <header className="sticky top-0 z-30 border-b border-slate-200/75 bg-white/95 backdrop-blur-md">
           <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5">
             <a href="#top" className="flex items-center gap-2.5">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white p-1 shadow-sm">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white p-1">
                 <img src="/logo-unnes-emblem.png" alt="Logo UNNES" className="h-full w-full object-contain" />
               </span>
               <span className="leading-tight">
-                <span className="block text-[17px] font-extrabold tracking-tight text-white">Nesstip</span>
-                <span className="hidden text-[10px] font-semibold text-[#f7ca14] sm:block">UNNES Sekaran</span>
+                <span className="block text-[17px] font-extrabold tracking-tight text-[#022638]">Nesstip</span>
+                <span className="hidden text-[10px] font-bold text-[#0a3566] sm:block">UNNES Sekaran</span>
               </span>
             </a>
 
-            <nav className="hidden items-center gap-7 text-sm font-medium text-blue-100/85 md:flex" aria-label="Navigasi utama">
-              <a href="#lobby" className="transition-colors hover:text-[#f7ca14]">Driver aktif</a>
-              <a href="#cara-pesan" className="transition-colors hover:text-[#f7ca14]">Cara pesan</a>
-              <a href="#verifikasi" className="transition-colors hover:text-[#f7ca14]">Verifikasi</a>
-              <a href="#tarif" className="transition-colors hover:text-[#f7ca14]">Acuan tarif</a>
+            <nav className="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex" aria-label="Navigasi utama">
+              <a href="#lobby" className="transition-colors hover:text-[#0a3566]">Driver aktif</a>
+              <a href="#cara-pesan" className="transition-colors hover:text-[#0a3566]">Cara pesan</a>
+              <a href="#verifikasi" className="transition-colors hover:text-[#0a3566]">Verifikasi</a>
+              <a href="#tarif" className="transition-colors hover:text-[#0a3566]">Acuan tarif</a>
             </nav>
 
             <div className="flex items-center gap-2">
-              <InstallPwaButton className="!border-white/25 !bg-white/10 !text-white hover:!bg-white/20" />
+              <InstallPwaButton />
               <button
                 type="button"
                 onClick={focusLogin}
-                className="anim-press h-9 rounded-full bg-[#f7ca14] px-4 text-xs font-extrabold text-[#022638] hover:bg-[#f8ce31]"
+                className="anim-press h-9 rounded-full bg-[#0a3566] px-4 text-xs font-extrabold text-white hover:bg-[#022638]"
               >
                 {isSupabaseConfigured ? 'Masuk' : 'Setup'}
               </button>
@@ -240,43 +240,43 @@ export function LandingView({
           </div>
         </header>
 
-        {/* Full-Impact Asymmetric Hero */}
-        <section id="top" className="mx-auto max-w-6xl px-5 pb-16 pt-10 lg:pb-20 lg:pt-14">
+        {/* Clean Airy Hero on White Canvas */}
+        <section id="top" className="mx-auto max-w-6xl px-5 pb-14 pt-9 lg:pb-16 lg:pt-12">
           <div className="grid items-center gap-10 lg:grid-cols-[0.98fr_1.02fr] lg:gap-12">
-            {/* Left: Strong Headline + Elevated Crisp White Login Card */}
-            <div className="anim-dialog space-y-6">
-              <div className="space-y-4">
-                <h1 className="max-w-lg text-[2.5rem] font-extrabold leading-[1.04] tracking-[-0.03em] text-white sm:text-[3.35rem]">
+            {/* Left: Crisp Dark Ink Headline + Clean Auth Box */}
+            <div className="anim-dialog space-y-5">
+              <div className="space-y-3">
+                <h1 className="max-w-lg text-[2.35rem] font-extrabold leading-[1.06] tracking-[-0.03em] text-[#022638] sm:text-[3.1rem]">
                   Antar jemput &amp; jastip kampus UNNES.
                 </h1>
-                <p className="max-w-[46ch] text-base leading-relaxed text-blue-100/90">
+                <p className="max-w-[46ch] text-base leading-relaxed text-slate-600">
                   Cek acuan ongkir dari peta Sekaran, tambah beberapa tempat jastip sekaligus, lalu bayar langsung ke driver lewat QRIS dinamis atau tunai.
                 </p>
               </div>
 
-              {/* Compact Real-Time Metrics Strip (only real values!) */}
-              <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-white">
-                  <Bike className="h-3.5 w-3.5 text-[#f7ca14]" />
-                  Anjem mulai <strong className="num text-[#f7ca14]">Rp 7.000</strong>
+              {/* Compact Single-Line Meta Pills */}
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eef3f8] px-3 py-1 text-[#0a3566]">
+                  <Bike className="h-3.5 w-3.5" />
+                  Anjem <span className="num">7rb</span>
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-white">
-                  <ShoppingBag className="h-3.5 w-3.5 text-[#f7ca14]" />
-                  Jastip mulai <strong className="num text-[#f7ca14]">Rp 6.000</strong>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff6cf] px-3 py-1 text-[#755800]">
+                  <ShoppingBag className="h-3.5 w-3.5" />
+                  Jastip <span className="num">6rb</span>
                 </span>
                 {onlineDrivers > 0 && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1.5 text-emerald-200">
-                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-emerald-700">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                     <span className="num">{onlineDrivers} driver online</span>
                   </span>
                 )}
               </div>
 
-              {/* High-Contrast White Auth Dock */}
+              {/* Clean Bordered Auth Card */}
               {isSupabaseConfigured ? (
                 <div
                   id="login-card"
-                  className="max-w-lg space-y-3.5 rounded-2xl bg-white p-5 text-[#022638] shadow-[0_24px_60px_-24px_rgba(0,0,0,0.55)]"
+                  className="max-w-lg space-y-3 rounded-2xl border border-slate-200 bg-[#f8fafc] p-4 text-[#022638]"
                 >
                   {googleEnabled && (
                     <>
@@ -284,7 +284,7 @@ export function LandingView({
                         type="button"
                         disabled={busy}
                         onClick={onGoogleLogin}
-                        className="anim-press inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-[#0a3566] px-5 text-sm font-extrabold text-white hover:bg-[#022638] disabled:opacity-60"
+                        className="anim-press inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-xl bg-[#0a3566] px-5 text-sm font-extrabold text-white hover:bg-[#022638] disabled:opacity-60"
                       >
                         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white">
                           <GoogleIcon />
@@ -310,12 +310,12 @@ export function LandingView({
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="nama@students.unnes.ac.id"
-                          className="h-11 w-full rounded-xl border border-slate-300 bg-[#f8fafc] px-4 text-sm text-[#022638] outline-none placeholder:text-slate-500 focus:border-[#0a3566] focus:bg-white sm:flex-1"
+                          className="h-11 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm text-[#022638] outline-none placeholder:text-slate-500 focus:border-[#0a3566] sm:flex-1"
                         />
                         <button
                           type="submit"
                           disabled={otpBusy || cooldownSec > 0}
-                          className="anim-press inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-[#0a3566]/25 bg-[#e9eff6] px-4 text-sm font-bold text-[#0a3566] hover:bg-[#dce6f2] disabled:opacity-50"
+                          className="anim-press inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-[#0a3566]/25 bg-white px-4 text-sm font-bold text-[#0a3566] hover:bg-[#e9eff6] disabled:opacity-50"
                         >
                           <Mail className="h-4 w-4" />
                           <span>
@@ -332,7 +332,7 @@ export function LandingView({
                             value={otpCode}
                             onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
                             placeholder="Kode OTP 6 digit"
-                            className="num h-11 w-full rounded-xl border border-slate-300 bg-[#f8fafc] px-4 text-sm tracking-[0.18em] outline-none focus:border-[#0a3566] sm:flex-1"
+                            className="num h-11 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm tracking-[0.18em] outline-none focus:border-[#0a3566] sm:flex-1"
                           />
                           <button
                             type="submit"
@@ -364,7 +364,7 @@ export function LandingView({
                   </p>
                 </div>
               ) : (
-                <div id="setup-notice" className="max-w-lg space-y-2 rounded-2xl bg-[#f7ca14] px-5 py-4 text-sm text-[#022638]">
+                <div id="setup-notice" className="max-w-lg space-y-2 rounded-2xl border border-amber-300 bg-[#fff9db] px-5 py-4 text-sm text-[#022638]">
                   <p className="font-extrabold">Menunggu koneksi Supabase</p>
                   <p className="text-xs leading-relaxed">
                     Isi <code>VITE_SUPABASE_URL</code> dan <code>VITE_SUPABASE_ANON_KEY</code> di Vercel untuk mengaktifkan login, order live, chat, dan QRIS dinamis.
@@ -373,30 +373,30 @@ export function LandingView({
               )}
 
               {error && (
-                <p className="max-w-lg rounded-xl bg-rose-500/20 px-4 py-2.5 text-sm font-medium text-rose-100">
+                <p className="max-w-lg rounded-xl bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700">
                   {error}
                 </p>
               )}
             </div>
 
-            {/* Right: Crisp Elevated Live Map Card */}
+            {/* Right: Crisp Live Map Card */}
             <div className="space-y-3">
-              <div className="overflow-hidden rounded-2xl bg-white text-[#022638] shadow-[0_28px_70px_-24px_rgba(0,0,0,0.6)]">
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
                 <div className="relative">
                   <UnnesMapPicker
                     pickup={pickup}
                     dropoff={dropoff}
                     activeTarget={activeTarget}
                     onPickPoint={handleMapPick}
-                    height={335}
+                    height={330}
                     hideTopOverlay
                   />
-                  <div className="pointer-events-none absolute left-3 top-3 z-[400] rounded-full bg-[#022638] px-3 py-1 text-[11px] font-bold text-[#f7ca14] shadow-md">
+                  <div className="pointer-events-none absolute left-3 top-3 z-[400] rounded-full bg-[#022638]/90 px-3 py-1 text-[11px] font-bold text-[#f7ca14] shadow-sm">
                     Ketuk / geser pin {activeTarget === 'pickup' ? 'A' : 'B'}
                   </div>
                 </div>
 
-                <div className="p-4">
+                <div className="border-t border-slate-200/80 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                     <div className="flex items-center gap-1 rounded-full bg-slate-100 p-0.5 text-xs font-extrabold">
                       <button
@@ -479,7 +479,7 @@ export function LandingView({
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="pr-1 text-[11px] font-semibold text-blue-200">
+                <span className="pr-1 text-[11px] font-semibold text-slate-500">
                   Pilih {activeTarget === 'pickup' ? 'A' : 'B'}:
                 </span>
                 {UNNES_SPOTS.slice(0, 7).map((spot) => (
@@ -487,7 +487,7 @@ export function LandingView({
                     key={spot.id}
                     type="button"
                     onClick={() => handleMapPick(activeTarget, spot)}
-                    className="anim-press rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#f7ca14] hover:text-[#022638]"
+                    className="anim-press rounded-full border border-slate-200 bg-[#f8fafc] px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-[#0a3566] hover:text-[#0a3566]"
                   >
                     {spot.label}
                   </button>
@@ -577,35 +577,35 @@ export function LandingView({
           </div>
 
           <div className="grid gap-5 md:grid-cols-2">
-            <div className="flex flex-col justify-between gap-5 rounded-2xl bg-[#0a3566] p-7 text-white">
-              <div className="space-y-4">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-extrabold text-[#f7ca14]">
-                  <BadgeCheck className="h-4 w-4" />
+            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#0a3566]/15 bg-[#f4f7fb] p-6">
+              <div className="space-y-3">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0a3566] px-3 py-1 text-xs font-extrabold text-white">
+                  <BadgeCheck className="h-4 w-4 text-[#f7ca14]" />
                   Terverifikasi UNNES
                 </span>
-                <h3 className="text-2xl font-extrabold leading-tight">Otomatis untuk email kampus</h3>
-                <p className="text-sm leading-relaxed text-blue-100/90">
-                  Pengguna <strong className="text-white">@students.unnes.ac.id</strong> atau{' '}
-                  <strong className="text-white">@mail.unnes.ac.id</strong> langsung menerima badge resmi kampus. Semua akun tetap mulai sebagai pemesan sampai QRIS valid diunggah di Profil.
+                <h3 className="text-xl font-extrabold text-[#022638]">Otomatis untuk email kampus</h3>
+                <p className="text-sm leading-relaxed text-slate-600">
+                  Pengguna <strong className="text-[#022638]">@students.unnes.ac.id</strong> atau{' '}
+                  <strong className="text-[#022638]">@mail.unnes.ac.id</strong> langsung menerima badge resmi kampus. Semua akun tetap mulai sebagai pemesan sampai QRIS valid diunggah di Profil.
                 </p>
               </div>
-              <div className="flex items-center gap-2 border-t border-white/15 pt-4 text-xs font-bold text-[#f7ca14]">
+              <div className="flex items-center gap-2 border-t border-[#0a3566]/10 pt-3.5 text-xs font-bold text-[#0a3566]">
                 <QrCode className="h-4 w-4" /> Aktivasi driver wajib upload QRIS
               </div>
             </div>
 
-            <div className="flex flex-col justify-between gap-5 rounded-2xl bg-[#f7ca14] p-7 text-[#022638]">
-              <div className="space-y-4">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#022638] px-3 py-1 text-xs font-extrabold text-[#f7ca14]">
+            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#f7ca14] bg-[#fffdf2] p-6">
+              <div className="space-y-3">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f7ca14] px-3 py-1 text-xs font-extrabold text-[#022638]">
                   <Award className="h-4 w-4" />
                   Rekomendasi Admin
                 </span>
-                <h3 className="text-2xl font-extrabold leading-tight">Tingkat lanjutan pilihan admin</h3>
-                <p className="text-sm leading-relaxed text-[#022638]/85">
+                <h3 className="text-xl font-extrabold text-[#022638]">Tingkat lanjutan pilihan admin</h3>
+                <p className="text-sm leading-relaxed text-slate-600">
                   Driver dapat mengajukan review dengan melengkapi No. WA, kendaraan, dan foto KTM privat. Driver berbadge emas otomatis diprioritaskan paling atas di lobby &amp; beranda.
                 </p>
               </div>
-              <div className="flex items-center gap-2 border-t border-[#022638]/15 pt-4 text-xs font-extrabold text-[#022638]">
+              <div className="flex items-center gap-2 border-t border-[#f7ca14]/50 pt-3.5 text-xs font-bold text-[#755800]">
                 <Sparkles className="h-4 w-4" /> Review manual oleh admin via bucket privat
               </div>
             </div>
@@ -627,11 +627,11 @@ export function LandingView({
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl bg-white">
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[520px] border-collapse text-left text-sm">
                 <thead>
-                  <tr className="bg-[#022638] text-xs font-bold text-blue-100">
+                  <tr className="border-b border-slate-200 bg-[#f8fafc] text-xs font-bold text-slate-600">
                     <th className="px-5 py-3.5">Area</th>
                     <th className="px-5 py-3.5">Wilayah</th>
                     <th className="px-5 py-3.5 text-right">Acuan anjem</th>
@@ -667,47 +667,47 @@ export function LandingView({
         </div>
       </section>
 
-      {/* Bottom CTA */}
-      <section className="bg-[linear-gradient(120deg,#022638_0%,#0a3566_100%)] py-14 text-white">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-5 sm:flex-row sm:items-center">
-          <div className="space-y-1.5">
-            <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-              Mulai pakai Nesstip sekarang
-            </h2>
-            <p className="text-sm text-blue-100/85">
-              Gratis tanpa biaya daftar. Pembayaran langsung ke driver yang mengantar.
-            </p>
+      {/* Clean Framed CTA Band */}
+      <section className="bg-white py-12">
+        <div className="mx-auto max-w-6xl px-5">
+          <div className="flex flex-col items-start justify-between gap-5 rounded-2xl bg-[#0a3566] px-7 py-8 text-white sm:flex-row sm:items-center sm:px-9">
+            <div className="space-y-1">
+              <h2 className="text-2xl font-extrabold tracking-tight">
+                Mulai pakai Nesstip sekarang
+              </h2>
+              <p className="text-sm text-blue-100/85">
+                Gratis tanpa biaya daftar. Pembayaran langsung ke driver yang mengantar.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={focusLogin}
+              className="anim-press inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[#f7ca14] px-5 text-sm font-extrabold text-[#022638] hover:bg-[#f8ce31]"
+            >
+              <span>{isSupabaseConfigured ? 'Masuk ke Nesstip' : 'Lihat status setup'}</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={focusLogin}
-            className="anim-press inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-[#f7ca14] px-6 text-sm font-extrabold text-[#022638] hover:bg-[#f8ce31]"
-          >
-            <span>{isSupabaseConfigured ? 'Masuk ke Nesstip' : 'Lihat status setup'}</span>
-            <ArrowRight className="h-4 w-4" />
-          </button>
         </div>
       </section>
 
-      {/* Dark Clean Footer */}
-      <footer className="border-t border-white/10 bg-[#022638] text-blue-100/80">
+      {/* Clean White Footer */}
+      <footer className="border-t border-slate-200 bg-white text-slate-500">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-5 py-7 text-xs sm:flex-row sm:items-center">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white p-0.5">
-              <img src="/logo-unnes-emblem.png" alt="Logo UNNES" className="h-full w-full object-contain" />
-            </span>
+            <img src="/logo-unnes-emblem.png" alt="Logo UNNES" className="h-7 w-7 object-contain" />
             <span>
-              <strong className="text-white">Nesstip</strong> — Komunitas mahasiswa UNNES, Sekaran, Semarang
+              <strong className="text-[#022638]">Nesstip</strong> — Komunitas mahasiswa UNNES, Sekaran, Semarang
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-5 font-medium">
-            <a href="/privacy" onClick={(e) => goLegal(e, '/privacy')} className="hover:text-[#f7ca14]">
+            <a href="/privacy" onClick={(e) => goLegal(e, '/privacy')} className="hover:text-[#0a3566]">
               Kebijakan Privasi
             </a>
-            <a href="/terms" onClick={(e) => goLegal(e, '/terms')} className="hover:text-[#f7ca14]">
+            <a href="/terms" onClick={(e) => goLegal(e, '/terms')} className="hover:text-[#0a3566]">
               Ketentuan Layanan
             </a>
-            <a href="https://github.com/mocasus/nesstip" target="_blank" rel="noreferrer" className="hover:text-[#f7ca14]">
+            <a href="https://github.com/mocasus/nesstip" target="_blank" rel="noreferrer" className="hover:text-[#0a3566]">
               GitHub
             </a>
           </div>

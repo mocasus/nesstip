@@ -357,8 +357,8 @@ export function CreateOrderModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto p-4 sm:p-5">
-          {/* 1. Service Toggle */}
-          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#f1f4f8] p-1">
+          {/* 1. Compact Inline Service Toggle */}
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#f1f4f8] p-1">
             <button
               type="button"
               onClick={() => {
@@ -366,29 +366,27 @@ export function CreateOrderModal({
                 setPickupPlaces((prev) => [prev[0] || '']);
                 setError('');
               }}
-              className={`anim-press flex flex-col items-center justify-center rounded-xl px-3 py-2 text-center ${
-                !isJastip ? 'bg-[#0a3566] text-white shadow-sm' : 'text-slate-600'
+              className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-extrabold ${
+                !isJastip ? 'bg-[#0a3566] text-white shadow-xs' : 'text-slate-600'
               }`}
             >
-              <span className="inline-flex items-center gap-1.5 text-sm font-extrabold">
-                <Bike className={`h-4 w-4 ${!isJastip ? 'text-[#f7ca14]' : ''}`} /> Anjem
-              </span>
-              <span className={`num text-[10px] font-semibold ${!isJastip ? 'text-blue-100' : 'text-slate-500'}`}>
-                Acuan {fmtRp(ANJEM_BASE_FEE)}
+              <Bike className={`h-4 w-4 shrink-0 ${!isJastip ? 'text-[#f7ca14]' : ''}`} />
+              <span>Anjem</span>
+              <span className={`num rounded px-1.5 py-0.5 text-[10px] font-bold ${!isJastip ? 'bg-white/15 text-[#f7ca14]' : 'bg-slate-200/80 text-slate-600'}`}>
+                7rb
               </span>
             </button>
             <button
               type="button"
               onClick={() => { setServiceType('jastip'); setError(''); }}
-              className={`anim-press flex flex-col items-center justify-center rounded-xl px-3 py-2 text-center ${
-                isJastip ? 'bg-[#f7ca14] text-[#022638] shadow-sm' : 'text-slate-600'
+              className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-extrabold ${
+                isJastip ? 'bg-[#f7ca14] text-[#022638] shadow-xs' : 'text-slate-600'
               }`}
             >
-              <span className="inline-flex items-center gap-1.5 text-sm font-extrabold">
-                <ShoppingBag className="h-4 w-4" /> Jastip
-              </span>
-              <span className={`num text-[10px] font-semibold ${isJastip ? 'text-[#022638]/75' : 'text-slate-500'}`}>
-                Acuan {fmtRp(JASTIP_BASE_FEE)}
+              <ShoppingBag className="h-4 w-4 shrink-0" />
+              <span>Jastip</span>
+              <span className={`num rounded px-1.5 py-0.5 text-[10px] font-bold ${isJastip ? 'bg-[#022638]/12 text-[#022638]' : 'bg-slate-200/80 text-slate-600'}`}>
+                6rb
               </span>
             </button>
           </div>

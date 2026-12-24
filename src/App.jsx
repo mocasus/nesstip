@@ -463,28 +463,24 @@ export function App() {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 sm:flex">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => { setRepeatOrder(null); setCreateType('anjem'); setCreateOpen(true); }}
-                    className="anim-press flex flex-col items-start justify-between gap-1 rounded-2xl bg-[#f7ca14] px-5 py-3.5 text-left text-[#022638] hover:bg-[#f8ce31] sm:min-w-[155px]"
+                    className="anim-press inline-flex h-11 items-center gap-2 rounded-xl bg-[#f7ca14] px-4 text-sm font-extrabold text-[#022638] hover:bg-[#f8ce31]"
                   >
-                    <Bike className="h-5 w-5" />
-                    <div>
-                      <div className="text-sm font-extrabold">Pesan anjem</div>
-                      <div className="num text-[11px] font-bold opacity-75">Mulai Rp 7.000</div>
-                    </div>
+                    <Bike className="h-4 w-4 shrink-0" />
+                    <span>Pesan anjem</span>
+                    <span className="num rounded-md bg-[#022638]/10 px-1.5 py-0.5 text-[11px] font-bold">7rb</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => { setRepeatOrder(null); setCreateType('jastip'); setCreateOpen(true); }}
-                    className="anim-press flex flex-col items-start justify-between gap-1 rounded-2xl bg-white px-5 py-3.5 text-left text-[#022638] hover:bg-blue-50 sm:min-w-[155px]"
+                    className="anim-press inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-extrabold text-[#022638] hover:bg-blue-50"
                   >
-                    <ShoppingBag className="h-5 w-5 text-[#b78900]" />
-                    <div>
-                      <div className="text-sm font-extrabold">Pesan jastip</div>
-                      <div className="num text-[11px] font-bold text-slate-500">Mulai Rp 6.000</div>
-                    </div>
+                    <ShoppingBag className="h-4 w-4 shrink-0 text-[#b78900]" />
+                    <span>Pesan jastip</span>
+                    <span className="num rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-600">6rb</span>
                   </button>
                 </div>
               </div>
