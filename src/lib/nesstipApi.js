@@ -912,3 +912,100 @@ export async function toggleFavoriteDriver(userId, driverId, shouldAdd) {
   }
   return next;
 }
+
+// Saved Places (1-tap Kos / Kampus / Warung Favorit) — DB + localStorage fallback
+function savedPlacesStorageKey(userId) {
+  return `nesstip_saved_places_${userId}`;
+}
+
+function readLocalSavedPlaces(userId) {
+  if (!userId) return [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem(savedPlacesStorageKey(userId)) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalSavedPlaces(userId, list) {
+  if (!userId) return;
+  try {
+    localStorage.setItem(savedPlacesStorageKey(userId), JSON.stringify((list || []).slice(0, 30)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function fetchSavedPlaces(userId) {
+  const local = readLocalSavedPlaces(userId);
+  if (!userId || !isSupabaseConfigured || !supabase) return local;
+  try {
+    const { data, error } = await supabase
+      .from('saved_places')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(30);
+    if (error || !Array.isArray(data)) return local;
+    writeLocalSavedPlaces(userId, data);
+    return data;
+  } catch {
+    return local;
+  }
+}
+
+export async function savePlace(userId, { label, address, area = '', lat = null, lng = null, kind = 'other' }) {
+  if (!userId) throw new Error('Masuk dulu untuk menyimpan alamat.');
+  const cleanLabel = String(label || '').trim().slice(0, 40);
+  const cleanAddress = String(address || '').trim().slice(0, 180);
+  if (!cleanLabel || !cleanAddress) {
+    throw new Error('Label dan alamat wajib diisi.');
+  }
+  const safeKind = ['home', 'campus', 'food', 'other'].includes(kind) ? kind : 'other';
+  const row = {
+    id: makeId('plc'),
+    user_id: userId,
+    label: cleanLabel,
+    address: cleanAddress,
+    area: String(area || '').trim().slice(0, 60),
+    lat: Number.isFinite(Number(lat)) && Number(lat) !== 0 ? Number(lat) : null,
+    lng: Number.isFinite(Number(lng)) && Number(lng) !== 0 ? Number(lng) : null,
+    kind: safeKind,
+    created_at: new Date().toISOString()
+  };
+
+  const current = readLocalSavedPlaces(userId);
+  writeLocalSavedPlaces(userId, [row, ...current.filter((p) => p.label.toLowerCase() !== cleanLabel.toLowerCase())]);
+
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('saved_places')
+        .insert(row)
+        .select('*')
+        .single();
+      if (!error && data) {
+        const merged = [data, ...current.filter((p) => p.id !== data.id && p.label.toLowerCase() !== cleanLabel.toLowerCase())];
+        writeLocalSavedPlaces(userId, merged);
+        return data;
+      }
+    } catch {
+      // keep local fallback before v15 SQL
+    }
+  }
+  return row;
+}
+
+export async function deleteSavedPlace(userId, placeId) {
+  if (!userId || !placeId) return;
+  const current = readLocalSavedPlaces(userId);
+  writeLocalSavedPlaces(userId, current.filter((p) => p.id !== placeId));
+  if (isSupabaseConfigured && supabase) {
+    try {
+      await supabase.from('saved_places').delete().eq('id', placeId).eq('user_id', userId);
+    } catch {
+      // ignore before v15 SQL
+    }
+  }
+}

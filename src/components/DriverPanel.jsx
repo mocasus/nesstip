@@ -3,6 +3,7 @@ import { AlertTriangle, BarChart3, Bell, BellOff, Bike, BookOpen, CalendarClock,
 import { fmtDateRelative, fmtRp, fmtSchedule, ORDER_STATUS_META, playOrderChime } from '../data/unnes';
 import { formatCooldownMmSs } from '../lib/nesstipApi';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
+import { PushToggleButton } from './PushToggleButton';
 
 export function DriverPanel({
   profile,
@@ -13,7 +14,8 @@ export function DriverPanel({
   onSelectOrder,
   onAcceptOrder,
   onToggleOnline,
-  onCreateOrder
+  onCreateOrder,
+  onToast
 }) {
   const [filter, setFilter] = useState('all');
   const [toggling, setToggling] = useState(false);
@@ -164,6 +166,7 @@ export function DriverPanel({
               <span>{soundEnabled ? 'Bunyi ON' : 'Bunyi OFF'}</span>
             </button>
           )}
+          <PushToggleButton userId={profile.id} compact onToast={onToast} />
           <button
             type="button"
             disabled={toggling || !onToggleOnline}

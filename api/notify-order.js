@@ -1,12 +1,17 @@
+import webpush from 'web-push';
+
 /**
  * Vercel Serverless Function: kirim notifikasi ke driver online saat ada order baru
- * via Email (Resend) dan/atau WhatsApp Gateway (WACatalyst / Fonnte).
+ * via Email (Resend), WhatsApp Gateway (WACatalyst / Fonnte), dan/atau Web Push PWA.
  * Aktivasi env vars di Vercel Dashboard:
  *   RESEND_API_KEY            (opsional — email notif, gratis 3.000/bulan di resend.com)
  *   NOTIFY_FROM_EMAIL         (opsional — default: Nesstip UNNES <onboarding@resend.dev>)
  *   WACATALYST_API_KEY        (opsional — WA notif via wacatalyst.cadinus.com → menu API Keys)
  *   WACATALYST_SENDER         (wajib jika pakai WACatalyst — nomor pengirim format 628...)
  *   FONNTE_TOKEN              (opsional — WA notif alternatif via fonnte.com)
+ *   VAPID_PUBLIC_KEY          (opsional — Web Push PWA background notif)
+ *   VAPID_PRIVATE_KEY         (opsional — Web Push PWA background notif)
+ *   VAPID_SUBJECT             (opsional — default: mailto:admin@nesstip.my.id)
  *   SUPABASE_URL              (wajib, atau VITE_SUPABASE_URL)
  *   SUPABASE_SERVICE_ROLE_KEY (wajib agar server bisa membaca daftar driver online secara aman)
  *   SITE_URL                  (opsional — default: https://nesstip.my.id)
@@ -32,16 +37,20 @@ export default async function handler(req, res) {
   const wacatalystKey = process.env.WACATALYST_API_KEY;
   const wacatalystSender = normalizeIdPhone(process.env.WACATALYST_SENDER || '');
   const fonnteToken = process.env.FONNTE_TOKEN;
+  const vapidPublic = (process.env.VAPID_PUBLIC_KEY || '').trim();
+  const vapidPrivate = (process.env.VAPID_PRIVATE_KEY || '').trim();
+  const vapidSubject = (process.env.VAPID_SUBJECT || 'mailto:admin@nesstip.my.id').trim();
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const fromEmail = process.env.NOTIFY_FROM_EMAIL || 'Nesstip UNNES <onboarding@resend.dev>';
   const siteUrl = (process.env.SITE_URL || 'https://nesstip.my.id').replace(/\/+$/, '');
 
   const wacatalystReady = Boolean(wacatalystKey && wacatalystSender);
-  if ((!resendKey && !wacatalystReady && !fonnteToken) || !supabaseUrl || !serviceKey) {
+  const webPushReady = Boolean(vapidPublic && vapidPrivate);
+  if ((!resendKey && !wacatalystReady && !fonnteToken && !webPushReady) || !supabaseUrl || !serviceKey) {
     return res.status(200).json({
       skipped: true,
-      reason: 'Notification env vars (WACATALYST_API_KEY + WACATALYST_SENDER / RESEND_API_KEY / FONNTE_TOKEN / SUPABASE_SERVICE_ROLE_KEY) belum diset di Vercel.'
+      reason: 'Notification env vars (WACATALYST / RESEND / VAPID / SUPABASE_SERVICE_ROLE_KEY) belum diset di Vercel.'
     });
   }
 
@@ -109,7 +118,7 @@ export default async function handler(req, res) {
     const distLabel = Number(verifiedOrder.distance_km) > 0 ? `${verifiedOrder.distance_km} km` : '';
     const cleanNote = String(verifiedOrder.item_notes || '').trim().slice(0, 180);
     const metaParts = [feeStr, payLabel, distLabel].filter(Boolean);
-    const results = { emailSent: 0, waSent: 0, errors: [] };
+    const results = { emailSent: 0, waSent: 0, pushSent: 0, errors: [] };
 
     // 1. Kirim email via Resend jika dikonfigurasi
     if (resendKey && emailRecipients.length > 0) {
@@ -266,10 +275,65 @@ export default async function handler(req, res) {
       }
     }
 
+    // 3. Kirim background Web Push PWA jika VAPID keys diset di Vercel
+    if (webPushReady && eligibleDrivers.length > 0) {
+      try {
+        webpush.setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
+        const driverIds = eligibleDrivers.map((d) => d.id).filter(Boolean);
+        const inList = driverIds.map((id) => encodeURIComponent(id)).join(',');
+        const subRes = await fetch(
+          `${supabaseUrl}/rest/v1/push_subscriptions?user_id=in.(${inList})&select=id,endpoint,p256dh,auth`,
+          {
+            headers: {
+              apikey: serviceKey,
+              Authorization: `Bearer ${serviceKey}`
+            }
+          }
+        );
+        if (subRes.ok) {
+          const subs = (await subRes.json()) || [];
+          const pushPayload = JSON.stringify({
+            title: `Order ${serviceLabel} Baru · ${feeStr}`,
+            body: `${verifiedOrder.pickup_detail} → ${verifiedOrder.dropoff_detail} (${verifiedOrder.customer_name || 'Mahasiswa UNNES'})`,
+            url: siteUrl,
+            tag: `order-${verifiedOrder.id}`
+          });
+          await Promise.all(
+            subs.map(async (s) => {
+              if (!s?.endpoint || !s?.p256dh || !s?.auth) return;
+              try {
+                await webpush.sendNotification(
+                  { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+                  pushPayload
+                );
+                results.pushSent += 1;
+              } catch (err) {
+                const code = err?.statusCode;
+                if (code === 404 || code === 410) {
+                  await fetch(
+                    `${supabaseUrl}/rest/v1/push_subscriptions?id=eq.${encodeURIComponent(s.id)}`,
+                    {
+                      method: 'DELETE',
+                      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` }
+                    }
+                  ).catch(() => {});
+                } else {
+                  results.errors.push(`WebPush: ${err?.message || code || 'error'}`);
+                }
+              }
+            })
+          );
+        }
+      } catch (err) {
+        results.errors.push(`WebPush init: ${err?.message || 'error'}`);
+      }
+    }
+
     return res.status(200).json({
-      sent: results.emailSent + results.waSent,
+      sent: results.emailSent + results.waSent + results.pushSent,
       emailSent: results.emailSent,
       waSent: results.waSent,
+      pushSent: results.pushSent,
       ...(results.errors.length ? { warnings: results.errors } : {})
     });
   } catch (err) {

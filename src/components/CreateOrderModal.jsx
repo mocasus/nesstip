@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   Bike,
+  Bookmark,
   CalendarClock,
   Check,
   ChevronDown,
@@ -28,6 +29,7 @@ import {
   UNNES_SPOTS
 } from '../data/unnes';
 import { requestCurrentPosition } from '../lib/geo';
+import { savePlace } from '../lib/nesstipApi';
 import { GeoHelpNotice } from './GeoHelpNotice';
 import { UnnesMapPicker } from './UnnesMapPicker';
 
@@ -38,6 +40,9 @@ export function CreateOrderModal({
   initialType = 'anjem',
   initialOrder = null,
   zones = DEFAULT_ZONES,
+  profile = null,
+  savedPlaces = [],
+  onSavedPlacesChange,
   onClose,
   onSubmit,
   onToast
@@ -69,6 +74,10 @@ export function CreateOrderModal({
   const [note, setNote] = useState('');
   const [scheduledEnabled, setScheduledEnabled] = useState(false);
   const [scheduledAt, setScheduledAt] = useState('');
+  const [saveChipTarget, setSaveChipTarget] = useState('pickup');
+  const [showQuickSave, setShowQuickSave] = useState(false);
+  const [quickSaveLabel, setQuickSaveLabel] = useState('');
+  const [quickSaveBusy, setQuickSaveBusy] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState('qris');
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -444,6 +453,133 @@ export function CreateOrderModal({
             ))}
           </div>
 
+          {/* 1-tap Saved Places (Kos / Kampus / Warung Favorit) */}
+          {(savedPlaces.length > 0 || profile?.id) && (
+            <div className="space-y-1.5 rounded-2xl border border-slate-200/80 bg-[#f8fafc] p-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-[#022638]">
+                  <Bookmark className="h-3.5 w-3.5 text-[#0a3566]" />
+                  <span>Alamat tersimpan</span>
+                  <div className="inline-flex rounded-lg bg-white p-0.5 text-[10px] font-bold shadow-xs">
+                    <button
+                      type="button"
+                      onClick={() => setSaveChipTarget('pickup')}
+                      className={`rounded-md px-1.5 py-0.5 ${saveChipTarget === 'pickup' ? 'bg-[#0a3566] text-[#f7ca14]' : 'text-slate-500'}`}
+                    >
+                      ke A
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSaveChipTarget('dropoff')}
+                      className={`rounded-md px-1.5 py-0.5 ${saveChipTarget === 'dropoff' ? 'bg-[#f7ca14] text-[#022638]' : 'text-slate-500'}`}
+                    >
+                      ke B
+                    </button>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickSave((v) => !v)}
+                  className="text-[10px] font-extrabold text-[#0a3566] hover:underline"
+                >
+                  {showQuickSave ? 'Tutup' : `+ Simpan titik ${saveChipTarget === 'pickup' ? 'A' : 'B'}`}
+                </button>
+              </div>
+
+              {savedPlaces.length > 0 ? (
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+                  {savedPlaces.map((sp) => (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => {
+                        const pt = {
+                          label: sp.address,
+                          area: sp.area || sp.label,
+                          lat: Number(sp.lat) || undefined,
+                          lng: Number(sp.lng) || undefined
+                        };
+                        if (saveChipTarget === 'pickup') {
+                          setPickupPlaces((prev) => prev.map((p, i) => (i === 0 ? sp.address : p)));
+                          if (pt.lat && pt.lng) {
+                            setPickup(pt);
+                            setGeocodedPickup(pt);
+                          }
+                          setSaveChipTarget('dropoff');
+                          onToast?.(`Titik A diisi: ${sp.label}`, 'success');
+                        } else {
+                          setDropoffText(sp.address);
+                          if (pt.lat && pt.lng) {
+                            setDropoff(pt);
+                            setGeocodedDropoff(pt);
+                          }
+                          onToast?.(`Titik B diisi: ${sp.label}`, 'success');
+                        }
+                        setError('');
+                      }}
+                      className="anim-press inline-flex shrink-0 items-center gap-1 rounded-full border border-[#0a3566]/15 bg-white px-2.5 py-1 text-[11px] font-bold text-[#022638] hover:border-[#0a3566] hover:bg-[#e9eff6]"
+                    >
+                      <span className="max-w-[120px] truncate">{sp.label}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                !showQuickSave && (
+                  <p className="text-[11px] text-slate-500">
+                    Belum ada alamat tersimpan — klik <strong>+ Simpan titik</strong> agar pesan berikutnya cukup 1 tap.
+                  </p>
+                )
+              )}
+
+              {showQuickSave && (
+                <div className="flex items-center gap-1.5 pt-1">
+                  <input
+                    value={quickSaveLabel}
+                    onChange={(e) => setQuickSaveLabel(e.target.value)}
+                    maxLength={40}
+                    placeholder="Nama singkat (cth: Kos, FMIPA)"
+                    className="h-8 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] outline-none focus:border-[#0a3566]"
+                  />
+                  <button
+                    type="button"
+                    disabled={quickSaveBusy}
+                    onClick={async () => {
+                      const isA = saveChipTarget === 'pickup';
+                      const addr = (isA ? (mode === 'map' ? pickup?.label : pickupPlaces[0]) : (mode === 'map' ? dropoff?.label : dropoffText)) || '';
+                      const pt = isA ? (geocodedPickup || pickup) : (geocodedDropoff || dropoff);
+                      if (!quickSaveLabel.trim() || !addr.trim()) {
+                        onToast?.('Isi nama singkat & alamat dulu.', 'warning');
+                        return;
+                      }
+                      setQuickSaveBusy(true);
+                      try {
+                        const saved = await savePlace(profile?.id, {
+                          label: quickSaveLabel,
+                          address: addr,
+                          area: pt?.area || '',
+                          lat: mode === 'map' || geocodedPickup || geocodedDropoff ? pt?.lat : null,
+                          lng: mode === 'map' || geocodedPickup || geocodedDropoff ? pt?.lng : null,
+                          kind: /kos|rumah|home/i.test(quickSaveLabel) ? 'home' : /kampus|fmipa|fbs|ft|feb|fis|fik|rektorat/i.test(quickSaveLabel) ? 'campus' : 'other'
+                        });
+                        onSavedPlacesChange?.((prev) => [saved, ...prev.filter((p) => p.id !== saved.id && p.label.toLowerCase() !== saved.label.toLowerCase())]);
+                        setQuickSaveLabel('');
+                        setShowQuickSave(false);
+                        onToast?.(`Alamat "${saved.label}" disimpan!`, 'success');
+                      } catch (err) {
+                        onToast?.(err?.message || 'Gagal menyimpan alamat.', 'error');
+                      } finally {
+                        setQuickSaveBusy(false);
+                      }
+                    }}
+                    className="anim-press inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-[#0a3566] px-2.5 text-[11px] font-extrabold text-[#f7ca14] disabled:opacity-60"
+                  >
+                    <Check className="h-3 w-3" /> Simpan
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {mode === 'manual' ? (
             <div className="space-y-2.5">
               {/* Pickup A */}
@@ -716,42 +852,7 @@ export function CreateOrderModal({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            {/* 1-tap Popular Route Templates (including Stasiun Tawang/Poncol 23-25k!) */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
-            {QUICK_ROUTE_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.id}
-                type="button"
-                onClick={() => {
-                  setServiceType(tpl.service_type);
-                  setPickupPlaces([tpl.pickup]);
-                  setDropoffText(tpl.dropoff);
-                  const matchZone = zoneList.find((z) => z.id === tpl.zone_id);
-                  if (matchZone) setZoneId(matchZone.id);
-                  const pSpot = UNNES_SPOTS.find((s) => s.label === tpl.pickup);
-                  const dSpot = UNNES_SPOTS.find((s) => s.label === tpl.dropoff);
-                  if (pSpot) {
-                    setPickup(pSpot);
-                    setGeocodedPickup(pSpot);
-                  }
-                  if (dSpot) {
-                    setDropoff(dSpot);
-                    setGeocodedDropoff(dSpot);
-                  }
-                  setMode('manual');
-                  setError('');
-                }}
-                className="anim-press inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#0a3566]/15 bg-[#f4f7fb] px-3 py-1 text-[11px] font-bold text-[#0a3566] hover:border-[#0a3566]"
-              >
-                <span>{tpl.label}</span>
-                <span className="num rounded bg-[#f7ca14] px-1 py-0.5 text-[9px] font-extrabold text-[#022638]">
-                  {tpl.tag}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          {mode === 'manual' ? (
+            {mode === 'manual' ? (
               <div ref={zoneMenuRef} className="relative">
                 <button
                   type="button"

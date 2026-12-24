@@ -9,9 +9,11 @@ import {
   uploadPrivateKtm
 } from '../lib/nesstipApi';
 import { decodeQrisFromImageFile, isValidQrisPayload } from '../lib/qris';
+import { PushToggleButton } from './PushToggleButton';
+import { SavedPlacesCard } from './SavedPlacesCard';
 import { VerificationBadges } from './VerificationBadges';
 
-export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
+export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, onUpdateProfile, onToast }) {
   const [fullName, setFullName] = useState(profile.full_name || '');
   const [phone, setPhone] = useState(profile.phone || '');
   const [vehicle, setVehicle] = useState(profile.vehicle_info || '');
@@ -491,6 +493,15 @@ export function ProfilePanel({ profile, onUpdateProfile, onToast }) {
           </div>
         )}
       </div>
+
+      <PushToggleButton userId={profile.id} onToast={onToast} />
+
+      <SavedPlacesCard
+        userId={profile.id}
+        savedPlaces={savedPlaces}
+        onChange={onSavedPlacesChange}
+        onToast={onToast}
+      />
     </div>
   );
 }

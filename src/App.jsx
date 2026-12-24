@@ -41,6 +41,7 @@ import {
   deleteAnnouncement,
   fetchFavoriteDriverIds,
   fetchInitialData,
+  fetchSavedPlaces,
   formatCooldownMmSs,
   getCancelCooldownUntilMs,
   getOrCreateProfile,
@@ -59,6 +60,7 @@ import {
   verifyEmailOtp
 } from './lib/nesstipApi';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { showLocalNotification } from './lib/push';
 
 export function App() {
   const [authReady, setAuthReady] = useState(false);
@@ -98,6 +100,7 @@ export function App() {
   const [presenceTick, setPresenceTick] = useState(() => Date.now());
   const [penaltyLeftMs, setPenaltyLeftMs] = useState(0);
   const [favoriteDriverIds, setFavoriteDriverIds] = useState([]);
+  const [savedPlaces, setSavedPlaces] = useState([]);
   const recentSeenRef = useRef({});
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
@@ -235,6 +238,10 @@ export function App() {
             if (isDriver && me.is_online !== false && row.customer_id !== me.id) {
               if (soundEnabledRef.current) playOrderChime();
               showToast(`Order baru masuk: ${row.pickup_detail} → ${row.dropoff_detail}`, 'info');
+              void showLocalNotification(
+                `Order ${row.service_type === 'jastip' ? 'Jastip' : 'Anjem'} Baru · ${fmtRp(row.total_price)}`,
+                `${row.pickup_detail} → ${row.dropoff_detail} (${row.customer_name || 'Mahasiswa UNNES'})`
+              );
             }
           }
 
@@ -255,10 +262,16 @@ export function App() {
 
           // Mutual completion confirmation toast
           if (payload.eventType === 'UPDATE' && prevOrder && row.status !== 'completed' && row.status !== 'cancelled') {
+            if (row.status !== prevOrder.status && row.customer_id === me?.id) {
+              const stLabel = ORDER_STATUS_META[row.status]?.label || row.status;
+              void showLocalNotification(`Update Pesanan: ${stLabel}`, `${row.pickup_detail} → ${row.dropoff_detail}`);
+            }
             if (row.customer_confirmed_done && !prevOrder.customer_confirmed_done && row.driver_id === me?.id) {
               showToast('Customer menekan Selesai — buka pesanan untuk konfirmasi!', 'info');
+              void showLocalNotification('Konfirmasi Pesanan Selesai', 'Customer sudah menandai pesanan selesai.');
             } else if (row.driver_confirmed_done && !prevOrder.driver_confirmed_done && row.customer_id === me?.id) {
               showToast('Driver menekan Selesai — buka pesanan untuk konfirmasi!', 'info');
+              void showLocalNotification('Konfirmasi Pesanan Selesai', 'Driver sudah menandai pesanan selesai.');
             }
           }
           if (payload.eventType === 'UPDATE' && prevOrder?.status !== 'completed' && row.status === 'completed') {
@@ -409,6 +422,7 @@ export function App() {
       return;
     }
     fetchFavoriteDriverIds(profile.id).then(setFavoriteDriverIds).catch(() => {});
+    fetchSavedPlaces(profile.id).then(setSavedPlaces).catch(() => {});
   }, [profile?.id]);
 
   // Keep profiles & orders synced when switching back to tab or device
@@ -1055,6 +1069,7 @@ export function App() {
             onSelectOrder={(o) => setSelectedOrderId(o.id)}
             onAcceptOrder={handleAcceptOrder}
             onCreateOrder={(type) => openCreateWithCheck(type)}
+            onToast={showToast}
             onToggleOnline={async (nextOnline) => {
               await handleUpdateProfile(profile.id, { is_online: nextOnline });
               showToast(nextOnline ? 'Status driver: Online.' : 'Status driver: Offline.');
@@ -1089,6 +1104,8 @@ export function App() {
         {activeTab === 'profile' && (
           <ProfilePanel
             profile={profile}
+            savedPlaces={savedPlaces}
+            onSavedPlacesChange={setSavedPlaces}
             onUpdateProfile={handleUpdateProfile}
             onToast={showToast}
           />
@@ -1100,6 +1117,9 @@ export function App() {
         initialType={createType}
         initialOrder={repeatOrder}
         zones={zones}
+        profile={profile}
+        savedPlaces={savedPlaces}
+        onSavedPlacesChange={setSavedPlaces}
         onClose={() => { setCreateOpen(false); setRepeatOrder(null); }}
         onSubmit={handleCreateOrder}
         onToast={showToast}

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nesstip-shell-v2';
+const CACHE_NAME = 'nesstip-shell-v3';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -43,5 +43,55 @@ self.addEventListener('fetch', (event) => {
         return res;
       })
       .catch(() => caches.match(req))
+  );
+});
+
+// Background Web Push notification handler (PWA)
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Nesstip UNNES',
+    body: 'Ada pembaruan pesanan baru.',
+    url: '/',
+    tag: 'nesstip-order'
+  };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      payload = { ...payload, ...parsed };
+    }
+  } catch {
+    const text = event.data?.text?.();
+    if (text) payload.body = text;
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/logo-unnes-emblem.png',
+      badge: '/logo-unnes-emblem.png',
+      vibrate: [140, 60, 140],
+      renotify: true,
+      tag: payload.tag || 'nesstip-order',
+      data: { url: payload.url || '/' }
+    })
+  );
+});
+
+// Open or focus Nesstip when user taps a push notification
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = event.notification?.data?.url || '/';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    })
   );
 });
