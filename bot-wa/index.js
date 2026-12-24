@@ -43,7 +43,7 @@ const POLL_INTERVAL_MS = Math.max(10000, Number(process.env.POLL_INTERVAL_MS || 
 const POST_BACKLOG_ON_START = String(process.env.POST_BACKLOG_ON_START || 'false').toLowerCase() === 'true';
 const MAX_POSTED_CACHE = Math.max(100, Number(process.env.MAX_POSTED_CACHE || 2000));
 const BAILEYS_LOG_LEVEL = String(process.env.BAILEYS_LOG_LEVEL || 'silent').trim();
-const NOTIFY_DRIVERS_ON_ORDER = String(process.env.NOTIFY_DRIVERS_ON_ORDER || 'true').toLowerCase() === 'true';
+const NOTIFY_DRIVERS_ON_ORDER = String(process.env.NOTIFY_DRIVERS_ON_ORDER || 'false').toLowerCase() === 'true';
 const MAX_SEND_ATTEMPTS = 3;
 
 const logger = pino({ level: BAILEYS_LOG_LEVEL });
@@ -654,7 +654,14 @@ async function startBot() {
       const statusCode = lastDisconnect?.error?.output?.statusCode;
 
       if (statusCode === DisconnectReason.loggedOut) {
-        log('WA', 'Sesi WA keluar / logout. Hapus folder bot-wa/auth_info lalu jalankan ulang untuk scan QR baru.');
+        log('WA', 'Sesi WA keluar / logout. Hapus folder bot-wa/auth_info lalu jalankan ulang dengan NOMOR KHUSUS BOT (jangan digabung RelayHub).');
+        void updateBotHeartbeat('offline');
+        stopSupabaseWatchers();
+        process.exit(1);
+      }
+
+      if (statusCode === DisconnectReason.connectionReplaced) {
+        log('WA', 'Koneksi digantikan perangkat/bot lain (mis. RelayHub di nomor yang sama). Bot berhenti agar tidak saling logout. Gunakan nomor WA terpisah.');
         void updateBotHeartbeat('offline');
         stopSupabaseWatchers();
         process.exit(1);

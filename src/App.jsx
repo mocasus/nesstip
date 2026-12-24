@@ -137,9 +137,16 @@ export function App() {
     checkGoogleAuthEnabled().then(setGoogleEnabled).catch(() => {});
 
     let mounted = true;
-    const syncSession = async (session) => {
+    let initialResolved = false;
+
+    const loadUserSession = async (session, eventName = '') => {
       if (!mounted) return;
       if (session?.user) {
+        // Avoid redundant profile/data reload on silent background token refresh
+        if (eventName === 'TOKEN_REFRESHED' && profileRef.current?.id === session.user.id) {
+          if (mounted) setAuthReady(true);
+          return;
+        }
         try {
           const prof = await getOrCreateProfile(session.user);
           if (mounted) {
@@ -149,19 +156,59 @@ export function App() {
         } catch (err) {
           if (mounted) setLoginErr(err?.message || 'Gagal memuat profil.');
         }
-      } else {
+      } else if (eventName === 'SIGNED_OUT' || (initialResolved && !profileRef.current)) {
+        // Never wipe profile on transient null during tab wake/refresh
         setProfile(null);
       }
       if (mounted) setAuthReady(true);
     };
 
-    supabase.auth.getSession().then(({ data }) => syncSession(data.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      syncSession(session);
+    supabase.auth
+      .getSession()
+      .then(({ data, error }) => {
+        initialResolved = true;
+        if (error) {
+          if (mounted) setAuthReady(true);
+          return;
+        }
+        void loadUserSession(data.session, data.session ? 'INITIAL_SESSION' : '');
+      })
+      .catch(() => {
+        initialResolved = true;
+        if (mounted) setAuthReady(true);
+      });
+
+    // Defer async DB calls outside onAuthStateChange so Supabase's auth lock never deadlocks
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        if (mounted) {
+          setProfile(null);
+          setAuthReady(true);
+        }
+        return;
+      }
+      setTimeout(() => {
+        void loadUserSession(session, event);
+      }, 0);
     });
+
+    // Keep auto-refresh healthy when user returns to an idle mobile tab / PWA
+    const onVisibility = () => {
+      if (!supabase?.auth) return;
+      if (document.visibilityState === 'visible') {
+        supabase.auth.startAutoRefresh?.();
+      } else {
+        supabase.auth.stopAutoRefresh?.();
+      }
+    };
+    if (document.visibilityState === 'visible') {
+      supabase.auth.startAutoRefresh?.();
+    }
+    document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       mounted = false;
+      document.removeEventListener('visibilitychange', onVisibility);
       sub.subscription.unsubscribe();
     };
   }, [refreshData]);
