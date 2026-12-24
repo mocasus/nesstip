@@ -181,10 +181,21 @@ export function App() {
     // Defer async DB calls outside onAuthStateChange so Supabase's auth lock never deadlocks
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') {
-        if (mounted) {
-          setProfile(null);
-          setAuthReady(true);
-        }
+        // Double-check before wiping profile in case another tab rotated the token momentarily
+        setTimeout(() => {
+          supabase.auth
+            .getSession()
+            .then(({ data }) => {
+              if (!mounted) return;
+              if (!data?.session?.user) {
+                setProfile(null);
+              }
+              setAuthReady(true);
+            })
+            .catch(() => {
+              if (mounted) setAuthReady(true);
+            });
+        }, 120);
         return;
       }
       setTimeout(() => {
@@ -192,23 +203,8 @@ export function App() {
       }, 0);
     });
 
-    // Keep auto-refresh healthy when user returns to an idle mobile tab / PWA
-    const onVisibility = () => {
-      if (!supabase?.auth) return;
-      if (document.visibilityState === 'visible') {
-        supabase.auth.startAutoRefresh?.();
-      } else {
-        supabase.auth.stopAutoRefresh?.();
-      }
-    };
-    if (document.visibilityState === 'visible') {
-      supabase.auth.startAutoRefresh?.();
-    }
-    document.addEventListener('visibilitychange', onVisibility);
-
     return () => {
       mounted = false;
-      document.removeEventListener('visibilitychange', onVisibility);
       sub.subscription.unsubscribe();
     };
   }, [refreshData]);

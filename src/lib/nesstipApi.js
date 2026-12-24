@@ -110,7 +110,8 @@ export async function verifyEmailOtp(email, token) {
 
 export async function signOutAccount() {
   if (!supabase) return;
-  await supabase.auth.signOut();
+  // scope: 'local' agar keluar di 1 perangkat tidak ikut me-logout semua HP/tab lain
+  await supabase.auth.signOut({ scope: 'local' });
 }
 
 export async function getOrCreateProfile(user) {
