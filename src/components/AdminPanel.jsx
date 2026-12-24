@@ -606,6 +606,7 @@ export function AdminPanel({
               <div className="grid gap-4 lg:grid-cols-2">
                 {approvedDrivers.map((d) => {
                   const badges = getDriverBadges(d);
+                  const doneCount = orders.filter((o) => o.driver_id === d.id && o.status === 'completed').length;
                   return (
                     <div
                       key={d.id}
@@ -624,7 +625,7 @@ export function AdminPanel({
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="truncate text-base font-extrabold text-[#022638]">{formatDisplayName(d.full_name)}</div>
                           <div className="truncate text-xs text-slate-500">{d.vehicle_info || d.email}</div>
-                          <VerificationBadges profile={d} compact className="pt-0.5" />
+                          <VerificationBadges profile={d} completedCount={doneCount} compact className="pt-0.5" />
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2">

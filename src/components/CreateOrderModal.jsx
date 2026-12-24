@@ -22,6 +22,7 @@ import {
   getZoneFee,
   parseGmapsCoords,
   POPULAR_JASTIP_SPOTS,
+  QUICK_ROUTE_TEMPLATES,
   searchUnnesPlaces,
   UNNES_SPOTS
 } from '../data/unnes';
@@ -400,6 +401,41 @@ export function CreateOrderModal({
             </button>
           </div>
 
+          {/* 1-tap Popular Route Templates (including Stasiun Tawang/Poncol 23-25k!) */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+            {QUICK_ROUTE_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => {
+                  setServiceType(tpl.service_type);
+                  setPickupPlaces([tpl.pickup]);
+                  setDropoffText(tpl.dropoff);
+                  const matchZone = zoneList.find((z) => z.id === tpl.zone_id);
+                  if (matchZone) setZoneId(matchZone.id);
+                  const pSpot = UNNES_SPOTS.find((s) => s.label === tpl.pickup);
+                  const dSpot = UNNES_SPOTS.find((s) => s.label === tpl.dropoff);
+                  if (pSpot) {
+                    setPickup(pSpot);
+                    setGeocodedPickup(pSpot);
+                  }
+                  if (dSpot) {
+                    setDropoff(dSpot);
+                    setGeocodedDropoff(dSpot);
+                  }
+                  setMode('manual');
+                  setError('');
+                }}
+                className="anim-press inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#0a3566]/15 bg-[#f4f7fb] px-3 py-1 text-[11px] font-bold text-[#0a3566] hover:border-[#0a3566]"
+              >
+                <span>{tpl.label}</span>
+                <span className="num rounded bg-[#f7ca14] px-1 py-0.5 text-[9px] font-extrabold text-[#022638]">
+                  {tpl.tag}
+                </span>
+              </button>
+            ))}
+          </div>
+
           {mode === 'manual' ? (
             <div className="space-y-2.5">
               {/* Pickup A */}
@@ -641,7 +677,42 @@ export function CreateOrderModal({
 
           {/* 3. Compact Zone Pill + Payment Switch Row */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            {mode === 'manual' ? (
+            {/* 1-tap Popular Route Templates (including Stasiun Tawang/Poncol 23-25k!) */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+            {QUICK_ROUTE_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => {
+                  setServiceType(tpl.service_type);
+                  setPickupPlaces([tpl.pickup]);
+                  setDropoffText(tpl.dropoff);
+                  const matchZone = zoneList.find((z) => z.id === tpl.zone_id);
+                  if (matchZone) setZoneId(matchZone.id);
+                  const pSpot = UNNES_SPOTS.find((s) => s.label === tpl.pickup);
+                  const dSpot = UNNES_SPOTS.find((s) => s.label === tpl.dropoff);
+                  if (pSpot) {
+                    setPickup(pSpot);
+                    setGeocodedPickup(pSpot);
+                  }
+                  if (dSpot) {
+                    setDropoff(dSpot);
+                    setGeocodedDropoff(dSpot);
+                  }
+                  setMode('manual');
+                  setError('');
+                }}
+                className="anim-press inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#0a3566]/15 bg-[#f4f7fb] px-3 py-1 text-[11px] font-bold text-[#0a3566] hover:border-[#0a3566]"
+              >
+                <span>{tpl.label}</span>
+                <span className="num rounded bg-[#f7ca14] px-1 py-0.5 text-[9px] font-extrabold text-[#022638]">
+                  {tpl.tag}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {mode === 'manual' ? (
               <div ref={zoneMenuRef} className="relative">
                 <button
                   type="button"

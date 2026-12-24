@@ -38,6 +38,7 @@ import {
   renderQrDataUrl
 } from '../lib/qris';
 import { supabase } from '../lib/supabase';
+import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { GeoHelpNotice } from './GeoHelpNotice';
 import { UnnesMapPicker } from './UnnesMapPicker';
 import { VerificationBadges } from './VerificationBadges';
@@ -109,6 +110,10 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
   const [priceCancelNote, setPriceCancelNote] = useState('');
   const [priceCancelCd, setPriceCancelCd] = useState(5);
   const [priceCancelBusy, setPriceCancelBusy] = useState(false);
+  const [confirmAction, setConfirmAction] = useState(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
+  const prevStatusRef = useRef(order?.status);
   const liveWatchRef = useRef(null);
   const lastLivePushRef = useRef(0);
   const msgInputRef = useRef(null);
@@ -121,6 +126,18 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
   const isActingDriver = isAssignedDriver || (isAdmin && !isCustomer);
   const canDrive = (profile?.driver_status === 'approved' || isAdmin) && order?.status === 'open' && !isCustomer;
   const canChat = isCustomer || isAssignedDriver || isAdmin;
+
+  useEffect(() => {
+    const prev = prevStatusRef.current;
+    prevStatusRef.current = order?.status;
+    if (order?.status === 'completed' && prev && prev !== 'completed') {
+      setCelebrate(true);
+      const t = setTimeout(() => setCelebrate(false), 3200);
+      return () => clearTimeout(t);
+    }
+    if (order?.status !== 'completed') setCelebrate(false);
+    return undefined;
+  }, [order?.id, order?.status]);
 
   useEffect(() => {
     if (!order?.id || !supabase) return undefined;
@@ -377,7 +394,47 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
     }
   };
 
+  const handleMutualComplete = async (actor) => {
+    const nextCust = actor === 'customer' ? true : Boolean(order.customer_confirmed_done);
+    const nextDrv = actor === 'driver' ? true : Boolean(order.driver_confirmed_done);
+    const bothDone = nextCust && nextDrv;
+    const patch = {
+      ...(actor === 'customer' ? { customer_confirmed_done: true } : { driver_confirmed_done: true }),
+      ...(bothDone ? { status: 'completed' } : {})
+    };
+    await onUpdateOrder(order.id, patch);
+    if (bothDone) {
+      setCelebrate(true);
+      onToast?.('Kedua pihak konfirmasi — pesanan selesai!', 'success');
+    } else {
+      onToast?.(
+        actor === 'customer'
+          ? 'Menunggu konfirmasi selesai dari driver.'
+          : 'Menunggu konfirmasi selesai dari customer.',
+        'info'
+      );
+    }
+  };
+
+  const openConfirm = (cfg) => setConfirmAction(cfg);
+
+  const runConfirmAction = async () => {
+    if (!confirmAction?.run) return;
+    setActionBusy(true);
+    try {
+      await confirmAction.run();
+      setConfirmAction(null);
+    } catch (err) {
+      onToast?.(err?.message || 'Aksi gagal diproses.', 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const driverProfileObj = order.driver_id ? profiles.find((p) => p.id === order.driver_id) : null;
+  const custConfirmed = Boolean(order.customer_confirmed_done);
+  const drvConfirmed = Boolean(order.driver_confirmed_done);
+  const showCompletedHero = order.status === 'completed';
 
   return (
     <div
@@ -479,7 +536,15 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
               <button
                 type="button"
                 disabled={accepting}
-                onClick={handleAccept}
+                onClick={() =>
+                  openConfirm({
+                    title: 'Ambil pesanan ini?',
+                    description: `${order.pickup_detail} → ${order.dropoff_detail} (${fmtRp(order.service_fee)})`,
+                    confirmLabel: 'Ya, ambil order',
+                    tone: 'navy',
+                    run: handleAccept
+                  })
+                }
                 className="anim-press inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#0a3566] px-4 text-sm font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:opacity-60"
               >
                 <Bike className="h-4 w-4" />
@@ -693,6 +758,83 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
             )}
           </div>
 
+          {/* Celebratory Completed Banner with GPU-only Confetti */}
+          {showCompletedHero && (
+            <div className="relative overflow-hidden rounded-3xl border border-emerald-200 bg-[linear-gradient(135deg,#ecfdf5_0%,#fffdf2_100%)] p-5 text-center">
+              {celebrate && (
+                <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+                  {[
+                    { left: '10%', bg: '#f7ca14', delay: '0ms' },
+                    { left: '22%', bg: '#0a3566', delay: '90ms' },
+                    { left: '35%', bg: '#10b981', delay: '40ms' },
+                    { left: '48%', bg: '#f7ca14', delay: '140ms' },
+                    { left: '61%', bg: '#0a3566', delay: '60ms' },
+                    { left: '74%', bg: '#10b981', delay: '110ms' },
+                    { left: '86%', bg: '#f7ca14', delay: '20ms' }
+                  ].map((c, idx) => (
+                    <span
+                      key={idx}
+                      className="confetti-piece"
+                      style={{ left: c.left, backgroundColor: c.bg, animationDelay: c.delay }}
+                    />
+                  ))}
+                </div>
+              )}
+              <div className="anim-pop-check mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg shadow-emerald-600/25">
+                <CheckCircle2 className="h-7 w-7" />
+              </div>
+              <h3 className="text-base font-extrabold text-[#022638]">Pesanan Selesai!</h3>
+              <p className="mt-0.5 text-xs text-slate-600">
+                Terima kasih sudah memakai Nesstip UNNES. Semoga harimu lancar!
+              </p>
+            </div>
+          )}
+
+          {/* Mutual Confirmation Banner when the OTHER party clicked Selesai */}
+          {order.status !== 'completed' && order.status !== 'cancelled' && isCustomer && drvConfirmed && !custConfirmed && (
+            <div className="space-y-2.5 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-xs text-emerald-900">
+              <p className="font-extrabold">Driver sudah menandai pesanan selesai.</p>
+              <p className="text-[11px]">Apakah kamu sudah sampai / menerima barang titipan dengan baik?</p>
+              <button
+                type="button"
+                onClick={() =>
+                  openConfirm({
+                    title: 'Konfirmasi pesanan selesai?',
+                    description: 'Pesanan akan resmi ditutup dan selesai.',
+                    confirmLabel: 'Ya, sudah selesai',
+                    tone: 'emerald',
+                    run: () => handleMutualComplete('customer')
+                  })
+                }
+                className="anim-press h-9 w-full rounded-xl bg-emerald-600 font-extrabold text-white"
+              >
+                Konfirmasi Selesai
+              </button>
+            </div>
+          )}
+
+          {order.status !== 'completed' && order.status !== 'cancelled' && isActingDriver && custConfirmed && !drvConfirmed && (
+            <div className="space-y-2.5 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-xs text-emerald-900">
+              <p className="font-extrabold">Customer sudah menandai pesanan selesai.</p>
+              <p className="text-[11px]">Konfirmasi jika pengantaran dan pembayaran sudah beres.</p>
+              <button
+                type="button"
+                onClick={() =>
+                  openConfirm({
+                    title: 'Konfirmasi pesanan selesai?',
+                    description: 'Pesanan akan resmi ditutup dan masuk hitungan selesai kamu.',
+                    confirmLabel: 'Ya, selesai',
+                    tone: 'emerald',
+                    run: () => handleMutualComplete('driver')
+                  })
+                }
+                className="anim-press h-9 w-full rounded-xl bg-emerald-600 font-extrabold text-white"
+              >
+                Konfirmasi Selesai
+              </button>
+            </div>
+          )}
+
           {/* Driver Controls — HANYA untuk driver yang bertugas (atau admin yang bukan pemesan!) */}
           {isActingDriver && order.status !== 'completed' && order.status !== 'cancelled' && (
             <div className="space-y-1.5">
@@ -705,7 +847,15 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
                 {order.status === 'accepted' && (
                   <button
                     type="button"
-                    onClick={() => onUpdateOrder(order.id, { status: 'heading' })}
+                    onClick={() =>
+                      openConfirm({
+                        title: 'Mulai jalan menuju lokasi?',
+                        description: 'Status order akan berubah menjadi Otw menuju lokasi.',
+                        confirmLabel: 'Ya, Otw',
+                        tone: 'navy',
+                        run: () => onUpdateOrder(order.id, { status: 'heading' })
+                      })
+                    }
                     className="anim-press h-10 flex-1 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-white"
                   >
                     Otw menuju lokasi
@@ -714,7 +864,15 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
                 {order.status === 'heading' && (
                   <button
                     type="button"
-                    onClick={() => onUpdateOrder(order.id, { status: 'in_progress' })}
+                    onClick={() =>
+                      openConfirm({
+                        title: 'Mulai pengantaran?',
+                        description: 'Status order akan berubah menjadi Sedang berjalan.',
+                        confirmLabel: 'Ya, sedang mengantar',
+                        tone: 'navy',
+                        run: () => onUpdateOrder(order.id, { status: 'in_progress' })
+                      })
+                    }
                     className="anim-press h-10 flex-1 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-white"
                   >
                     Sedang mengantar
@@ -723,15 +881,50 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
                 {(order.status === 'in_progress' || order.status === 'heading') && (
                   <button
                     type="button"
-                    onClick={() => onUpdateOrder(order.id, { status: 'completed' })}
-                    className="anim-press h-10 flex-1 rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white hover:bg-emerald-700"
+                    disabled={drvConfirmed}
+                    onClick={() =>
+                      openConfirm({
+                        title: 'Tandai pesanan selesai?',
+                        description: custConfirmed
+                          ? 'Customer sudah mengonfirmasi — pesanan langsung resmi selesai.'
+                          : 'Customer akan menerima dialog konfirmasi selesai untuk menutup order.',
+                        confirmLabel: 'Ya, tandai selesai',
+                        tone: 'emerald',
+                        run: () => handleMutualComplete('driver')
+                      })
+                    }
+                    className="anim-press h-10 flex-1 rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white hover:bg-emerald-700 disabled:opacity-60"
                   >
-                    <CheckCircle2 className="mr-1 inline h-4 w-4" /> Selesaikan order
+                    <CheckCircle2 className="mr-1 inline h-4 w-4" />
+                    {drvConfirmed ? 'Menunggu konfirmasi customer...' : 'Selesaikan order'}
                   </button>
                 )}
               </div>
             </div>
           )}
+
+          {/* Customer Mutual Finish Button */}
+          {isCustomer &&
+            ['accepted', 'heading', 'in_progress'].includes(order.status) &&
+            !drvConfirmed && (
+              <button
+                type="button"
+                disabled={custConfirmed}
+                onClick={() =>
+                  openConfirm({
+                    title: 'Tandai pesanan sudah selesai?',
+                    description: 'Driver akan diminta konfirmasi balik agar order resmi selesai.',
+                    confirmLabel: 'Ya, sudah selesai',
+                    tone: 'emerald',
+                    run: () => handleMutualComplete('customer')
+                  })
+                }
+                className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-800 disabled:opacity-60"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {custConfirmed ? 'Menunggu konfirmasi driver...' : 'Tandai pesanan selesai'}
+              </button>
+            )}
 
           {isCustomer && order.status === 'open' && (
             <div className="space-y-1.5">
@@ -744,7 +937,13 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
                     onToast?.('Tunggu 15 detik setelah order dibuat sebelum membatalkan.', 'warning');
                     return;
                   }
-                  onUpdateOrder(order.id, { status: 'cancelled' }).then(() => onToast?.('Pesanan dibatalkan.'));
+                  openConfirm({
+                    title: 'Batalkan pesanan ini?',
+                    description: 'Pesanan terbuka ini akan langsung dibatalkan dan hilang dari papan order driver.',
+                    confirmLabel: 'Ya, batalkan',
+                    tone: 'rose',
+                    run: () => onUpdateOrder(order.id, { status: 'cancelled' }).then(() => onToast?.('Pesanan dibatalkan.', 'warning'))
+                  });
                 }}
                 className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -855,30 +1054,82 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
 
               <div className="flex flex-wrap gap-2">
                 {isCustomer && order.payment_status !== 'paid' && order.status !== 'cancelled' && (
-                  <label className="anim-press inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#0a3566] bg-[#e9eff6] px-4 text-xs font-extrabold text-[#0a3566]">
-                    <Upload className="h-4 w-4" />
-                    {uploading ? 'Mengunggah...' : order.payment_proof_url ? 'Ganti bukti transfer' : 'Upload bukti transfer'}
-                    <input type="file" accept="image/*" hidden disabled={uploading} onChange={handleUploadProof} />
-                  </label>
+                  <>
+                    <label className="anim-press inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#0a3566] bg-[#e9eff6] px-4 text-xs font-extrabold text-[#0a3566]">
+                      <Upload className="h-4 w-4" />
+                      {uploading ? 'Mengunggah...' : order.payment_proof_url ? 'Ganti bukti transfer' : 'Upload bukti transfer'}
+                      <input type="file" accept="image/*" hidden disabled={uploading} onChange={handleUploadProof} />
+                    </label>
+                    {order.payment_status !== 'pending_verification' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openConfirm({
+                            title: 'Tandai sudah bayar langsung?',
+                            description: 'Gunakan opsi ini jika kamu menunjukkan bukti transfer langsung di HP kepada driver. Driver tetap akan mengonfirmasi lunas.',
+                            confirmLabel: 'Ya, sudah bayar',
+                            tone: 'emerald',
+                            run: () =>
+                              onUpdateOrder(order.id, {
+                                payment_status: 'pending_verification',
+                                payment_claimed_at: new Date().toISOString()
+                              }).then(() => onToast?.('Tercatat sudah bayar — tunjukkan bukti ke driver.', 'info'))
+                          })
+                        }
+                        className="anim-press inline-flex h-10 items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100"
+                      >
+                        <CheckCircle2 className="h-4 w-4" /> Sudah bayar (tunjukkan ke driver)
+                      </button>
+                    )}
+                  </>
                 )}
 
                 {isActingDriver && order.payment_status === 'pending_verification' && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => onUpdateOrder(order.id, { payment_status: 'paid' }).then(() => onToast?.('Pembayaran dikonfirmasi lunas.'))}
-                      className="anim-press inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white"
-                    >
-                      <CheckCircle2 className="h-4 w-4" /> Konfirmasi lunas
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onUpdateOrder(order.id, { payment_status: 'rejected' }).then(() => onToast?.('Bukti ditolak.'))}
-                      className="anim-press inline-flex h-10 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 text-xs font-bold text-rose-700"
-                    >
-                      <XCircle className="h-4 w-4" /> Tolak bukti
-                    </button>
-                  </>
+                  <div className="w-full space-y-2">
+                    {!order.payment_proof_url && (
+                      <p className="rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-[11px] font-semibold text-[#755800]">
+                        Customer mencentang <strong>Sudah bayar</strong> — cek bukti transfer langsung di HP customer sebelum menekan Lunas.
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openConfirm({
+                            title: 'Konfirmasi pembayaran lunas?',
+                            description: `Pastikan dana sebesar ${fmtRp(order.total_price)} sudah benar-benar masuk.`,
+                            confirmLabel: 'Ya, lunas',
+                            tone: 'emerald',
+                            run: () =>
+                              onUpdateOrder(order.id, { payment_status: 'paid' }).then(() =>
+                                onToast?.('Pembayaran dikonfirmasi lunas.', 'success')
+                              )
+                          })
+                        }
+                        className="anim-press inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white"
+                      >
+                        <CheckCircle2 className="h-4 w-4" /> Konfirmasi lunas
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openConfirm({
+                            title: 'Tolak bukti pembayaran?',
+                            description: 'Status pembayaran akan dikembalikan agar customer mengirim ulang bukti yang benar.',
+                            confirmLabel: 'Ya, tolak',
+                            tone: 'rose',
+                            run: () =>
+                              onUpdateOrder(order.id, { payment_status: 'rejected' }).then(() =>
+                                onToast?.('Bukti ditolak.', 'warning')
+                              )
+                          })
+                        }
+                        className="anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 text-xs font-bold text-rose-700"
+                      >
+                        <XCircle className="h-4 w-4" /> Tolak bukti
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
             </div>
@@ -1345,6 +1596,16 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
         </div>,
         document.body
       )}
+      <ActionConfirmDialog
+        open={Boolean(confirmAction)}
+        title={confirmAction?.title || ''}
+        description={confirmAction?.description || ''}
+        confirmLabel={confirmAction?.confirmLabel || 'Ya, lanjutkan'}
+        tone={confirmAction?.tone || 'navy'}
+        busy={actionBusy}
+        onCancel={() => !actionBusy && setConfirmAction(null)}
+        onConfirm={runConfirmAction}
+      />
     </div>
   );
 }

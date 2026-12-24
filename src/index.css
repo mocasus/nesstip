@@ -197,18 +197,68 @@
   pointer-events: none;
 }
 
-/* Toast transition */
+/* Toast transition & countdown bar */
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toastBar {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
 .nesstip-toast {
-  transition: transform 220ms var(--ease-out), opacity 180ms var(--ease-out);
-  animation: dialogIn 200ms var(--ease-out) both;
+  animation: toastIn 220ms var(--ease-out) both;
+}
+
+.toast-progress {
+  transform-origin: left center;
+  animation: toastBar 3600ms linear forwards;
+}
+
+/* Order completion celebration */
+@keyframes popCheck {
+  0% { transform: scale(0.3); opacity: 0; }
+  65% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes confettiFall {
+  0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(150px) rotate(360deg); opacity: 0; }
+}
+
+.anim-pop-check {
+  animation: popCheck 480ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.confetti-piece {
+  position: absolute;
+  top: 0;
+  width: 7px;
+  height: 11px;
+  border-radius: 2px;
+  animation: confettiFall 1450ms ease-out forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .anim-dialog,
   .anim-fade,
-  .nesstip-toast {
+  .nesstip-toast,
+  .anim-pop-check {
     animation-name: fadeIn !important;
     animation-duration: 150ms !important;
+  }
+  .toast-progress,
+  .confetti-piece {
+    animation: none !important;
   }
   .pin-pulse::after {
     animation: none !important;

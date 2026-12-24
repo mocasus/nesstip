@@ -202,6 +202,20 @@ export function App() {
             }
           }
 
+          // Mutual completion confirmation toast
+          if (payload.eventType === 'UPDATE' && prevOrder && row.status !== 'completed' && row.status !== 'cancelled') {
+            if (row.customer_confirmed_done && !prevOrder.customer_confirmed_done && row.driver_id === me?.id) {
+              showToast('Customer menekan Selesai — buka pesanan untuk konfirmasi!', 'info');
+            } else if (row.driver_confirmed_done && !prevOrder.driver_confirmed_done && row.customer_id === me?.id) {
+              showToast('Driver menekan Selesai — buka pesanan untuk konfirmasi!', 'info');
+            }
+          }
+          if (payload.eventType === 'UPDATE' && prevOrder?.status !== 'completed' && row.status === 'completed') {
+            if (row.customer_id === me?.id || row.driver_id === me?.id) {
+              showToast('Pesanan selesai! Terima kasih sudah memakai Nesstip.', 'success');
+            }
+          }
+
           return exists ? prev.map((o) => (o.id === row.id ? row : o)) : [row, ...prev];
         });
       })
@@ -786,7 +800,7 @@ export function App() {
                                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
                               </div>
                               <p className="truncate text-[11px] text-slate-500">{d.vehicle_info || 'Driver UNNES'}</p>
-                              <VerificationBadges profile={d} compact />
+                              <VerificationBadges profile={d} completedCount={d.completed_count || 0} compact />
                             </div>
                           </div>
                           <div className="shrink-0 text-right">

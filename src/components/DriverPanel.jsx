@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AlertTriangle, Bell, BellOff, Bike, BookOpen, CheckCircle2, ChevronDown, MapPin, Power, ShoppingBag } from 'lucide-react';
 import { fmtDateRelative, fmtRp, ORDER_STATUS_META, playOrderChime } from '../data/unnes';
 import { formatCooldownMmSs } from '../lib/nesstipApi';
+import { ActionConfirmDialog } from './ActionConfirmDialog';
 
 export function DriverPanel({
   profile,
@@ -17,6 +18,7 @@ export function DriverPanel({
   const [filter, setFilter] = useState('all');
   const [toggling, setToggling] = useState(false);
   const [acceptBusyId, setAcceptBusyId] = useState(null);
+  const [confirmTakeOrder, setConfirmTakeOrder] = useState(null);
   const isOnline = profile.is_online !== false;
 
   const openOrders = orders.filter(
@@ -281,14 +283,7 @@ export function DriverPanel({
                     <button
                       type="button"
                       disabled={acceptBusyId === o.id || penaltyLeftMs > 0}
-                      onClick={async () => {
-                        setAcceptBusyId(o.id);
-                        try {
-                          await onAcceptOrder(o);
-                        } finally {
-                          setAcceptBusyId(null);
-                        }
-                      }}
+                      onClick={() => setConfirmTakeOrder(o)}
                       className="anim-press h-9 rounded-xl bg-[#0a3566] px-3.5 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:cursor-not-allowed disabled:opacity-55"
                     >
                       {acceptBusyId === o.id
@@ -304,6 +299,32 @@ export function DriverPanel({
           </div>
         )}
       </section>
+
+      <ActionConfirmDialog
+        open={Boolean(confirmTakeOrder)}
+        title="Ambil pesanan ini?"
+        description={
+          confirmTakeOrder
+            ? `${confirmTakeOrder.pickup_detail} → ${confirmTakeOrder.dropoff_detail} (${fmtRp(confirmTakeOrder.service_fee)})`
+            : ''
+        }
+        confirmLabel="Ya, ambil order"
+        cancelLabel="Batal"
+        tone="navy"
+        busy={Boolean(confirmTakeOrder && acceptBusyId === confirmTakeOrder.id)}
+        onCancel={() => setConfirmTakeOrder(null)}
+        onConfirm={async () => {
+          if (!confirmTakeOrder) return;
+          const target = confirmTakeOrder;
+          setAcceptBusyId(target.id);
+          try {
+            await onAcceptOrder(target);
+            setConfirmTakeOrder(null);
+          } finally {
+            setAcceptBusyId(null);
+          }
+        }}
+      />
     </div>
   );
 }

@@ -12,7 +12,9 @@ export const UNNES_SPOTS = [
   { id: 'banaran', label: 'Banaran / Gg. Pete', area: 'Banaran', lat: -7.0558, lng: 110.3991 },
   { id: 'patemon', label: 'Patemon', area: 'Patemon', lat: -7.0616, lng: 110.3886 },
   { id: 'kalisegoro', label: 'Kalisegoro', area: 'Kalisegoro', lat: -7.0419, lng: 110.3845 },
-  { id: 'nowosari', label: 'Nowosari / Sampangan', area: 'Nowosari', lat: -7.0315, lng: 110.3972 }
+  { id: 'nowosari', label: 'Nowosari / Sampangan', area: 'Nowosari', lat: -7.0315, lng: 110.3972 },
+  { id: 'poncol', label: 'Stasiun Semarang Poncol', area: 'Stasiun', lat: -6.9737, lng: 110.4146 },
+  { id: 'tawang', label: 'Stasiun Semarang Tawang', area: 'Stasiun', lat: -6.9646, lng: 110.4278 }
 ];
 
 export const DEFAULT_ZONES = [
@@ -23,7 +25,47 @@ export const DEFAULT_ZONES = [
   { id: 'kalisegoro', name: 'Kalisegoro / Ngijo', area_group: 'Gunungpati', base_fare: 8000, jastip_fee: 9000, sort_order: 5, active: true },
   { id: 'nowosari', name: 'Nowosari / Sukorejo / Sampangan', area_group: 'Sekitar', base_fare: 10000, jastip_fee: 11000, sort_order: 6, active: true },
   { id: 'ungaran', name: 'Gunungpati Kota / Ungaran', area_group: 'Luar', base_fare: 14000, jastip_fee: 15000, sort_order: 7, active: true },
-  { id: 'tembalang', name: 'Tembalang / Banyumanik / Simpang Lima', area_group: 'Luar', base_fare: 18000, jastip_fee: 18000, sort_order: 8, active: true }
+  { id: 'tembalang', name: 'Tembalang / Banyumanik / Simpang Lima', area_group: 'Luar', base_fare: 18000, jastip_fee: 18000, sort_order: 8, active: true },
+  { id: 'stasiun', name: 'Stasiun Tawang / Stasiun Poncol', area_group: 'Stasiun', base_fare: 23000, jastip_fee: 25000, sort_order: 9, active: true }
+];
+
+export const QUICK_ROUTE_TEMPLATES = [
+  {
+    id: 'tpl-tawang',
+    label: 'Ke Stasiun Tawang',
+    tag: '23k',
+    service_type: 'anjem',
+    pickup: 'Sekaran / Gg. Mangga',
+    dropoff: 'Stasiun Semarang Tawang',
+    zone_id: 'stasiun'
+  },
+  {
+    id: 'tpl-poncol',
+    label: 'Ke Stasiun Poncol',
+    tag: '23k',
+    service_type: 'anjem',
+    pickup: 'Sekaran / Gg. Mangga',
+    dropoff: 'Stasiun Semarang Poncol',
+    zone_id: 'stasiun'
+  },
+  {
+    id: 'tpl-fmipa',
+    label: 'FMIPA ↔ Sekaran',
+    tag: '7k',
+    service_type: 'anjem',
+    pickup: 'FMIPA (D6)',
+    dropoff: 'Sekaran / Gg. Mangga',
+    zone_id: 'sekaran'
+  },
+  {
+    id: 'tpl-banaran',
+    label: 'Rektorat ↔ Banaran',
+    tag: '7k',
+    service_type: 'anjem',
+    pickup: 'Rektorat / Utama',
+    dropoff: 'Banaran / Gg. Pete',
+    zone_id: 'banaran'
+  }
 ];
 
 export const ANJEM_BASE_FEE = 7000;
