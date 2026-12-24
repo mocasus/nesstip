@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, Bell, BellOff, Bike, CheckCircle2, MapPin, Power, ShoppingBag } from 'lucide-react';
+import { AlertTriangle, Bell, BellOff, Bike, BookOpen, CheckCircle2, ChevronDown, MapPin, Power, ShoppingBag } from 'lucide-react';
 import { fmtDateRelative, fmtRp, ORDER_STATUS_META, playOrderChime } from '../data/unnes';
 import { formatCooldownMmSs } from '../lib/nesstipApi';
 
@@ -30,6 +30,28 @@ export function DriverPanel({
   );
   const myDone = orders.filter((o) => o.driver_id === profile.id && o.status === 'completed');
   const earnings = myDone.reduce((sum, o) => sum + (Number(o.service_fee) || 0), 0);
+  const [guideOpen, setGuideOpen] = useState(() => {
+    try {
+      const saved = localStorage.getItem('nesstip_driver_guide');
+      if (saved === 'closed') return false;
+      if (saved === 'open') return true;
+      return myDone.length === 0;
+    } catch {
+      return myDone.length === 0;
+    }
+  });
+
+  const toggleGuide = () => {
+    setGuideOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('nesstip_driver_guide', next ? 'open' : 'closed');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   return (
     <div className="anim-dialog space-y-6">
@@ -166,6 +188,39 @@ export function DriverPanel({
       )}
 
       <section className="space-y-3">
+        {/* Collapsible Driver Tutorial */}
+        <div className="overflow-hidden rounded-2xl border border-[#0a3566]/15 bg-white">
+          <button
+            type="button"
+            onClick={toggleGuide}
+            className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-extrabold text-[#0a3566] hover:bg-[#f8fafc]"
+          >
+            <span className="inline-flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-[#d4a400]" />
+              Cara cepat mengambil orderan
+            </span>
+            <ChevronDown className={`h-4 w-4 transition-transform ${guideOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {guideOpen && (
+            <div className="grid gap-2.5 border-t border-slate-100 bg-[#f8fafc] p-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                { n: '1', title: 'Set Online & Bunyi ON', desc: 'Aktifkan status Online agar muncul di beranda & dapat notif saat ada order masuk.' },
+                { n: '2', title: 'Cek Rute & Detail', desc: 'Lihat titik jemput/beli, tujuan, dan catatan. Klik Detail kalau mau cek peta dulu.' },
+                { n: '3', title: 'Klik Ambil Cepat', desc: 'Order langsung terkunci untukmu. Kalau kalah cepat, notif akan muncul otomatis.' },
+                { n: '4', title: 'Antar & Update Status', desc: 'Chat/WA pemesan, geser Otw → Jalan → Selesai. Jastip: isi total belanja akhir agar QRIS pas.' }
+              ].map((step) => (
+                <div key={step.n} className="space-y-1 rounded-xl border border-slate-200 bg-white p-3">
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#0a3566] text-[10px] font-extrabold text-[#f7ca14]">
+                    {step.n}
+                  </span>
+                  <div className="font-extrabold text-[#022638]">{step.title}</div>
+                  <p className="text-[11px] leading-relaxed text-slate-600">{step.desc}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-extrabold text-[#022638]">Order board UNNES</h2>
           <div className="inline-flex rounded-xl bg-[#e9eff6] p-1">

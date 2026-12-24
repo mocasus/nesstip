@@ -84,6 +84,8 @@ export function App() {
   const profileRef = useRef(profile);
   profileRef.current = profile;
   const [selectedOrderId, setSelectedOrderId] = useState(null);
+  const selectedOrderIdRef = useRef(selectedOrderId);
+  selectedOrderIdRef.current = selectedOrderId;
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [onlineCount, setOnlineCount] = useState(1);
@@ -168,15 +170,34 @@ export function App() {
         const row = payload.new;
         if (!row?.id) return;
         setOrders((prev) => {
-          const exists = prev.some((o) => o.id === row.id);
+          const prevOrder = prev.find((o) => o.id === row.id);
+          const exists = Boolean(prevOrder);
+          const me = profileRef.current;
+          const isDriver = me && (me.driver_status === 'approved' || me.role === 'admin');
+          const viewingThis = selectedOrderIdRef.current === row.id;
+
           if (!exists && payload.eventType === 'INSERT' && row.status === 'open') {
-            const me = profileRef.current;
-            const isDriver = me && (me.driver_status === 'approved' || me.role === 'admin') && me.is_online !== false;
-            if (isDriver && row.customer_id !== me.id) {
+            if (isDriver && me.is_online !== false && row.customer_id !== me.id) {
               if (soundEnabledRef.current) playOrderChime();
-              showToast(`Order baru masuk: ${row.pickup_detail} → ${row.dropoff_detail}`);
+              showToast(`Order baru masuk: ${row.pickup_detail} → ${row.dropoff_detail}`, 'info');
             }
           }
+
+          // Notify driver if an open order they're looking at was just taken by someone else or cancelled
+          if (payload.eventType === 'UPDATE' && prevOrder?.status === 'open' && isDriver && row.customer_id !== me.id) {
+            if (row.driver_id && row.driver_id !== me.id && (viewingThis || me.is_online !== false)) {
+              showToast(
+                `Yah, kalah cepat! Order "${row.pickup_detail} → ${row.dropoff_detail}" sudah diambil driver lain.`,
+                'warning'
+              );
+            } else if (row.status === 'cancelled' && viewingThis) {
+              showToast(
+                `Order "${row.pickup_detail} → ${row.dropoff_detail}" baru saja dibatalkan pemesan.`,
+                'warning'
+              );
+            }
+          }
+
           return exists ? prev.map((o) => (o.id === row.id ? row : o)) : [row, ...prev];
         });
       })

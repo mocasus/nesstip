@@ -421,6 +421,24 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
 
         {/* Scrollable body */}
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
+          {/* Alert banners when driver lost the race or order was cancelled */}
+          {!isCustomer && !isAssignedDriver && !isAdmin && order.driver_id && (
+            <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-[#fff9db] px-3.5 py-2.5 text-xs font-semibold text-[#6b5000]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <span>
+                <strong>Yah, kalah cepat!</strong> Pesanan ini sudah diambil driver lain ({order.driver_name || 'driver'}).
+              </span>
+            </div>
+          )}
+          {!isCustomer && order.status === 'cancelled' && (
+            <div className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+              <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                <strong>Pesanan dibatalkan.</strong>{' '}
+                {order.cancel_reason || 'Pemesan sudah membatalkan order ini.'}
+              </span>
+            </div>
+          )}
           {order.status !== 'cancelled' && (
             <div className="grid grid-cols-5 gap-1.5">
               {STEPS.map((s, idx) => (
