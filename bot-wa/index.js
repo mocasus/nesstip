@@ -42,6 +42,7 @@ const POLL_INTERVAL_MS = Math.max(10000, Number(process.env.POLL_INTERVAL_MS || 
 const POST_BACKLOG_ON_START = String(process.env.POST_BACKLOG_ON_START || 'false').toLowerCase() === 'true';
 const MAX_POSTED_CACHE = Math.max(100, Number(process.env.MAX_POSTED_CACHE || 2000));
 const BAILEYS_LOG_LEVEL = String(process.env.BAILEYS_LOG_LEVEL || 'silent').trim();
+const NOTIFY_DRIVERS_ON_ORDER = String(process.env.NOTIFY_DRIVERS_ON_ORDER || 'true').toLowerCase() === 'true';
 const MAX_SEND_ATTEMPTS = 3;
 
 const logger = pino({ level: BAILEYS_LOG_LEVEL });
@@ -457,6 +458,51 @@ async function pollRecentMenfess() {
   }
 }
 
+async function notifyOnlineDriversByWa(activeSock, order) {
+  if (!NOTIFY_DRIVERS_ON_ORDER || !canWriteHeartbeat || !supabase || !activeSock) return;
+  if (!order?.id || order.status !== 'open') return;
+  const key = `order_alert:${order.id}`;
+  if (postedIds.has(key)) return;
+
+  try {
+    const { data: drivers, error } = await supabase
+      .from('profiles')
+      .select('id, full_name, phone, is_online, driver_status')
+      .eq('driver_status', 'approved')
+      .eq('is_online', true)
+      .limit(30);
+    if (error || !drivers?.length) return;
+
+    const serviceLabel = order.service_type === 'jastip' ? 'Jastip' : 'Anjem';
+    const feeStr = `Rp ${Number(order.total_price || order.service_fee || 0).toLocaleString('id-ID')}`;
+    const text = [
+      `*Order ${serviceLabel} Baru — Nesstip*`,
+      `${order.pickup_detail} → ${order.dropoff_detail}`,
+      `Pemesan: ${order.customer_name || 'Mahasiswa'} · Jasa: ${feeStr}`,
+      `Cek & ambil: ${SITE_URL}`
+    ].join('\n');
+
+    let sentCount = 0;
+    for (const d of drivers) {
+      if (d.id === order.customer_id) continue;
+      let digits = String(d.phone || '').replace(/\D/g, '');
+      if (digits.startsWith('0')) digits = `62${digits.slice(1)}`;
+      if (digits.length < 10) continue;
+      try {
+        await activeSock.sendMessage(`${digits}@s.whatsapp.net`, { text });
+        sentCount += 1;
+        await sleep(2500);
+      } catch (err) {
+        log('ORDER-WA', `Gagal kirim notif ke ${digits}: ${err.message}`);
+      }
+    }
+    markPosted(key);
+    if (sentCount > 0) log('ORDER-WA', `Notif order ${order.id} terkirim ke ${sentCount} driver online.`);
+  } catch (err) {
+    log('ORDER-WA', `Gagal notif driver untuk ${order.id}: ${err.message}`);
+  }
+}
+
 function startSupabaseWatchers() {
   if (!supabase || realtimeChannel) return;
 
@@ -476,6 +522,13 @@ function startSupabaseWatchers() {
       { event: 'INSERT', schema: 'public', table: 'menfess_replies' },
       (payload) => {
         enqueueReply(payload.new);
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'orders' },
+      (payload) => {
+        void notifyOnlineDriversByWa(sock, payload.new);
       }
     )
     .subscribe((status) => {

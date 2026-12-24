@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bike,
   CheckCircle2,
   Download,
   ExternalLink,
   Eye,
+  Flag,
   LocateFixed,
   MapPin,
   MessageCircle,
@@ -27,7 +29,7 @@ import {
   PAYMENT_STATUS_META
 } from '../data/unnes';
 import { getGeoErrorInfo } from '../lib/geo';
-import { fetchOrderMessages, sendOrderMessage, uploadImage } from '../lib/nesstipApi';
+import { createOrderReport, fetchOrderMessages, sendOrderMessage, uploadImage } from '../lib/nesstipApi';
 import {
   buildDynamicQris,
   getEnvDefaultQrisPayload,
@@ -97,6 +99,10 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
   const [showWaTemplates, setShowWaTemplates] = useState(false);
   const [showProofFullscreen, setShowProofFullscreen] = useState(false);
   const [cancelWaitSec, setCancelWaitSec] = useState(0);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState('Order fiktif / troll');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportBusy, setReportBusy] = useState(false);
   const liveWatchRef = useRef(null);
   const lastLivePushRef = useRef(0);
   const msgInputRef = useRef(null);
@@ -720,8 +726,8 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
             </div>
           )}
 
-          {/* Quick Actions: WhatsApp + Templates & Repeat Order */}
-          {(waUrl || (isCustomer && onRepeatOrder && (order.status === 'completed' || order.status === 'cancelled'))) && (
+          {/* Quick Actions: WhatsApp + Templates, Repeat Order & Report */}
+          {(waUrl || (isCustomer && onRepeatOrder && (order.status === 'completed' || order.status === 'cancelled')) || (counterpartyId && counterpartyId !== profile?.id)) && (
             <div className="space-y-2">
               <div className="flex flex-wrap gap-2">
                 {waUrl && (
@@ -750,6 +756,19 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
                     className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#0a3566]/25 bg-[#e9eff6] px-3.5 text-xs font-extrabold text-[#0a3566]"
                   >
                     <RotateCcw className="h-3.5 w-3.5" /> Pesan ulang rute ini
+                  </button>
+                )}
+                {counterpartyId && counterpartyId !== profile?.id && (isCustomer || isAssignedDriver) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportReason(isCustomer ? 'Tidak merespons' : 'Order fiktif / troll');
+                      setReportDetails('');
+                      setReportOpen(true);
+                    }}
+                    className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Flag className="h-3.5 w-3.5" /> Laporkan {isCustomer ? 'driver' : 'customer'}
                   </button>
                 )}
               </div>
@@ -883,8 +902,8 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
       </div>
 
       {/* Fullscreen Proof Card to Show Directly to Driver */}
-      {showProofFullscreen && order.payment_proof_url && (
-        <div className="anim-fade fixed inset-0 z-[80] flex flex-col justify-between bg-[#022638] p-5 text-white">
+      {showProofFullscreen && order.payment_proof_url && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[120] flex flex-col justify-between bg-[#022638] p-5 text-white">
           <div className="flex items-center justify-between gap-3">
             <div>
               <span className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${payMeta.color}`}>
@@ -922,7 +941,115 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
               Tutup tampilan bukti
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Report Modal (Driver / Customer Abuse Protection) */}
+      {reportOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          onClick={() => !reportBusy && setReportOpen(false)}
+          className="fixed inset-0 z-[130] flex items-end justify-center bg-[#022638]/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setReportBusy(true);
+              try {
+                await createOrderReport({
+                  orderId: order.id,
+                  reporter: profile,
+                  reportedUserId: counterpartyId,
+                  reportedName: isCustomer ? order.driver_name : order.customer_name,
+                  reportedRole: isCustomer ? 'driver' : 'customer',
+                  reason: reportReason,
+                  details: reportDetails
+                });
+                setReportOpen(false);
+                setReportDetails('');
+                onToast?.('Laporan terkirim ke Admin Nesstip untuk ditinjau.', 'success');
+              } catch (err) {
+                onToast?.(err?.message || 'Gagal mengirim laporan. Jalankan migrate_v10_reports.sql dulu.', 'error');
+              } finally {
+                setReportBusy(false);
+              }
+            }}
+            className="w-full max-w-md space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="flex items-center gap-2 text-base font-extrabold">
+                  <Flag className="h-4 w-4 text-rose-600" />
+                  Laporkan {isCustomer ? 'driver' : 'customer'}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Terlapor: <strong>{isCustomer ? order.driver_name : order.customer_name}</strong> · hanya dilihat Admin.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReportOpen(false)}
+                aria-label="Tutup form laporan"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                'Order fiktif / troll',
+                'Tidak merespons',
+                'Salah tarif / curang',
+                'Bukti bayar palsu',
+                'Perilaku tidak sopan',
+                'Lainnya'
+              ].map((reason) => (
+                <button
+                  key={reason}
+                  type="button"
+                  onClick={() => setReportReason(reason)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-bold ${
+                    reportReason === reason
+                      ? 'bg-rose-600 text-white'
+                      : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-rose-50'
+                  }`}
+                >
+                  {reason}
+                </button>
+              ))}
+            </div>
+
+            <textarea
+              rows={3}
+              maxLength={800}
+              value={reportDetails}
+              onChange={(e) => setReportDetails(e.target.value)}
+              placeholder="Ceritakan kronologi singkat agar admin mudah mengecek (percakapan order ikut bisa diperiksa admin)..."
+              className="w-full rounded-2xl border border-slate-300 bg-[#f8fafc] p-3 text-xs outline-none focus:border-rose-500 focus:bg-white"
+            />
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={reportBusy}
+                onClick={() => setReportOpen(false)}
+                className="h-10 flex-1 rounded-xl border border-slate-200 text-xs font-bold text-slate-600"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={reportBusy}
+                className="anim-press h-10 flex-1 rounded-xl bg-rose-600 text-xs font-extrabold text-white hover:bg-rose-700 disabled:opacity-60"
+              >
+                {reportBusy ? 'Mengirim...' : 'Kirim laporan'}
+              </button>
+            </div>
+          </form>
+        </div>,
+        document.body
       )}
     </div>
   );

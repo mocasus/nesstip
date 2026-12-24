@@ -315,6 +315,18 @@ export async function createOrder(payload) {
     supabase.from('orders').insert(p).select('*').single()
   );
   if (res.error) throw res.error;
+
+  // Trigger non-blocking server email notification to online drivers (no-op jika RESEND_API_KEY belum diset)
+  try {
+    fetch('/api/notify-order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order: res.data })
+    }).catch(() => {});
+  } catch {
+    // ignore background notify error
+  }
+
   return res.data;
 }
 
@@ -692,4 +704,56 @@ export async function getSignedKtmUrl(path) {
   const { data, error } = await supabase.storage.from('driver-ktm').createSignedUrl(path, 3600);
   if (error) return '';
   return data?.signedUrl || '';
+}
+
+export async function createOrderReport({
+  orderId,
+  reporter,
+  reportedUserId,
+  reportedName,
+  reportedRole,
+  reason,
+  details = ''
+}) {
+  requireSupabase();
+  const row = {
+    id: makeId('rep'),
+    order_id: orderId || null,
+    reporter_id: reporter.id,
+    reporter_name: reporter.full_name || reporter.email || 'Pengguna',
+    reported_user_id: reportedUserId || null,
+    reported_name: reportedName || 'Pengguna',
+    reported_role: reportedRole || '',
+    reason: String(reason || '').trim().slice(0, 80),
+    details: String(details || '').trim().slice(0, 800),
+    status: 'open',
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  };
+  const { data, error } = await supabase.from('order_reports').insert(row).select('*').single();
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchOrderReports() {
+  if (!isSupabaseConfigured || !supabase) return [];
+  const { data, error } = await supabase
+    .from('order_reports')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error) return [];
+  return data || [];
+}
+
+export async function updateOrderReport(reportId, patch) {
+  requireSupabase();
+  const { data, error } = await supabase
+    .from('order_reports')
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('id', reportId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
 }
