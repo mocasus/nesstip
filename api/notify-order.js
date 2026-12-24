@@ -60,7 +60,7 @@ export default async function handler(req, res) {
   try {
     // Verifikasi order benar-benar ada & masih terbuka di database (cegah spam/spoof payload)
     const orderRes = await fetch(
-      `${supabaseUrl}/rest/v1/orders?id=eq.${encodeURIComponent(order.id)}&status=eq.open&select=id,customer_id,customer_name,service_type,pickup_detail,dropoff_detail,item_notes,total_price,service_fee&limit=1`,
+      `${supabaseUrl}/rest/v1/orders?id=eq.${encodeURIComponent(order.id)}&status=eq.open&select=id,customer_id,customer_name,service_type,pickup_detail,dropoff_detail,item_notes,distance_km,payment_method,total_price,service_fee&limit=1`,
       {
         headers: {
           apikey: serviceKey,
@@ -103,29 +103,62 @@ export default async function handler(req, res) {
     )].slice(0, 50);
 
     const serviceLabel = verifiedOrder.service_type === 'jastip' ? 'Jastip' : 'Anjem';
+    const isJastip = verifiedOrder.service_type === 'jastip';
     const feeStr = `Rp ${Number(verifiedOrder.total_price || verifiedOrder.service_fee || 0).toLocaleString('id-ID')}`;
+    const payLabel = verifiedOrder.payment_method === 'qris' ? 'QRIS Dinamis' : 'Tunai (COD)';
+    const distLabel = Number(verifiedOrder.distance_km) > 0 ? `${verifiedOrder.distance_km} km` : '';
+    const cleanNote = String(verifiedOrder.item_notes || '').trim().slice(0, 180);
+    const metaParts = [feeStr, payLabel, distLabel].filter(Boolean);
     const results = { emailSent: 0, waSent: 0, errors: [] };
 
     // 1. Kirim email via Resend jika dikonfigurasi
     if (resendKey && emailRecipients.length > 0) {
-      const subject = `[Nesstip] Order ${serviceLabel} baru: ${verifiedOrder.pickup_detail} → ${verifiedOrder.dropoff_detail}`;
+      const subject = `Order ${serviceLabel} baru · ${verifiedOrder.pickup_detail} → ${verifiedOrder.dropoff_detail}`;
       const html = `
-        <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;color:#022638">
-          <div style="display:inline-block;background:#0a3566;color:#f7ca14;font-weight:800;font-size:12px;padding:4px 10px;border-radius:999px;margin-bottom:12px">
-            Order ${escHtml(serviceLabel)} Baru
+        <div style="font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;background:#f8fafc;padding:20px">
+          <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden;color:#022638">
+            <div style="background:#0a3566;padding:18px 22px;color:#ffffff">
+              <div style="display:inline-block;background:#f7ca14;color:#022638;font-weight:800;font-size:11px;letter-spacing:0.03em;padding:3px 10px;border-radius:999px;margin-bottom:8px">
+                Order ${escHtml(serviceLabel)} Baru · Nesstip
+              </div>
+              <div style="font-size:17px;font-weight:800;line-height:1.35">
+                ${escHtml(verifiedOrder.pickup_detail)} &rarr; ${escHtml(verifiedOrder.dropoff_detail)}
+              </div>
+            </div>
+
+            <div style="padding:20px 22px;font-size:13px;line-height:1.6">
+              <table role="presentation" style="width:100%;border-collapse:collapse;margin-bottom:14px">
+                <tr>
+                  <td style="padding:4px 0;color:#64748b;width:110px">A · Jemput</td>
+                  <td style="padding:4px 0;font-weight:700;color:#022638">${escHtml(verifiedOrder.pickup_detail)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:4px 0;color:#64748b">B · Tujuan</td>
+                  <td style="padding:4px 0;font-weight:700;color:#022638">${escHtml(verifiedOrder.dropoff_detail)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:4px 0;color:#64748b">Pemesan</td>
+                  <td style="padding:4px 0;font-weight:700;color:#022638">${escHtml(verifiedOrder.customer_name || 'Mahasiswa UNNES')}</td>
+                </tr>
+                <tr>
+                  <td style="padding:4px 0;color:#64748b">Acuan jasa</td>
+                  <td style="padding:4px 0;font-weight:800;color:#0a3566">${escHtml(metaParts.join(' · '))}</td>
+                </tr>
+              </table>
+
+              ${cleanNote ? `<div style="background:#f5f7fa;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin-bottom:16px;color:#334155"><strong>Catatan:</strong> ${escHtml(cleanNote)}</div>` : ''}
+
+              <a href="${escHtml(siteUrl)}" style="display:inline-block;background:#0a3566;color:#f7ca14;text-decoration:none;font-weight:800;font-size:13px;padding:11px 20px;border-radius:12px">
+                Buka &amp; Ambil Order
+              </a>
+
+              <div style="margin-top:16px;padding-top:14px;border-top:1px solid #f1f5f9;font-size:11px;color:#64748b;line-height:1.55">
+                <strong>Cara cepat:</strong> masuk tab <strong>Driver</strong> &rarr; klik <strong>Ambil</strong> &rarr; update status <strong>Otw &rarr; Jalan &rarr; Selesai</strong>.
+                ${isJastip ? ' Untuk jastip, isi total belanja akhir agar nominal QRIS otomatis menyesuaikan.' : ''}
+                <br/>Sedang istirahat? Ubah status ke <strong>Offline</strong> di tab Driver agar notifikasi berhenti.
+              </div>
+            </div>
           </div>
-          <h2 style="margin:0 0 8px;font-size:18px">${escHtml(verifiedOrder.pickup_detail)} &rarr; ${escHtml(verifiedOrder.dropoff_detail)}</h2>
-          <p style="margin:0 0 12px;font-size:14px;color:#475569">
-            Pemesan: <strong>${escHtml(verifiedOrder.customer_name || 'Mahasiswa UNNES')}</strong><br/>
-            Acuan jasa: <strong>${escHtml(feeStr)}</strong>
-            ${verifiedOrder.item_notes ? `<br/>Catatan: ${escHtml(String(verifiedOrder.item_notes).slice(0, 200))}` : ''}
-          </p>
-          <a href="${escHtml(siteUrl)}" style="display:inline-block;background:#0a3566;color:#f7ca14;text-decoration:none;font-weight:800;font-size:14px;padding:10px 18px;border-radius:12px">
-            Cek &amp; Ambil Order di Nesstip
-          </a>
-          <p style="margin:18px 0 0;font-size:11px;color:#94a3b8">
-            Matikan status Online di tab Driver jika sedang tidak ingin menerima notifikasi.
-          </p>
         </div>
       `;
 
@@ -153,19 +186,23 @@ export default async function handler(req, res) {
     // 2. Kirim notif WhatsApp via WACatalyst (prioritas utama) atau Fonnte
     if ((wacatalystReady || fonnteToken) && waRecipients.length > 0) {
       const waLines = [
-        `*ORDER ${serviceLabel.toUpperCase()} BARU — NESSTIP*`,
-        `${verifiedOrder.pickup_detail} → ${verifiedOrder.dropoff_detail}`,
-        `Pemesan: ${verifiedOrder.customer_name || 'Mahasiswa UNNES'}`,
-        `Acuan jasa: ${feeStr}`,
-        verifiedOrder.item_notes ? `Catatan: ${String(verifiedOrder.item_notes).slice(0, 180)}` : '',
+        `*Order ${serviceLabel} Baru · Nesstip*`,
         '',
-        'Cara ambil order:',
-        `1. Buka ${siteUrl}`,
-        '2. Masuk tab Driver → klik Ambil',
-        '3. Chat/WA pemesan & update Otw → Jalan → Selesai',
+        `*${isJastip ? 'A · Beli' : 'A · Jemput'}:* ${verifiedOrder.pickup_detail}`,
+        `*B · Tujuan:* ${verifiedOrder.dropoff_detail}`,
+        `*Pemesan:* ${verifiedOrder.customer_name || 'Mahasiswa UNNES'}`,
+        `*Acuan jasa:* ${metaParts.join(' · ')}`,
+        cleanNote ? `*Catatan:* ${cleanNote}` : null,
         '',
-        '_Set Offline di tab Driver jika sedang tidak menerima order._'
-      ].filter((line) => line !== null && line !== undefined);
+        `*Ambil order:* ${siteUrl}`,
+        '',
+        'Cara cepat:',
+        '1. Buka tab *Driver* lalu klik *Ambil*',
+        '2. Chat pemesan & update *Otw → Jalan → Selesai*',
+        isJastip ? '3. Isi total belanja akhir agar nominal QRIS otomatis pas' : null,
+        '',
+        '_Sedang istirahat? Ubah status ke Offline di tab Driver._'
+      ].filter((line) => line !== null);
       const waMsg = waLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
       if (wacatalystReady) {

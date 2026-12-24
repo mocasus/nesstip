@@ -83,11 +83,12 @@ test('formatDriverOrderAlertForWa includes route, fee, link, and take-order tuto
     },
     'https://nesstip.my.id'
   );
-  assert.match(msg, /\*Order Jastip Baru — Nesstip\*/);
-  assert.match(msg, /Gacoan Sekaran → FMIPA \(D6\)/);
-  assert.match(msg, /Cara ambil:/);
-  assert.match(msg, /1\. Buka link & masuk tab Driver/);
-  assert.match(msg, /4\. Jastip: isi total belanja akhir agar QRIS pas/);
+  assert.match(msg, /\*Order Jastip Baru · Nesstip\*/);
+  assert.match(msg, /\*A · Beli:\* Gacoan Sekaran/);
+  assert.match(msg, /\*B · Tujuan:\* FMIPA \(D6\)/);
+  assert.match(msg, /\*Ambil order:\* https:\/\/nesstip\.my\.id/);
+  assert.match(msg, /1\. Buka tab \*Driver\* lalu klik \*Ambil\*/);
+  assert.match(msg, /3\. Isi total belanja akhir agar nominal QRIS pas/);
 });
 
 test('formatMenfessReplyForWa produces compact block with quote, reply, and reply link only', () => {

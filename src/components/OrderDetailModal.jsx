@@ -54,33 +54,33 @@ function getQuickTemplates({ isCustomer, isJastip }) {
   if (isCustomer) {
     return isJastip
       ? [
-          'Halo kak, boleh minta update pesanan jastip?',
-          'Boleh info total akhirnya kak?',
-          'Sudah saya transfer via QRIS ya',
-          'Titik antar persisnya dekat...',
-          'Terima kasih banyak kak!'
+          'Halo kak, pesanan jastipnya sudah diproses?',
+          'Boleh info total akhirnya ya kak?',
+          'Sudah saya transfer via QRIS ya kak',
+          'Patokan titik antar di dekat...',
+          'Makasih banyak ya kak!'
         ]
       : [
           'Halo kak, saya sudah di titik jemput ya',
-          'Titik persisnya dekat...',
-          'Sudah saya transfer via QRIS ya',
-          'Maaf sebentar lagi turun/keluar ya',
-          'Terima kasih banyak kak!'
+          'Patokan posisi saya di dekat...',
+          'Sudah saya transfer via QRIS ya kak',
+          'Sebentar ya kak, lagi jalan keluar',
+          'Makasih banyak ya kak!'
         ];
   }
   return isJastip
     ? [
-        'Order diterima! Pesanan jastip sedang aku belikan ya',
-        'Maaf salah satu menu habis, mau diganti apa?',
-        'Sudah dibeli, total akhir sudah aku update di aplikasi ya',
-        'Otw antar ke lokasimu sekarang',
-        'Sudah sampai titik antar, terima kasih!'
+        'Siap kak, order diterima — lagi aku belikan ya',
+        'Kak, salah satu item habis. Mau ganti apa?',
+        'Sudah dibeli ya kak, total akhir sudah aku update',
+        'Otw antar ke lokasimu sekarang ya',
+        'Sudah sampai titik antar ya kak, makasih!'
       ]
     : [
-        'Order diterima! Aku otw ke titik jemput ya',
-        'Sudah sampai titik jemput, posisimu di mana?',
-        'Maaf agak ramai/macet, tunggu sebentar ya',
-        'Sudah sampai tujuan, terima kasih!'
+        'Siap kak, order diterima — aku otw jemput ya',
+        'Sudah sampai titik jemput kak, posisinya di mana?',
+        'Maaf agak ramai di jalan, tunggu sebentar ya',
+        'Sudah sampai tujuan ya kak, makasih!'
       ];
 }
 

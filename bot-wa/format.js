@@ -45,22 +45,27 @@ export function formatMenfessReplyForWa(reply, parentMenfess, siteUrl = DEFAULT_
 
 export function formatDriverOrderAlertForWa(order, siteUrl = DEFAULT_SITE_URL) {
   const base = normalizeSiteUrl(siteUrl);
-  const serviceLabel = order?.service_type === 'jastip' ? 'Jastip' : 'Anjem';
+  const isJastip = order?.service_type === 'jastip';
+  const serviceLabel = isJastip ? 'Jastip' : 'Anjem';
   const feeStr = `Rp ${Number(order?.total_price || order?.service_fee || 0).toLocaleString('id-ID')}`;
   const pickup = String(order?.pickup_detail || '-').trim();
   const dropoff = String(order?.dropoff_detail || '-').trim();
   const customer = String(order?.customer_name || 'Mahasiswa').trim();
+  const note = String(order?.item_notes || '').trim().slice(0, 160);
 
   return [
-    `*Order ${serviceLabel} Baru — Nesstip*`,
-    `${pickup} → ${dropoff}`,
-    `Pemesan: ${customer} · Jasa: ${feeStr}`,
-    `Cek & ambil: ${base}`,
-    'Cara ambil:',
-    '1. Buka link & masuk tab Driver',
-    '2. Cek detail / peta, lalu klik *Ambil*',
-    '3. Chat pemesan & update Otw → Jalan → Selesai',
-    '4. Jastip: isi total belanja akhir agar QRIS pas'
+    `*Order ${serviceLabel} Baru · Nesstip*`,
+    `*${isJastip ? 'A · Beli' : 'A · Jemput'}:* ${pickup}`,
+    `*B · Tujuan:* ${dropoff}`,
+    `*Pemesan:* ${customer} · *Jasa:* ${feeStr}`,
+    ...(note ? [`*Catatan:* ${note}`] : []),
+    '',
+    `*Ambil order:* ${base}`,
+    '1. Buka tab *Driver* lalu klik *Ambil*',
+    '2. Chat pemesan & update *Otw → Jalan → Selesai*',
+    ...(isJastip ? ['3. Isi total belanja akhir agar nominal QRIS pas'] : []),
+    '',
+    '_Ubah status ke Offline di tab Driver jika sedang istirahat._'
   ].join('\n');
 }
 
