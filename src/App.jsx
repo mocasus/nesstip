@@ -34,11 +34,14 @@ import {
 } from './data/unnes';
 import {
   acceptOrder,
+  applyCancelPenalty,
   checkGoogleAuthEnabled,
   createAnnouncement,
   createOrder,
   deleteAnnouncement,
   fetchInitialData,
+  formatCooldownMmSs,
+  getCancelCooldownUntilMs,
   getOrCreateProfile,
   isRecentlyOnline,
   ONLINE_GRACE_MS,
@@ -86,6 +89,7 @@ export function App() {
   const [onlineCount, setOnlineCount] = useState(1);
   const [livePresenceIds, setLivePresenceIds] = useState(() => new Set());
   const [presenceTick, setPresenceTick] = useState(() => Date.now());
+  const [penaltyLeftMs, setPenaltyLeftMs] = useState(0);
   const recentSeenRef = useRef({});
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
@@ -410,14 +414,55 @@ export function App() {
     showToast(nextVal ? 'Notifikasi suara order aktif.' : 'Notifikasi suara dimatikan.');
   }, [showToast]);
 
+  // Live ticker for cancel sanction cooldown (only active while > 0)
+  useEffect(() => {
+    const checkLeft = () => {
+      if (!profile) return 0;
+      return Math.max(0, getCancelCooldownUntilMs(profile) - Date.now());
+    };
+    const initial = checkLeft();
+    setPenaltyLeftMs(initial);
+    if (initial <= 0) return undefined;
+    const t = setInterval(() => {
+      const left = checkLeft();
+      setPenaltyLeftMs(left);
+      if (left <= 0) clearInterval(t);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [profile?.id, profile?.cancel_cooldown_until, profile?.cancel_penalty_count]);
+
+  const openCreateWithCheck = useCallback((type, repeat = null) => {
+    const left = profile ? Math.max(0, getCancelCooldownUntilMs(profile) - Date.now()) : 0;
+    if (left > 0) {
+      showToast(`Kamu masih dalam jeda sanksi batal (${formatCooldownMmSs(left)} lagi).`, 'warning');
+      return;
+    }
+    setRepeatOrder(repeat);
+    setCreateType(type);
+    setCreateOpen(true);
+  }, [profile, showToast]);
+
+  const handleApplyCancelPenalty = useCallback(async (roleKey) => {
+    if (!profile) return;
+    const { updated, untilMs } = await applyCancelPenalty(profile, roleKey);
+    if (updated) {
+      setProfiles((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      setProfile(updated);
+    }
+    setPenaltyLeftMs(Math.max(0, untilMs - Date.now()));
+  }, [profile]);
+
   const handleRepeatOrder = useCallback((order) => {
     setSelectedOrderId(null);
-    setCreateType(order.service_type || 'anjem');
-    setRepeatOrder(order);
-    setCreateOpen(true);
-  }, []);
+    openCreateWithCheck(order.service_type || 'anjem', order);
+  }, [openCreateWithCheck]);
 
   const handleAcceptOrder = async (order) => {
+    const left = Math.max(0, getCancelCooldownUntilMs(profile) - Date.now());
+    if (left > 0) {
+      showToast(`Kamu masih dalam jeda sanksi batal (${formatCooldownMmSs(left)} lagi).`, 'warning');
+      return;
+    }
     if (order.customer_id === profile.id) {
       showToast('Kamu tidak bisa mengambil pesanan sendiri.', 'error');
       return;
@@ -625,7 +670,7 @@ export function App() {
                 <div className="grid w-full grid-cols-2 gap-2.5 sm:w-auto sm:flex sm:flex-nowrap">
                   <button
                     type="button"
-                    onClick={() => { setRepeatOrder(null); setCreateType('anjem'); setCreateOpen(true); }}
+                    onClick={() => openCreateWithCheck('anjem')}
                     className="anim-press inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#f7ca14] px-3.5 text-xs font-extrabold text-[#022638] hover:bg-[#f8ce31] sm:px-4 sm:text-sm"
                   >
                     <Bike className="h-4 w-4 shrink-0" />
@@ -634,7 +679,7 @@ export function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => { setRepeatOrder(null); setCreateType('jastip'); setCreateOpen(true); }}
+                    onClick={() => openCreateWithCheck('jastip')}
                     className="anim-press inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-3.5 text-xs font-extrabold text-[#022638] hover:bg-blue-50 sm:px-4 sm:text-sm"
                   >
                     <ShoppingBag className="h-4 w-4 shrink-0 text-[#b78900]" />
@@ -790,7 +835,7 @@ export function App() {
               <h2 className="text-lg font-extrabold text-[#022638]">Pesanan saya ({myOrders.length})</h2>
               <button
                 type="button"
-                onClick={() => { setCreateType('anjem'); setCreateOpen(true); }}
+                onClick={() => openCreateWithCheck('anjem')}
                 className="anim-press h-9 rounded-xl bg-[#0a3566] px-3.5 text-xs font-extrabold text-[#f7ca14]"
               >
                 + Pesan baru
@@ -847,10 +892,11 @@ export function App() {
             profile={profile}
             orders={orders}
             soundEnabled={soundEnabled}
+            penaltyLeftMs={penaltyLeftMs}
             onToggleSound={handleToggleSound}
             onSelectOrder={(o) => setSelectedOrderId(o.id)}
             onAcceptOrder={handleAcceptOrder}
-            onCreateOrder={(type) => { setRepeatOrder(null); setCreateType(type); setCreateOpen(true); }}
+            onCreateOrder={(type) => openCreateWithCheck(type)}
             onToggleOnline={async (nextOnline) => {
               await handleUpdateProfile(profile.id, { is_online: nextOnline });
               showToast(nextOnline ? 'Status driver: Online.' : 'Status driver: Offline.');
@@ -906,6 +952,7 @@ export function App() {
         onClose={() => setSelectedOrderId(null)}
         onAcceptOrder={handleAcceptOrder}
         onUpdateOrder={handleUpdateOrder}
+        onApplyPenalty={handleApplyCancelPenalty}
         onRepeatOrder={handleRepeatOrder}
         onToast={showToast}
       />

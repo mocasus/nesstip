@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Bell, BellOff, Bike, CheckCircle2, MapPin, Power, ShoppingBag } from 'lucide-react';
+import { AlertTriangle, Bell, BellOff, Bike, CheckCircle2, MapPin, Power, ShoppingBag } from 'lucide-react';
 import { fmtDateRelative, fmtRp, ORDER_STATUS_META, playOrderChime } from '../data/unnes';
+import { formatCooldownMmSs } from '../lib/nesstipApi';
 
 export function DriverPanel({
   profile,
   orders,
   soundEnabled = true,
+  penaltyLeftMs = 0,
   onToggleSound,
   onSelectOrder,
   onAcceptOrder,
@@ -31,6 +33,15 @@ export function DriverPanel({
 
   return (
     <div className="anim-dialog space-y-6">
+      {penaltyLeftMs > 0 && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-[#fff9db] px-4 py-3 text-xs font-semibold text-[#6b5000]">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <div>
+            <strong>Jeda sanksi pembatalan aktif ({formatCooldownMmSs(penaltyLeftMs)}).</strong>{' '}
+            Kamu sementara belum bisa mengambil order baru sampai waktu tunggu selesai.
+          </div>
+        </div>
+      )}
       {/* Driver Online / Offline Status Toggle */}
       <div
         className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${
@@ -214,7 +225,7 @@ export function DriverPanel({
                     </button>
                     <button
                       type="button"
-                      disabled={acceptBusyId === o.id}
+                      disabled={acceptBusyId === o.id || penaltyLeftMs > 0}
                       onClick={async () => {
                         setAcceptBusyId(o.id);
                         try {
@@ -223,9 +234,13 @@ export function DriverPanel({
                           setAcceptBusyId(null);
                         }
                       }}
-                      className="anim-press h-9 rounded-xl bg-[#0a3566] px-3.5 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:opacity-60"
+                      className="anim-press h-9 rounded-xl bg-[#0a3566] px-3.5 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:cursor-not-allowed disabled:opacity-55"
                     >
-                      {acceptBusyId === o.id ? 'Mengambil...' : 'Ambil'}
+                      {acceptBusyId === o.id
+                        ? 'Mengambil...'
+                        : penaltyLeftMs > 0
+                          ? `Jeda ${formatCooldownMmSs(penaltyLeftMs)}`
+                          : 'Ambil'}
                     </button>
                   </div>
                 </div>

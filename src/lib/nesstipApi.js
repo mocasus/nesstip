@@ -772,6 +772,59 @@ export async function fetchOrderReports() {
   return data || [];
 }
 
+export const PRICE_CANCEL_COOLDOWN_MS = {
+  customer: 3 * 60 * 1000, // 3 menit jeda buat order baru
+  driver: 5 * 60 * 1000    // 5 menit jeda ambil order baru
+};
+
+export function getCancelCooldownUntilMs(profile) {
+  let untilMs = 0;
+  if (profile?.cancel_cooldown_until) {
+    const dbMs = new Date(profile.cancel_cooldown_until).getTime();
+    if (Number.isFinite(dbMs)) untilMs = Math.max(untilMs, dbMs);
+  }
+  if (profile?.id) {
+    try {
+      const localMs = Number(localStorage.getItem(`nesstip_penalty_${profile.id}`) || 0);
+      if (Number.isFinite(localMs)) untilMs = Math.max(untilMs, localMs);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return untilMs;
+}
+
+export function formatCooldownMmSs(msLeft) {
+  const totalSec = Math.max(0, Math.ceil(msLeft / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export async function applyCancelPenalty(profile, roleKey) {
+  const duration = PRICE_CANCEL_COOLDOWN_MS[roleKey] || PRICE_CANCEL_COOLDOWN_MS.customer;
+  const untilMs = Date.now() + duration;
+  const untilIso = new Date(untilMs).toISOString();
+  try {
+    localStorage.setItem(`nesstip_penalty_${profile.id}`, String(untilMs));
+  } catch {
+    // ignore storage errors
+  }
+  const nextCount = (Number(profile.cancel_penalty_count) || 0) + 1;
+  try {
+    const updated = await updateProfile(profile.id, {
+      cancel_penalty_count: nextCount,
+      cancel_cooldown_until: untilIso
+    });
+    return { updated, untilMs };
+  } catch {
+    return {
+      updated: { ...profile, cancel_penalty_count: nextCount, cancel_cooldown_until: untilIso },
+      untilMs
+    };
+  }
+}
+
 export async function updateOrderReport(reportId, patch) {
   requireSupabase();
   const { data, error } = await supabase
