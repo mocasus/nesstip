@@ -88,10 +88,43 @@ create policy "menfess_images_read" on storage.objects for select using (bucket_
 drop policy if exists "menfess_images_insert" on storage.objects;
 create policy "menfess_images_insert" on storage.objects for insert with check (bucket_id = 'menfess-images');
 
--- 4. Realtime menfess
+-- 4. Balasan Menfess 100% Anonim (untuk link "Balas anonim" dari Saluran WA)
+create table if not exists public.menfess_replies (
+  id text primary key,
+  menfess_id text not null references public.menfess(id) on delete cascade,
+  body text not null check (char_length(body) between 2 and 350),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists menfess_replies_post_idx on public.menfess_replies (menfess_id, created_at asc);
+
+alter table public.menfess_replies enable row level security;
+
+drop policy if exists "menfess_replies_read_all" on public.menfess_replies;
+create policy "menfess_replies_read_all" on public.menfess_replies for select using (
+  exists (
+    select 1 from public.menfess m
+    where m.id = menfess_id and (m.status = 'approved' or public.is_admin())
+  )
+);
+
+drop policy if exists "menfess_replies_insert_anon" on public.menfess_replies;
+create policy "menfess_replies_insert_anon" on public.menfess_replies for insert with check (
+  char_length(body) between 2 and 350 and exists (
+    select 1 from public.menfess m where m.id = menfess_id and m.status = 'approved'
+  )
+);
+
+drop policy if exists "menfess_replies_admin_delete" on public.menfess_replies;
+create policy "menfess_replies_admin_delete" on public.menfess_replies for delete using (public.is_admin());
+
+-- 5. Realtime menfess & balasan
 do $$
 begin
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'menfess') then
     alter publication supabase_realtime add table public.menfess;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'menfess_replies') then
+    alter publication supabase_realtime add table public.menfess_replies;
   end if;
 end $$;

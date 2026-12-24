@@ -494,6 +494,32 @@ export async function deleteMenfess(postId) {
   if (error) throw error;
 }
 
+export async function fetchMenfessReplies(menfessIds = []) {
+  if (!isSupabaseConfigured || !supabase || !menfessIds.length) return [];
+  const { data } = await supabase
+    .from('menfess_replies')
+    .select('*')
+    .in('menfess_id', menfessIds)
+    .order('created_at', { ascending: true });
+  return data || [];
+}
+
+export async function createMenfessReply({ menfessId, body }) {
+  requireSupabase();
+  const row = {
+    id: makeId('frep'),
+    menfess_id: menfessId,
+    body: String(body || '').trim().slice(0, 350),
+    created_at: new Date().toISOString()
+  };
+  if (row.body.length < 2) {
+    throw new Error('Balasan minimal 2 karakter.');
+  }
+  const { data, error } = await supabase.from('menfess_replies').insert(row).select('*').single();
+  if (error) throw error;
+  return data;
+}
+
 export async function uploadMenfessImage(file) {
   requireSupabase();
   const { blob, dataUrl, originalSize, compressedSize } = await fileToCompressedDataUrl(file, 1080, 0.78, 220_000);

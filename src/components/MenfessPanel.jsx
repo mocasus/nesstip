@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Heart,
   ImagePlus,
+  MessageCircle,
   MessageSquareHeart,
   Send,
   ShieldCheck,
@@ -14,7 +15,9 @@ import {
 import { fmtDateRelative } from '../data/unnes';
 import {
   createMenfess,
+  createMenfessReply,
   fetchMenfess,
+  fetchMenfessReplies,
   fetchWaChannelUrl,
   formatBytes,
   likeMenfess,
@@ -33,21 +36,39 @@ const CATEGORY_STYLE = {
   Random: 'bg-slate-100 text-slate-700'
 };
 
+export function getMenfessReplyUrl(id) {
+  return `https://nesstip.my.id/menfess?id=${encodeURIComponent(id)}`;
+}
+
 export function formatMenfessForWa(item) {
-  const baseUrl = 'https://nesstip.my.id/menfess';
   const lines = [
     `*#UNNESFESS · ${item.category}*`,
     `${item.trigger_tag || 'unnes!'}`,
     '',
     item.body,
     '',
-    `Kirim menfess anonim: ${baseUrl}`
+    'Balas anonim di sini:',
+    getMenfessReplyUrl(item.id),
+    '',
+    'Kirim menfess baru: https://nesstip.my.id/menfess'
   ];
   return lines.join('\n');
 }
 
 export function MenfessPanel({ standalone = false, onBack, onToast }) {
+  const focusedId = useMemo(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('id') || '';
+    } catch {
+      return '';
+    }
+  }, []);
+
   const [items, setItems] = useState([]);
+  const [repliesByPost, setRepliesByPost] = useState({});
+  const [openRepliesId, setOpenRepliesId] = useState(focusedId);
+  const [replyDrafts, setReplyDrafts] = useState({});
+  const [replyBusyId, setReplyBusyId] = useState('');
   const [loading, setLoading] = useState(true);
   const [filterCat, setFilterCat] = useState('Semua');
   const [category, setCategory] = useState('Curhat');
@@ -83,10 +104,20 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
   useEffect(() => {
     let mounted = true;
     Promise.all([fetchMenfess(), fetchWaChannelUrl()])
-      .then(([list, waUrl]) => {
+      .then(async ([list, waUrl]) => {
         if (!mounted) return;
         setItems(list);
         setWaChannelUrl(waUrl);
+        if (list.length > 0) {
+          const allReplies = await fetchMenfessReplies(list.map((m) => m.id)).catch(() => []);
+          if (!mounted) return;
+          const map = {};
+          for (const r of allReplies) {
+            if (!map[r.menfess_id]) map[r.menfess_id] = [];
+            map[r.menfess_id].push(r);
+          }
+          setRepliesByPost(map);
+        }
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -111,6 +142,15 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
           return exists ? prev.map((m) => (m.id === row.id ? row : m)) : [row, ...prev];
         });
       })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'menfess_replies' }, (payload) => {
+        const rep = payload.new;
+        if (!rep?.id || !rep?.menfess_id) return;
+        setRepliesByPost((prev) => {
+          const cur = prev[rep.menfess_id] || [];
+          if (cur.some((x) => x.id === rep.id)) return prev;
+          return { ...prev, [rep.menfess_id]: [...cur, rep] };
+        });
+      })
       .subscribe();
 
     return () => {
@@ -119,10 +159,22 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
     };
   }, []);
 
-  const filtered = useMemo(
-    () => (filterCat === 'Semua' ? items : items.filter((m) => m.category === filterCat)),
-    [items, filterCat]
-  );
+  // Scroll smoothly to focused menfess from WA Channel link
+  useEffect(() => {
+    if (!focusedId || loading) return;
+    const el = document.getElementById(`fess-${focusedId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [focusedId, loading, items.length]);
+
+  const filtered = useMemo(() => {
+    const base = filterCat === 'Semua' ? items : items.filter((m) => m.category === filterCat);
+    if (!focusedId) return base;
+    const pinned = items.find((m) => m.id === focusedId);
+    if (!pinned) return base;
+    return [pinned, ...base.filter((m) => m.id !== focusedId)];
+  }, [items, filterCat, focusedId]);
 
   const handleSelectImage = (e) => {
     const file = e.target.files?.[0];
@@ -178,6 +230,27 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
     }
   };
 
+  const handleReplySubmit = async (e, postId) => {
+    e.preventDefault();
+    const draft = String(replyDrafts[postId] || '').trim();
+    if (draft.length < 2) return;
+    setReplyBusyId(postId);
+    try {
+      const created = await createMenfessReply({ menfessId: postId, body: draft });
+      setRepliesByPost((prev) => {
+        const cur = prev[postId] || [];
+        if (cur.some((r) => r.id === created.id)) return prev;
+        return { ...prev, [postId]: [...cur, created] };
+      });
+      setReplyDrafts((prev) => ({ ...prev, [postId]: '' }));
+      onToast?.('Balasan anonim terkirim!', 'success');
+    } catch (err) {
+      onToast?.(err?.message || 'Gagal mengirim balasan. Jalankan migrate_v7_menfess.sql terbaru.', 'error');
+    } finally {
+      setReplyBusyId('');
+    }
+  };
+
   const handleLike = async (item) => {
     if (likedIds.has(item.id)) return;
     const nextLiked = new Set(likedIds);
@@ -203,7 +276,7 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
       await navigator.clipboard.writeText(text);
       setCopiedId(item.id);
       setTimeout(() => setCopiedId(''), 1800);
-      onToast?.('Format Saluran WA disalin — siap tempel!', 'success');
+      onToast?.('Format Saluran WA + link balas anonim disalin!', 'success');
     } catch {
       onToast?.('Gagal menyalin otomatis. Pilih teks manual.', 'warning');
     }
@@ -213,15 +286,13 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
     <div className="anim-dialog mx-auto max-w-3xl space-y-6">
       {/* Header Banner */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#0a3566]/15 bg-white p-5">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14]">
-              <MessageSquareHeart className="h-5 w-5" />
-            </span>
-            <div>
-              <h1 className="text-lg font-extrabold text-[#022638]">Menfess Anonim UNNES</h1>
-              <p className="text-xs text-slate-500">100% tanpa identitas — aman &amp; terhubung ke Saluran WA</p>
-            </div>
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14]">
+            <MessageSquareHeart className="h-5 w-5" />
+          </span>
+          <div>
+            <h1 className="text-lg font-extrabold text-[#022638]">Menfess Anonim UNNES</h1>
+            <p className="text-xs text-slate-500">100% tanpa identitas — bisa dibalas anonim langsung dari Saluran WA</p>
           </div>
         </div>
         {waChannelUrl ? (
@@ -307,7 +378,7 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
         </div>
 
         <p className="text-[11px] leading-relaxed text-slate-500">
-          Identitas, email, dan akunmu <strong>tidak pernah disimpan</strong> di tabel menfess. Demi keselamatan bersama, jangan cantumkan nama lengkap, nomor HP, atau alamat pribadi orang lain.
+          Identitas, email, dan akunmu <strong>tidak pernah disimpan</strong>. Jangan tulis nama lengkap, nomor HP, atau alamat pribadi orang lain.
         </p>
       </form>
 
@@ -341,14 +412,29 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
           {filtered.map((item) => {
             const liked = likedIds.has(item.id);
             const copied = copiedId === item.id;
+            const replies = repliesByPost[item.id] || [];
+            const repliesOpen = openRepliesId === item.id;
+            const isFocused = focusedId === item.id;
+
             return (
-              <article key={item.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+              <article
+                id={`fess-${item.id}`}
+                key={item.id}
+                className={`space-y-3 rounded-2xl border bg-white p-4 ${
+                  isFocused ? 'border-[#f7ca14] ring-2 ring-[#f7ca14]/35' : 'border-slate-200'
+                }`}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${CATEGORY_STYLE[item.category] || CATEGORY_STYLE.Random}`}>
                       {item.category}
                     </span>
                     <span className="text-[11px] font-bold text-[#0a3566]">Anonim</span>
+                    {isFocused && (
+                      <span className="rounded-full bg-[#f7ca14] px-2 py-0.5 text-[10px] font-extrabold text-[#022638]">
+                        Dari tautan WA
+                      </span>
+                    )}
                   </div>
                   <span className="text-[11px] text-slate-500">{fmtDateRelative(item.created_at)}</span>
                 </div>
@@ -365,28 +451,81 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
-                  <button
-                    type="button"
-                    onClick={() => handleLike(item)}
-                    className={`anim-press inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-bold ${
-                      liked ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600'
-                    }`}
-                  >
-                    <Heart className={`h-3.5 w-3.5 ${liked ? 'fill-rose-500 text-rose-500' : ''}`} />
-                    <span className="num">{item.likes_count || 0}</span>
-                  </button>
-
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => handleCopyWa(item)}
-                      className="anim-press inline-flex h-8 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-[11px] font-bold text-[#0a3566] hover:bg-[#e9eff6]"
+                      onClick={() => handleLike(item)}
+                      className={`anim-press inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-bold ${
+                        liked ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600'
+                      }`}
                     >
-                      {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                      <span>{copied ? 'Disalin' : 'Format WA'}</span>
+                      <Heart className={`h-3.5 w-3.5 ${liked ? 'fill-rose-500 text-rose-500' : ''}`} />
+                      <span className="num">{item.likes_count || 0}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setOpenRepliesId(repliesOpen ? '' : item.id)}
+                      className={`anim-press inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-bold ${
+                        repliesOpen ? 'bg-[#0a3566] text-white' : 'bg-slate-100 text-slate-700 hover:bg-[#e9eff6]'
+                      }`}
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      <span className="num">{replies.length}</span>
+                      <span>Balas</span>
                     </button>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCopyWa(item)}
+                    className="anim-press inline-flex h-8 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-[11px] font-bold text-[#0a3566] hover:bg-[#e9eff6]"
+                  >
+                    {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span>{copied ? 'Disalin' : 'Format WA'}</span>
+                  </button>
                 </div>
+
+                {/* Anonymous Threaded Replies */}
+                {repliesOpen && (
+                  <div className="space-y-2.5 rounded-xl border border-slate-200/80 bg-[#f8fafc] p-3">
+                    {replies.length === 0 ? (
+                      <p className="text-[11px] text-slate-500">
+                        Belum ada balasan. Tulis balasan anonim pertama di bawah!
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {replies.map((rep, idx) => (
+                          <div key={rep.id} className="rounded-xl bg-white px-3 py-2 text-xs">
+                            <div className="mb-0.5 flex items-center justify-between text-[10px] font-bold text-slate-500">
+                              <span className="text-[#0a3566]">Penjawab #{idx + 1}</span>
+                              <span>{fmtDateRelative(rep.created_at)}</span>
+                            </div>
+                            <p className="whitespace-pre-line text-[#022638]">{rep.body}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <form onSubmit={(e) => handleReplySubmit(e, item.id)} className="flex gap-2">
+                      <input
+                        maxLength={350}
+                        value={replyDrafts[item.id] || ''}
+                        onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                        placeholder="Tulis balasan anonim..."
+                        className="h-9 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={replyBusyId === item.id || String(replyDrafts[item.id] || '').trim().length < 2}
+                        className="anim-press inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-[#0a3566] px-3.5 text-xs font-extrabold text-[#f7ca14] disabled:opacity-50"
+                      >
+                        <Send className="h-3 w-3" />
+                        {replyBusyId === item.id ? '...' : 'Kirim'}
+                      </button>
+                    </form>
+                  </div>
+                )}
               </article>
             );
           })}

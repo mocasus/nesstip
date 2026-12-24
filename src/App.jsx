@@ -720,6 +720,7 @@ export function App() {
             onCreateAnnouncement={handleCreateAnnouncement}
             onToggleAnnouncement={handleToggleAnnouncement}
             onDeleteAnnouncement={handleDeleteAnnouncement}
+            onToast={showToast}
           />
         )}
 

@@ -22,7 +22,8 @@ export function AdminPanel({
   onSelectOrder,
   onCreateAnnouncement,
   onToggleAnnouncement,
-  onDeleteAnnouncement
+  onDeleteAnnouncement,
+  onToast
 }) {
   const [tab, setTab] = useState('drivers');
   const [ktmPreview, setKtmPreview] = useState({ name: '', url: '' });
@@ -395,6 +396,9 @@ export function AdminPanel({
               setWaSaving(true);
               try {
                 await saveWaChannelUrl(waChannelInput);
+                onToast?.('Link Saluran WA berhasil disimpan!', 'success');
+              } catch (err) {
+                onToast?.(err?.message || 'Gagal menyimpan link WA.', 'error');
               } finally {
                 setWaSaving(false);
               }
@@ -444,7 +448,12 @@ export function AdminPanel({
                       <button
                         type="button"
                         onClick={async () => {
-                          await navigator.clipboard?.writeText(formatMenfessForWa(m));
+                          try {
+                            await navigator.clipboard?.writeText(formatMenfessForWa(m));
+                            onToast?.('Teks + link balas anonim disalin — tempel di Saluran WA!', 'success');
+                          } catch {
+                            onToast?.('Gagal menyalin otomatis.', 'warning');
+                          }
                           if (waChannelInput.trim()) window.open(waChannelInput.trim(), '_blank', 'noreferrer');
                         }}
                         className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[10px] font-bold text-white"
