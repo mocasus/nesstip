@@ -248,20 +248,78 @@
   animation: confettiFall 1450ms ease-out forwards;
 }
 
+@keyframes msgBubbleIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes qrisFocusPulse {
+  0% { box-shadow: 0 0 0 0 rgba(247, 202, 20, 0.72); }
+  70% { box-shadow: 0 0 0 9px rgba(247, 202, 20, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(247, 202, 20, 0); }
+}
+
+@keyframes liveBeacon {
+  0% { transform: scale(1); opacity: 0.7; }
+  100% { transform: scale(2.15); opacity: 0; }
+}
+
+.anim-msg {
+  animation: msgBubbleIn 190ms var(--ease-out) both;
+}
+
+.qris-focus-ring {
+  animation: qrisFocusPulse 900ms var(--ease-out) 2;
+}
+
+.live-dot-pulse {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.live-dot-pulse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: currentColor;
+  animation: liveBeacon 1.6s var(--ease-out) infinite;
+  pointer-events: none;
+}
+
+.stepper-fill {
+  transform-origin: left center;
+  transition: transform 380ms var(--ease-out);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .anim-dialog,
   .anim-fade,
   .nesstip-toast,
-  .anim-pop-check {
+  .anim-pop-check,
+  .anim-msg {
     animation-name: fadeIn !important;
     animation-duration: 150ms !important;
   }
   .toast-progress,
-  .confetti-piece {
+  .confetti-piece,
+  .qris-focus-ring {
     animation: none !important;
   }
-  .pin-pulse::after {
+  .pin-pulse::after,
+  .live-dot-pulse::after {
     animation: none !important;
+  }
+  .stepper-fill {
+    transition: none !important;
   }
   .anim-press,
   .card-hover {

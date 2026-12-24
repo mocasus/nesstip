@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
@@ -13,6 +14,15 @@ export function ActionConfirmDialog({
   onCancel,
   children
 }) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !busy) onCancel?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, busy, onCancel]);
+
   if (!open || typeof document === 'undefined') return null;
 
   const btnCls =
@@ -28,13 +38,13 @@ export function ActionConfirmDialog({
     <div
       role="presentation"
       onClick={() => !busy && onCancel?.()}
-      className="fixed inset-0 z-[150] flex items-end justify-center bg-[#022638]/65 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4"
+      className="anim-fade fixed inset-0 z-[150] flex items-end justify-center bg-[#022638]/65 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4"
     >
       <div
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl"
+        className="anim-dialog w-full max-w-sm space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">

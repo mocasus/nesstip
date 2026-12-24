@@ -4,15 +4,18 @@ import {
   AlertTriangle,
   Bike,
   CalendarClock,
+  Check,
   CheckCircle2,
+  Copy,
+  CreditCard,
   Download,
   ExternalLink,
   Eye,
   Flag,
   Heart,
   LocateFixed,
-  MapPin,
   MessageCircle,
+  Navigation,
   Phone,
   QrCode,
   RotateCcw,
@@ -25,6 +28,7 @@ import {
 } from 'lucide-react';
 import {
   buildWaUrl,
+  fmtDateRelative,
   fmtRp,
   fmtSchedule,
   fmtTime,
@@ -128,11 +132,18 @@ export function OrderDetailModal({
   const [confirmAction, setConfirmAction] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
+  const [avatarErr, setAvatarErr] = useState(false);
+  const [copiedPlate, setCopiedPlate] = useState(false);
+  const [qrisPulse, setQrisPulse] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const prevStatusRef = useRef(order?.status);
   const liveWatchRef = useRef(null);
   const lastLivePushRef = useRef(0);
   const msgInputRef = useRef(null);
-  const endRef = useRef(null);
+  const bodyScrollRef = useRef(null);
+  const chatScrollRef = useRef(null);
+  const qrisSectionRef = useRef(null);
+  const initialChatLoadedRef = useRef(false);
 
   const isCustomer = order?.customer_id === profile?.id;
   const isAssignedDriver = Boolean(order?.driver_id && order.driver_id === profile?.id);
@@ -215,8 +226,68 @@ export function OrderDetailModal({
     return () => clearInterval(t);
   }, [priceCancelOpen]);
 
+  // Reset modal scroll & local UI state whenever switching orders
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (!order?.id) return;
+    setAvatarErr(false);
+    setCopiedPlate(false);
+    setQrisPulse(false);
+    initialChatLoadedRef.current = false;
+    if (bodyScrollRef.current) bodyScrollRef.current.scrollTop = 0;
+  }, [order?.id]);
+
+  // Keep relative GPS freshness label accurate while modal stays open
+  useEffect(() => {
+    if (!order?.id) return undefined;
+    const t = setInterval(() => setNowTick(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, [order?.id]);
+
+  // Lock background page scroll while modal is open (mobile-friendly)
+  useEffect(() => {
+    if (!order?.id || typeof document === 'undefined') return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [order?.id]);
+
+  // Escape key closes topmost dialog first
+  useEffect(() => {
+    if (!order?.id) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      if (confirmAction) return; // handled by ActionConfirmDialog
+      if (reportOpen) {
+        if (!reportBusy) setReportOpen(false);
+        return;
+      }
+      if (priceCancelOpen) {
+        if (!priceCancelBusy) setPriceCancelOpen(false);
+        return;
+      }
+      if (showProofFullscreen) {
+        setShowProofFullscreen(false);
+        return;
+      }
+      onClose?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [order?.id, confirmAction, reportOpen, reportBusy, priceCancelOpen, priceCancelBusy, showProofFullscreen, onClose]);
+
+  // Scroll ONLY the inner chat container (never hijack outer modal body scroll!)
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    if (messages.length === 0) return;
+    if (!initialChatLoadedRef.current) {
+      initialChatLoadedRef.current = true;
+      el.scrollTop = el.scrollHeight;
+      return;
+    }
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [messages.length]);
 
   useEffect(() => {
@@ -300,15 +371,42 @@ export function OrderDetailModal({
     Number.isFinite(Number(order.customer_live_lng)) &&
     Number(order.customer_live_lat) !== 0;
 
+  const liveAgeMs =
+    hasLiveCustomer && order.customer_live_updated_at
+      ? Math.max(0, nowTick - new Date(order.customer_live_updated_at).getTime())
+      : Infinity;
+  const isLiveFresh = hasLiveCustomer && liveAgeMs <= 5 * 60 * 1000;
+  const liveFreshLabel = hasLiveCustomer
+    ? order.customer_live_updated_at
+      ? isLiveFresh
+        ? `Lokasi live aktif · ${fmtDateRelative(order.customer_live_updated_at)}`
+        : `Lokasi terakhir · ${fmtDateRelative(order.customer_live_updated_at)} (${fmtTime(order.customer_live_updated_at)})`
+      : 'Lokasi live tersedia'
+    : '';
+
   const gmapsUrl = hasLiveCustomer && isActingDriver
     ? `https://www.google.com/maps/dir/?api=1&destination=${order.customer_live_lat},${order.customer_live_lng}`
     : hasMapCoords
       ? `https://www.google.com/maps/dir/?api=1&origin=${order.pickup_lat},${order.pickup_lng}&destination=${order.dropoff_lat},${order.dropoff_lng}`
       : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${order.pickup_detail}, UNNES Sekaran Semarang`)}`;
 
-  const liveUpdatedLabel = order.customer_live_updated_at
-    ? `Update ${fmtTime(order.customer_live_updated_at)}`
-    : 'Aktif';
+  const needsQrisPayment =
+    order.payment_method === 'qris' &&
+    order.payment_status !== 'paid' &&
+    order.status !== 'cancelled';
+
+  const unpaidFinishNote =
+    order.payment_method === 'qris' && order.payment_status !== 'paid'
+      ? ' Perhatian: status pembayaran masih Belum bayar — pastikan dana sudah diterima sebelum menutup pesanan.'
+      : '';
+
+  const jumpToQris = () => {
+    if (!qrisSectionRef.current) return;
+    qrisSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setQrisPulse(false);
+    requestAnimationFrame(() => setQrisPulse(true));
+    setTimeout(() => setQrisPulse(false), 1900);
+  };
 
   const counterpartyId = isCustomer ? order.driver_id : order.customer_id;
   const counterparty = counterpartyId ? profiles.find((p) => p.id === counterpartyId) : null;
@@ -447,9 +545,186 @@ export function OrderDetailModal({
   };
 
   const driverProfileObj = order.driver_id ? profiles.find((p) => p.id === order.driver_id) : null;
+  const driverRatingAvg = Number(driverProfileObj?.rating_avg || 0);
+  const driverCompletedCnt = Number(driverProfileObj?.completed_count || 0);
+  const showDriverPhoto = Boolean(driverProfileObj?.avatar_url) && !avatarErr;
   const custConfirmed = Boolean(order.customer_confirmed_done);
   const drvConfirmed = Boolean(order.driver_confirmed_done);
   const showCompletedHero = order.status === 'completed';
+
+  const handleCopyPlate = async () => {
+    const text = driverProfileObj?.vehicle_info;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedPlate(true);
+      onToast?.('Info kendaraan disalin.', 'success');
+      setTimeout(() => setCopiedPlate(false), 1800);
+    } catch {
+      onToast?.('Gagal menyalin info kendaraan.', 'error');
+    }
+  };
+
+  const qrisCard = order.payment_method === 'qris' ? (
+    <div
+      ref={qrisSectionRef}
+      className={`space-y-3 rounded-2xl border border-[#0a3566]/15 bg-white p-4 shadow-sm transition-shadow duration-200 ${
+        qrisPulse ? 'qris-focus-ring border-[#f7ca14]' : ''
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#022638]">
+          <QrCode className="h-4 w-4 text-[#0a3566]" />
+          {dynamicQris ? 'QRIS Dinamis (Nominal Terkunci)' : 'Pembayaran QRIS'}
+        </h3>
+        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${payMeta.color}`}>
+          {payMeta.label}
+        </span>
+      </div>
+
+      {dynamicQris ? (
+        <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-slate-200 bg-[#f5f7fa] p-4 text-center">
+          <div className="rounded-2xl bg-white p-3 shadow-sm">
+            <img
+              src={dynamicQris.dataUrl}
+              alt={`QRIS Dinamis ${fmtRp(dynamicQris.amount)}`}
+              className="h-48 w-48 object-contain"
+            />
+          </div>
+          <div>
+            <div className="text-xs font-bold text-slate-500">{dynamicQris.merchantName}</div>
+            <div className="num text-xl font-extrabold text-[#0a3566]">{fmtRp(dynamicQris.amount)}</div>
+            <p className="text-[11px] text-slate-500">Nominal otomatis terisi saat dipindai di DANA, GoPay, OVO, m-Banking.</p>
+          </div>
+          <a
+            href={dynamicQris.dataUrl}
+            download={`QRIS-Nesstip-${order.id}.gif`}
+            className="anim-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#0a3566]/20 bg-white px-3 text-xs font-bold text-[#0a3566] hover:bg-[#e9eff6]"
+          >
+            <Download className="h-3.5 w-3.5" /> Simpan gambar QRIS
+          </a>
+        </div>
+      ) : order.driver_qris_url ? (
+        <div className="space-y-1 text-center">
+          <img
+            src={order.driver_qris_url}
+            alt="QRIS Driver"
+            className="mx-auto max-h-56 rounded-xl border border-slate-200 object-contain"
+          />
+          <p className="text-xs font-semibold text-slate-600">
+            Transfer nominal tepat <strong className="num text-[#0a3566]">{fmtRp(order.total_price)}</strong>
+          </p>
+        </div>
+      ) : (
+        <p className="rounded-xl bg-[#fff9db] px-3 py-2 text-xs text-[#755800]">
+          QRIS driver belum tersedia. Minta lewat chat atau tunggu driver mengunggah QRIS di menu Profil.
+        </p>
+      )}
+
+      {order.payment_proof_url && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-slate-500">Bukti transfer terunggah:</span>
+            <button
+              type="button"
+              onClick={() => setShowProofFullscreen(true)}
+              className="anim-press inline-flex h-7 items-center gap-1 rounded-lg bg-[#0a3566] px-2.5 text-[11px] font-extrabold text-[#f7ca14]"
+            >
+              <Eye className="h-3.5 w-3.5" /> Tunjukkan ke driver
+            </button>
+          </div>
+          <img
+            src={order.payment_proof_url}
+            alt="Bukti Transfer"
+            onClick={() => setShowProofFullscreen(true)}
+            className="max-h-52 w-full cursor-pointer rounded-xl border border-slate-200 bg-slate-50 object-contain"
+          />
+        </div>
+      )}
+
+      <div className="space-y-2">
+        {isCustomer && order.payment_status !== 'paid' && order.status !== 'cancelled' && (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <label className="anim-press inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#0a3566] bg-[#e9eff6] px-3 text-xs font-extrabold text-[#0a3566]">
+              <Upload className="h-4 w-4 shrink-0" />
+              <span className="truncate">{uploading ? 'Mengunggah...' : order.payment_proof_url ? 'Ganti bukti TF' : 'Upload bukti TF'}</span>
+              <input type="file" accept="image/*" hidden disabled={uploading} onChange={handleUploadProof} />
+            </label>
+            {order.payment_status !== 'pending_verification' && (
+              <button
+                type="button"
+                onClick={() =>
+                  openConfirm({
+                    title: 'Tandai sudah bayar langsung?',
+                    description: 'Gunakan opsi ini jika kamu menunjukkan bukti transfer langsung di HP kepada driver. Driver tetap akan mengonfirmasi lunas.',
+                    confirmLabel: 'Ya, sudah bayar',
+                    tone: 'emerald',
+                    run: () =>
+                      onUpdateOrder(order.id, {
+                        payment_status: 'pending_verification',
+                        payment_claimed_at: new Date().toISOString()
+                      }).then(() => onToast?.('Tercatat sudah bayar — tunjukkan bukti ke driver.', 'info'))
+                  })
+                }
+                className="anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100"
+              >
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span className="truncate">Sudah bayar (cek HP)</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {isActingDriver && order.payment_status === 'pending_verification' && (
+          <div className="w-full space-y-2">
+            {!order.payment_proof_url && (
+              <p className="rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-[11px] font-semibold text-[#755800]">
+                Customer mencentang <strong>Sudah bayar</strong> — cek bukti transfer langsung di HP customer sebelum menekan Lunas.
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  openConfirm({
+                    title: 'Konfirmasi pembayaran lunas?',
+                    description: `Pastikan dana sebesar ${fmtRp(order.total_price)} sudah benar-benar masuk.`,
+                    confirmLabel: 'Ya, lunas',
+                    tone: 'emerald',
+                    run: () =>
+                      onUpdateOrder(order.id, { payment_status: 'paid' }).then(() =>
+                        onToast?.('Pembayaran dikonfirmasi lunas.', 'success')
+                      )
+                  })
+                }
+                className="anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white"
+              >
+                <CheckCircle2 className="h-4 w-4" /> Konfirmasi lunas
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openConfirm({
+                    title: 'Tolak bukti pembayaran?',
+                    description: 'Status pembayaran akan dikembalikan agar customer mengirim ulang bukti yang benar.',
+                    confirmLabel: 'Ya, tolak',
+                    tone: 'rose',
+                    run: () =>
+                      onUpdateOrder(order.id, { payment_status: 'rejected' }).then(() =>
+                        onToast?.('Bukti ditolak.', 'warning')
+                      )
+                  })
+                }
+                className="anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700"
+              >
+                <XCircle className="h-4 w-4" /> Tolak bukti
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  ) : null;
 
   return (
     <div
@@ -458,56 +733,58 @@ export function OrderDetailModal({
       }}
       className="anim-fade fixed inset-0 z-50 flex items-end justify-center bg-[#022638]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
     >
-      <div className="anim-dialog flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
-        {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#e9eff6] px-2.5 py-0.5 text-[11px] font-bold text-[#0a3566]">
-                {order.service_type === 'jastip' ? <ShoppingBag className="h-3 w-3 text-[#d4a400]" /> : <Bike className="h-3 w-3" />}
-                {order.service_type === 'jastip' ? 'Jastip' : 'Anjem'}
-              </span>
-              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${statusMeta.color}`}>
-                {statusMeta.label}
-              </span>
-              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${payMeta.color}`}>
-                {payMeta.label}
-              </span>
+      <div className="anim-dialog flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-[#f8fafc] shadow-2xl sm:rounded-3xl">
+        {/* Compact Sticky Header */}
+        <div className="shrink-0 border-b border-slate-200/80 bg-white px-4 pb-3 pt-2 sm:px-5 sm:pt-3.5">
+          <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#e9eff6] px-2 py-0.5 text-[10px] font-bold text-[#0a3566]">
+                  {order.service_type === 'jastip' ? <ShoppingBag className="h-3 w-3 text-[#d4a400]" /> : <Bike className="h-3 w-3" />}
+                  {order.service_type === 'jastip' ? 'Jastip' : 'Anjem'}
+                </span>
+                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusMeta.color}`}>
+                  {statusMeta.label}
+                </span>
+                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${payMeta.color}`}>
+                  {payMeta.label}
+                </span>
+              </div>
+              <h2 className="mt-1.5 truncate text-[15px] font-extrabold leading-snug text-[#022638]">
+                {order.pickup_detail} <span className="text-slate-400">→</span> {order.dropoff_detail}
+              </h2>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                <span className="truncate">
+                  Pemesan: <strong className="text-slate-700">{order.customer_name}</strong>
+                </span>
+                {order.distance_km > 0 && (
+                  <span className="num font-semibold text-[#0a3566]">· {order.distance_km} km</span>
+                )}
+                {order.scheduled_at && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#fff6cf] px-2 py-0.5 text-[10px] font-extrabold text-[#755800]">
+                    <CalendarClock className="h-3 w-3" />
+                    {fmtSchedule(order.scheduled_at)}
+                  </span>
+                )}
+              </div>
             </div>
-            <h2 className="mt-1.5 truncate text-base font-extrabold text-[#022638]">
-              {order.pickup_detail} → {order.dropoff_detail}
-            </h2>
-            {order.scheduled_at && (
-              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#fff6cf] px-2.5 py-0.5 text-[11px] font-extrabold text-[#755800]">
-                <CalendarClock className="h-3.5 w-3.5" />
-                Jadwal: {fmtSchedule(order.scheduled_at)}
-              </span>
-            )}
-            <p className="text-xs text-slate-500">
-              Pemesan: <strong>{order.customer_name}</strong>
-              {order.driver_name ? <> · Driver: <strong>{order.driver_name}</strong></> : ''}
-              {order.distance_km > 0 ? <> · {order.distance_km} km</> : ''}
-            </p>
-            {(order.driver_is_unnes_verified || order.driver_is_admin_recommended) && (
-              <VerificationBadges
-                isUnnesVerified={Boolean(order.driver_is_unnes_verified)}
-                isAdminRecommended={Boolean(order.driver_is_admin_recommended)}
-                compact
-                className="mt-1.5"
-              />
-            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup detail pesanan"
+              className="anim-press flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-[#022638]"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="anim-press flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
 
         {/* Scrollable body */}
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
+        <div
+          ref={bodyScrollRef}
+          className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-5"
+        >
           {/* Alert banners when driver lost the race or order was cancelled */}
           {!isCustomer && !isAssignedDriver && !isAdmin && order.driver_id && (
             <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-[#fff9db] px-3.5 py-2.5 text-xs font-semibold text-[#6b5000]">
@@ -526,22 +803,56 @@ export function OrderDetailModal({
               </span>
             </div>
           )}
+
+          {/* Animated Progress Stepper */}
           {order.status !== 'cancelled' && (
-            <div className="grid grid-cols-5 gap-1.5">
-              {STEPS.map((s, idx) => (
-                <div key={s.id} className="space-y-1 text-center">
-                  <div className={`h-1.5 rounded-full transition-colors duration-300 ${idx <= currentStepIdx ? 'bg-[#0a3566]' : 'bg-slate-200'}`} />
-                  <span className={`text-[10px] font-bold ${idx <= currentStepIdx ? 'text-[#0a3566]' : 'text-slate-400'}`}>
-                    {s.label}
-                  </span>
+            <div className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-sm">
+              <div className="relative">
+                <div className="absolute left-[10%] right-[10%] top-[10px] h-1 rounded-full bg-slate-200" aria-hidden="true" />
+                <div
+                  className="stepper-fill absolute left-[10%] right-[10%] top-[10px] h-1 rounded-full bg-[#0a3566]"
+                  style={{ transform: `scaleX(${currentStepIdx / (STEPS.length - 1)})` }}
+                  aria-hidden="true"
+                />
+                <div className="relative grid grid-cols-5">
+                  {STEPS.map((s, idx) => {
+                    const done = idx < currentStepIdx || order.status === 'completed';
+                    const active = idx === currentStepIdx && order.status !== 'completed';
+                    return (
+                      <div key={s.id} className="flex flex-col items-center gap-1.5 text-center">
+                        <span
+                          className={`relative flex h-5 w-5 items-center justify-center rounded-full border-2 text-[9px] font-extrabold transition-colors duration-300 ${
+                            done
+                              ? 'border-[#0a3566] bg-[#0a3566] text-[#f7ca14]'
+                              : active
+                                ? 'border-[#0a3566] bg-white text-[#0a3566] ring-4 ring-[#0a3566]/12'
+                                : 'border-slate-200 bg-white text-slate-300'
+                          }`}
+                        >
+                          {done ? (
+                            <Check className="h-3 w-3" strokeWidth={3} />
+                          ) : (
+                            <span className={`h-2 w-2 rounded-full ${active ? 'bg-[#0a3566]' : 'bg-slate-200'}`} />
+                          )}
+                        </span>
+                        <span
+                          className={`text-[10px] leading-none ${
+                            done || active ? 'font-extrabold text-[#0a3566]' : 'font-semibold text-slate-400'
+                          }`}
+                        >
+                          {s.label}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
-              ))}
+              </div>
             </div>
           )}
 
-          {/* Clean Status Hero Card (Customer Waiting / Driver Take Card / Matched Driver Card) */}
+          {/* Driver Take Card (when open & eligible) */}
           {canDrive && (
-            <div className="space-y-3 rounded-2xl border border-[#f7ca14] bg-[#fffdf2] p-4">
+            <div className="space-y-3 rounded-2xl border border-[#f7ca14] bg-[#fffdf2] p-4 shadow-sm">
               <div className="space-y-0.5">
                 <span className="text-[10px] font-extrabold uppercase tracking-wide text-[#9a7200]">
                   Order terbuka siap diambil
@@ -574,10 +885,11 @@ export function OrderDetailModal({
             </div>
           )}
 
+          {/* Customer Waiting Radar Card */}
           {isCustomer && order.status === 'open' && (
-            <div className="flex items-center gap-3 rounded-2xl border border-[#0a3566]/15 bg-[#f4f7fb] p-4">
-              <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0a3566] text-[#f7ca14]">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0a3566]/35" />
+            <div className="flex items-center gap-3 rounded-2xl border border-[#0a3566]/15 bg-white p-4 shadow-sm">
+              <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0a3566] text-[#f7ca14]">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0a3566]/30" />
                 <Bike className="relative h-4 w-4" />
               </span>
               <div className="min-w-0">
@@ -589,57 +901,88 @@ export function OrderDetailModal({
             </div>
           )}
 
+          {/* Matched Driver Card (consolidated badges, rating, copyable vehicle plate) */}
           {isCustomer && order.driver_id && order.status !== 'cancelled' && (
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/55 p-3.5">
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#0a3566] text-sm font-extrabold text-[#f7ca14]">
-                  {driverProfileObj?.avatar_url ? (
-                    <img
-                      src={driverProfileObj.avatar_url}
-                      alt={order.driver_name}
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    (order.driver_name || 'D').charAt(0).toUpperCase()
-                  )}
-                </div>
-                <div className="min-w-0 space-y-0.5">
-                  <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
-                    {order.status === 'completed'
-                      ? 'Diantar oleh'
-                      : order.status === 'heading'
-                        ? 'Driver sedang menuju lokasimu'
-                        : order.status === 'in_progress'
-                          ? 'Pesanan sedang diantar'
-                          : 'Driver ditemukan'}
+            <div className="space-y-2.5 rounded-2xl border border-emerald-200 bg-white p-3.5 shadow-sm">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#0a3566] text-base font-extrabold text-[#f7ca14] ring-2 ring-emerald-100">
+                    {showDriverPhoto ? (
+                      <img
+                        src={driverProfileObj.avatar_url}
+                        alt={order.driver_name}
+                        referrerPolicy="no-referrer"
+                        onError={() => setAvatarErr(true)}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      (order.driver_name || 'D').charAt(0).toUpperCase()
+                    )}
                   </div>
-                  <div className="truncate text-sm font-extrabold text-[#022638]">
-                    {order.driver_name}
-                  </div>
-                  {driverProfileObj?.vehicle_info && (
-                    <div className="truncate text-[11px] font-medium text-slate-600">
-                      {driverProfileObj.vehicle_info}
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wide text-emerald-700">
+                      <span className="live-dot-pulse h-1.5 w-1.5 rounded-full bg-emerald-500 text-emerald-500" />
+                      {order.status === 'completed'
+                        ? 'Diantar oleh'
+                        : order.status === 'heading'
+                          ? 'Menuju lokasimu'
+                          : order.status === 'in_progress'
+                            ? 'Sedang mengantar'
+                            : 'Driver ditemukan'}
                     </div>
-                  )}
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-extrabold text-[#022638]">
+                        {order.driver_name}
+                      </span>
+                      {driverRatingAvg > 0 && (
+                        <span className="num inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#fff9db] px-1.5 py-0.5 text-[10px] font-extrabold text-[#755800]">
+                          <Star className="h-2.5 w-2.5 fill-[#f7ca14] text-[#d4a400]" />
+                          {driverRatingAvg.toFixed(1)}
+                        </span>
+                      )}
+                    </div>
+                    {driverProfileObj?.vehicle_info && (
+                      <button
+                        type="button"
+                        onClick={handleCopyPlate}
+                        title="Ketuk untuk salin kendaraan / plat"
+                        className="anim-press inline-flex max-w-full items-center gap-1 rounded-md text-left text-[11px] font-semibold text-slate-600 hover:text-[#0a3566]"
+                      >
+                        <span className="truncate">{driverProfileObj.vehicle_info}</span>
+                        {copiedPlate ? (
+                          <Check className="h-3 w-3 shrink-0 text-emerald-600" />
+                        ) : (
+                          <Copy className="h-3 w-3 shrink-0 text-slate-400" />
+                        )}
+                      </button>
+                    )}
+                  </div>
                 </div>
+                {waUrl && (
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="anim-press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-700"
+                  >
+                    <Phone className="h-3.5 w-3.5" /> WA
+                  </a>
+                )}
               </div>
-              {waUrl && (
-                <a
-                  href={waUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="anim-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-extrabold text-white"
-                >
-                  <Phone className="h-3.5 w-3.5" /> WA
-                </a>
+              {(order.driver_is_unnes_verified || order.driver_is_admin_recommended || driverCompletedCnt >= 1) && (
+                <VerificationBadges
+                  isUnnesVerified={Boolean(order.driver_is_unnes_verified)}
+                  isAdminRecommended={Boolean(order.driver_is_admin_recommended)}
+                  completedCount={driverCompletedCnt}
+                  compact
+                />
               )}
             </div>
           )}
 
-          {/* Embedded Route / Live Customer Map */}
-          {(hasMapCoords || hasLiveCustomer) && (
-            <div className="space-y-2">
+          {/* Embedded Route Map + Integrated Freshness Strip + Balanced Full-Width Map Actions */}
+          <div className="space-y-2 rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-sm">
+            {(hasMapCoords || hasLiveCustomer) && (
               <UnnesMapPicker
                 pickup={hasMapCoords ? { lat: Number(order.pickup_lat), lng: Number(order.pickup_lng), label: order.pickup_detail } : null}
                 dropoff={hasMapCoords ? { lat: Number(order.dropoff_lat), lng: Number(order.dropoff_lng), label: order.dropoff_detail } : null}
@@ -653,48 +996,63 @@ export function OrderDetailModal({
                     : null
                 }
                 readOnly
-                height={150}
+                height={158}
               />
-              {hasLiveCustomer && (
-                <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  Lokasi live pemesan tersedia ({liveUpdatedLabel})
-                </p>
-              )}
-            </div>
-          )}
+            )}
 
-          {/* Live GPS Share (for customer) + Google Maps navigation (for driver/customer) */}
-          <div className="space-y-2">
-            <div className="flex flex-wrap gap-2">
+            {hasLiveCustomer && (
+              <div
+                className={`flex items-center gap-2 rounded-xl px-3 py-1.5 text-[11px] font-bold ${
+                  isLiveFresh
+                    ? 'bg-emerald-50 text-emerald-800'
+                    : 'bg-amber-50 text-amber-900'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    isLiveFresh ? 'live-dot-pulse bg-emerald-500 text-emerald-500' : 'bg-amber-500'
+                  }`}
+                />
+                <span className="truncate">{liveFreshLabel}</span>
+              </div>
+            )}
+
+            <div className={`grid gap-2 ${isCustomer && order.status !== 'completed' && order.status !== 'cancelled' ? 'grid-cols-2' : 'grid-cols-1'}`}>
               {isCustomer && order.status !== 'completed' && order.status !== 'cancelled' && (
                 <button
                   type="button"
                   onClick={toggleLiveShare}
-                  className={`anim-press inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold ${
+                  className={`anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold ${
                     sharingLive
-                      ? 'bg-emerald-600 text-white'
-                      : 'border border-[#0a3566]/20 bg-[#e9eff6] text-[#0a3566]'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'border border-[#0a3566]/20 bg-[#e9eff6] text-[#0a3566] hover:bg-[#dce6f2]'
                   }`}
                 >
-                  <LocateFixed className="h-3.5 w-3.5" />
-                  {sharingLive ? 'Live GPS aktif (Stop)' : 'Bagikan lokasi live (GPS)'}
+                  <LocateFixed className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{sharingLive ? 'Stop GPS live' : 'Bagikan GPS live'}</span>
                 </button>
               )}
               <a
                 href={gmapsUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-[#0a3566] hover:bg-[#e9eff6]"
+                className="anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-extrabold text-[#0a3566] hover:bg-[#f4f7fb]"
               >
-                <ExternalLink className="h-3.5 w-3.5" />
-                {hasLiveCustomer && isActingDriver
-                  ? 'Navigasi ke lokasi live'
-                  : hasMapCoords
-                    ? 'Buka rute di Google Maps'
-                    : 'Cari alamat di Google Maps'}
+                {hasLiveCustomer && isActingDriver ? (
+                  <Navigation className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span className="truncate">
+                  {hasLiveCustomer && isActingDriver
+                    ? 'Navigasi ke live GPS'
+                    : hasMapCoords
+                      ? 'Rute Google Maps'
+                      : 'Cari di Google Maps'}
+                </span>
               </a>
             </div>
+
             {geoInfo && (
               <GeoHelpNotice
                 info={geoInfo}
@@ -705,27 +1063,54 @@ export function OrderDetailModal({
             )}
           </div>
 
-          {/* Summary */}
-          <div className="space-y-2 rounded-2xl border border-slate-200 bg-[#f5f7fa] p-3.5 text-sm">
-            <div className="flex items-start gap-2.5">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
-              <div className="min-w-0 flex-1 space-y-1 text-xs">
-                <div><strong>A · Jemput/Beli:</strong> {order.pickup_detail}</div>
-                <div><strong>B · Tujuan:</strong> {order.dropoff_detail}</div>
-                {order.item_notes && <div className="pt-1 text-[#333333]"><strong>Catatan:</strong> {order.item_notes}</div>}
+          {/* Route Timeline & Price Summary */}
+          <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+            <div className="relative pl-6">
+              <div className="absolute bottom-2 left-[7px] top-2.5 w-px border-l-2 border-dashed border-slate-200" aria-hidden="true" />
+              <div className="relative pb-2.5">
+                <span className="absolute -left-6 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#0a3566] text-[9px] font-extrabold text-[#f7ca14]">
+                  A
+                </span>
+                <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Jemput / Beli</div>
+                <div className="text-xs font-bold text-[#022638]">{order.pickup_detail}</div>
+              </div>
+              <div className="relative">
+                <span className="absolute -left-6 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#f7ca14] text-[9px] font-extrabold text-[#022638]">
+                  B
+                </span>
+                <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Tujuan</div>
+                <div className="text-xs font-bold text-[#022638]">{order.dropoff_detail}</div>
               </div>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2 text-xs">
-              <span className="text-slate-600">
-                {order.payment_method === 'qris' ? 'QRIS Dinamis' : 'Bayar di tempat'}
-                {order.item_budget > 0 && ` · Barang ${fmtRp(order.item_budget)}`}
-                {` · Jasa ${fmtRp(order.service_fee)}`}
-              </span>
-              <span className="num text-base font-extrabold text-[#0a3566]">{fmtRp(order.total_price)}</span>
+
+            {order.item_notes && (
+              <div className="rounded-xl bg-[#f5f7fa] px-3 py-2 text-xs text-slate-700">
+                <strong className="text-[#022638]">Catatan:</strong> {order.item_notes}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+              <div className="space-y-0.5">
+                <div className="text-[11px] font-semibold text-slate-500">
+                  {order.payment_method === 'qris' ? 'QRIS Dinamis' : 'Bayar di tempat'}
+                  {order.item_budget > 0 && ` · Barang ${fmtRp(order.item_budget)}`}
+                  {` · Jasa ${fmtRp(order.service_fee)}`}
+                </div>
+                {needsQrisPayment && (
+                  <button
+                    type="button"
+                    onClick={jumpToQris}
+                    className="anim-press inline-flex items-center gap-1 rounded-full bg-[#0a3566]/8 px-2 py-0.5 text-[10px] font-extrabold text-[#0a3566] hover:bg-[#0a3566]/14"
+                  >
+                    <CreditCard className="h-3 w-3" /> Bayar QRIS sekarang ↓
+                  </button>
+                )}
+              </div>
+              <span className="num text-lg font-extrabold text-[#0a3566]">{fmtRp(order.total_price)}</span>
             </div>
 
             {isActingDriver && order.payment_status !== 'paid' && order.status !== 'cancelled' && (
-              <div className="space-y-2 border-t border-slate-200 pt-2.5 text-xs">
+              <div className="space-y-2 border-t border-slate-100 pt-2.5 text-xs">
                 {order.service_type === 'jastip' && (
                   <p className="text-[11px] font-semibold text-[#755800]">
                     Jastiper: isi total harga barang belanjaan &amp; jasa akhir di bawah — QRIS dinamis otomatis menyesuaikan.
@@ -778,6 +1163,9 @@ export function OrderDetailModal({
               </div>
             )}
           </div>
+
+          {/* Priority QRIS Card right after price summary while unpaid */}
+          {needsQrisPayment && qrisCard}
 
           {/* Celebratory Completed Banner with GPU-only Confetti */}
           {showCompletedHero && (
@@ -906,9 +1294,10 @@ export function OrderDetailModal({
                     onClick={() =>
                       openConfirm({
                         title: 'Tandai pesanan selesai?',
-                        description: custConfirmed
-                          ? 'Customer sudah mengonfirmasi — pesanan langsung resmi selesai.'
-                          : 'Customer akan menerima dialog konfirmasi selesai untuk menutup order.',
+                        description:
+                          (custConfirmed
+                            ? 'Customer sudah mengonfirmasi — pesanan langsung resmi selesai.'
+                            : 'Customer akan menerima dialog konfirmasi selesai untuk menutup order.') + unpaidFinishNote,
                         confirmLabel: 'Ya, tandai selesai',
                         tone: 'emerald',
                         run: () => handleMutualComplete('driver')
@@ -924,268 +1313,112 @@ export function OrderDetailModal({
             </div>
           )}
 
-          {/* Customer Mutual Finish Button */}
-          {isCustomer &&
-            ['accepted', 'heading', 'in_progress'].includes(order.status) &&
-            !drvConfirmed && (
-              <button
-                type="button"
-                disabled={custConfirmed}
-                onClick={() =>
-                  openConfirm({
-                    title: 'Tandai pesanan sudah selesai?',
-                    description: 'Driver akan diminta konfirmasi balik agar order resmi selesai.',
-                    confirmLabel: 'Ya, sudah selesai',
-                    tone: 'emerald',
-                    run: () => handleMutualComplete('customer')
-                  })
-                }
-                className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-800 disabled:opacity-60"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                {custConfirmed ? 'Menunggu konfirmasi driver...' : 'Tandai pesanan selesai'}
-              </button>
-            )}
-
-          {isCustomer && order.status === 'open' && (
-            <div className="space-y-1.5">
-              <button
-                type="button"
-                disabled={cancelWaitSec > 0}
-                onClick={() => {
-                  const createdMs = order.created_at ? new Date(order.created_at).getTime() : 0;
-                  if (createdMs && Date.now() - createdMs < 15000) {
-                    onToast?.('Tunggu 15 detik setelah order dibuat sebelum membatalkan.', 'warning');
-                    return;
-                  }
-                  openConfirm({
-                    title: 'Batalkan pesanan ini?',
-                    description: 'Pesanan terbuka ini akan langsung dibatalkan dan hilang dari papan order driver.',
-                    confirmLabel: 'Ya, batalkan',
-                    tone: 'rose',
-                    run: () => onUpdateOrder(order.id, { status: 'cancelled' }).then(() => onToast?.('Pesanan dibatalkan.', 'warning'))
-                  });
-                }}
-                className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <XCircle className="h-3.5 w-3.5" />
-                {cancelWaitSec > 0 ? `Batalkan pesanan (${cancelWaitSec} dtk)` : 'Batalkan pesanan'}
-              </button>
-              {cancelWaitSec > 0 && (
-                <p className="text-[11px] text-slate-500">
-                  Jeda 15 detik setelah order dibuat untuk mencegah pembatalan tidak sengaja / iseng.
-                </p>
-              )}
-            </div>
-          )}
-
-          {(isCustomer || isAssignedDriver) &&
-            ['accepted', 'heading', 'in_progress'].includes(order.status) &&
-            order.payment_status !== 'paid' && (
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPriceCancelReason(
-                      isAssignedDriver ? 'Harga belanja / ongkir tidak sepakat' : 'Ongkir terlalu tinggi'
-                    );
-                    setPriceCancelNote('');
-                    setPriceCancelOpen(true);
-                  }}
-                  className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-amber-300 bg-[#fff9db] px-3 text-xs font-extrabold text-[#755800] hover:bg-[#fff3bf]"
-                >
-                  <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
-                  Batalkan (harga tak cocok)
-                </button>
-              </div>
-            )}
-
-          {/* DYNAMIC QRIS Section */}
-          {order.payment_method === 'qris' && (
-            <div className="space-y-3 rounded-2xl border border-[#0a3566]/15 bg-white p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#022638]">
-                  <QrCode className="h-4 w-4 text-[#0a3566]" />
-                  {dynamicQris ? 'QRIS Dinamis (Nominal Terkunci)' : 'Pembayaran QRIS'}
-                </h3>
-                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${payMeta.color}`}>
-                  {payMeta.label}
-                </span>
-              </div>
-
-              {dynamicQris ? (
-                <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-slate-200 bg-[#f5f7fa] p-4 text-center">
-                  <div className="rounded-2xl bg-white p-3 shadow-sm">
-                    <img
-                      src={dynamicQris.dataUrl}
-                      alt={`QRIS Dinamis ${fmtRp(dynamicQris.amount)}`}
-                      className="h-52 w-52 object-contain"
-                    />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-500">{dynamicQris.merchantName}</div>
-                    <div className="num text-xl font-extrabold text-[#0a3566]">{fmtRp(dynamicQris.amount)}</div>
-                    <p className="text-[11px] text-slate-500">Nominal otomatis terisi saat dipindai di DANA, GoPay, OVO, m-Banking.</p>
-                  </div>
-                  <a
-                    href={dynamicQris.dataUrl}
-                    download={`QRIS-Nesstip-${order.id}.gif`}
-                    className="anim-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#0a3566]/20 bg-white px-3 text-xs font-bold text-[#0a3566]"
-                  >
-                    <Download className="h-3.5 w-3.5" /> Simpan gambar QRIS
-                  </a>
-                </div>
-              ) : order.driver_qris_url ? (
-                <div className="space-y-1 text-center">
-                  <img
-                    src={order.driver_qris_url}
-                    alt="QRIS Driver"
-                    className="mx-auto max-h-56 rounded-xl border border-slate-200 object-contain"
-                  />
-                  <p className="text-xs font-semibold text-slate-600">
-                    Transfer nominal tepat <strong className="num text-[#0a3566]">{fmtRp(order.total_price)}</strong>
-                  </p>
-                </div>
-              ) : (
-                <p className="rounded-xl bg-[#fff9db] px-3 py-2 text-xs text-[#755800]">
-                  QRIS driver belum tersedia. Minta lewat chat atau tunggu driver mengunggah QRIS di menu Profil.
-                </p>
-              )}
-
-              {order.payment_proof_url && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-slate-500">Bukti transfer terunggah:</span>
-                    <button
-                      type="button"
-                      onClick={() => setShowProofFullscreen(true)}
-                      className="anim-press inline-flex h-7 items-center gap-1 rounded-lg bg-[#0a3566] px-2.5 text-[11px] font-extrabold text-[#f7ca14]"
-                    >
-                      <Eye className="h-3.5 w-3.5" /> Tunjukkan ke driver
-                    </button>
-                  </div>
-                  <img
-                    src={order.payment_proof_url}
-                    alt="Bukti Transfer"
-                    onClick={() => setShowProofFullscreen(true)}
-                    className="max-h-56 w-full cursor-pointer rounded-xl border border-slate-200 bg-slate-50 object-contain"
-                  />
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-2">
-                {isCustomer && order.payment_status !== 'paid' && order.status !== 'cancelled' && (
-                  <>
-                    <label className="anim-press inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#0a3566] bg-[#e9eff6] px-4 text-xs font-extrabold text-[#0a3566]">
-                      <Upload className="h-4 w-4" />
-                      {uploading ? 'Mengunggah...' : order.payment_proof_url ? 'Ganti bukti transfer' : 'Upload bukti transfer'}
-                      <input type="file" accept="image/*" hidden disabled={uploading} onChange={handleUploadProof} />
-                    </label>
-                    {order.payment_status !== 'pending_verification' && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openConfirm({
-                            title: 'Tandai sudah bayar langsung?',
-                            description: 'Gunakan opsi ini jika kamu menunjukkan bukti transfer langsung di HP kepada driver. Driver tetap akan mengonfirmasi lunas.',
-                            confirmLabel: 'Ya, sudah bayar',
-                            tone: 'emerald',
-                            run: () =>
-                              onUpdateOrder(order.id, {
-                                payment_status: 'pending_verification',
-                                payment_claimed_at: new Date().toISOString()
-                              }).then(() => onToast?.('Tercatat sudah bayar — tunjukkan bukti ke driver.', 'info'))
-                          })
-                        }
-                        className="anim-press inline-flex h-10 items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100"
-                      >
-                        <CheckCircle2 className="h-4 w-4" /> Sudah bayar (tunjukkan ke driver)
-                      </button>
-                    )}
-                  </>
-                )}
-
-                {isActingDriver && order.payment_status === 'pending_verification' && (
-                  <div className="w-full space-y-2">
-                    {!order.payment_proof_url && (
-                      <p className="rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-[11px] font-semibold text-[#755800]">
-                        Customer mencentang <strong>Sudah bayar</strong> — cek bukti transfer langsung di HP customer sebelum menekan Lunas.
-                      </p>
-                    )}
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openConfirm({
-                            title: 'Konfirmasi pembayaran lunas?',
-                            description: `Pastikan dana sebesar ${fmtRp(order.total_price)} sudah benar-benar masuk.`,
-                            confirmLabel: 'Ya, lunas',
-                            tone: 'emerald',
-                            run: () =>
-                              onUpdateOrder(order.id, { payment_status: 'paid' }).then(() =>
-                                onToast?.('Pembayaran dikonfirmasi lunas.', 'success')
-                              )
-                          })
-                        }
-                        className="anim-press inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white"
-                      >
-                        <CheckCircle2 className="h-4 w-4" /> Konfirmasi lunas
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openConfirm({
-                            title: 'Tolak bukti pembayaran?',
-                            description: 'Status pembayaran akan dikembalikan agar customer mengirim ulang bukti yang benar.',
-                            confirmLabel: 'Ya, tolak',
-                            tone: 'rose',
-                            run: () =>
-                              onUpdateOrder(order.id, { payment_status: 'rejected' }).then(() =>
-                                onToast?.('Bukti ditolak.', 'warning')
-                              )
-                          })
-                        }
-                        className="anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 text-xs font-bold text-rose-700"
-                      >
-                        <XCircle className="h-4 w-4" /> Tolak bukti
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Quick Actions: WhatsApp + Templates, Repeat Order & Report */}
-          {(waUrl || (isCustomer && onRepeatOrder && (order.status === 'completed' || order.status === 'cancelled')) || (counterpartyId && counterpartyId !== profile?.id)) && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap gap-2">
-                {waUrl && (
-                  <>
-                    <a
-                      href={waUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-extrabold text-white hover:bg-emerald-700"
-                    >
-                      <Phone className="h-3.5 w-3.5" /> Hubungi {isCustomer ? 'driver' : 'pemesan'} via WhatsApp
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => setShowWaTemplates((v) => !v)}
-                      className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800"
-                    >
-                      Template WA
-                    </button>
-                  </>
-                )}
-                {isCustomer && onRepeatOrder && (order.status === 'completed' || order.status === 'cancelled') && (
+          {/* Balanced Action Bar: Mutual Complete / Open Cancel / Price-Mismatch Cancel */}
+          {((isCustomer && ['accepted', 'heading', 'in_progress'].includes(order.status) && !drvConfirmed) ||
+            (isCustomer && order.status === 'open') ||
+            ((isCustomer || isAssignedDriver) && ['accepted', 'heading', 'in_progress'].includes(order.status) && order.payment_status !== 'paid')) && (
+            <div className="space-y-2 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm">
+              {isCustomer &&
+                ['accepted', 'heading', 'in_progress'].includes(order.status) &&
+                !drvConfirmed && (
                   <button
                     type="button"
-                    onClick={() => onRepeatOrder(order)}
-                    className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#0a3566]/25 bg-[#e9eff6] px-3.5 text-xs font-extrabold text-[#0a3566]"
+                    disabled={custConfirmed}
+                    onClick={() =>
+                      openConfirm({
+                        title: 'Tandai pesanan sudah selesai?',
+                        description:
+                          'Driver akan diminta konfirmasi balik agar order resmi selesai.' + unpaidFinishNote,
+                        confirmLabel: 'Ya, sudah selesai',
+                        tone: 'emerald',
+                        run: () => handleMutualComplete('customer')
+                      })
+                    }
+                    className="anim-press inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" /> Pesan ulang rute ini
+                    <CheckCircle2 className="h-4 w-4" />
+                    {custConfirmed ? 'Menunggu konfirmasi driver...' : 'Tandai pesanan selesai'}
+                  </button>
+                )}
+
+              {isCustomer && order.status === 'open' && (
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    disabled={cancelWaitSec > 0}
+                    onClick={() => {
+                      const createdMs = order.created_at ? new Date(order.created_at).getTime() : 0;
+                      if (createdMs && Date.now() - createdMs < 15000) {
+                        onToast?.('Tunggu 15 detik setelah order dibuat sebelum membatalkan.', 'warning');
+                        return;
+                      }
+                      openConfirm({
+                        title: 'Batalkan pesanan ini?',
+                        description: 'Pesanan terbuka ini akan langsung dibatalkan dan hilang dari papan order driver.',
+                        confirmLabel: 'Ya, batalkan',
+                        tone: 'rose',
+                        run: () => onUpdateOrder(order.id, { status: 'cancelled' }).then(() => onToast?.('Pesanan dibatalkan.', 'warning'))
+                      });
+                    }}
+                    className="anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    {cancelWaitSec > 0 ? `Batalkan pesanan (${cancelWaitSec} dtk)` : 'Batalkan pesanan'}
+                  </button>
+                  {cancelWaitSec > 0 && (
+                    <p className="text-center text-[11px] text-slate-500">
+                      Jeda 15 detik setelah order dibuat untuk mencegah pembatalan tidak sengaja / iseng.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {(isCustomer || isAssignedDriver) &&
+                ['accepted', 'heading', 'in_progress'].includes(order.status) &&
+                order.payment_status !== 'paid' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPriceCancelReason(
+                        isAssignedDriver ? 'Harga belanja / ongkir tidak sepakat' : 'Ongkir terlalu tinggi'
+                      );
+                      setPriceCancelNote('');
+                      setPriceCancelOpen(true);
+                    }}
+                    className="anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-[#fff9db] px-3 text-xs font-extrabold text-[#755800] hover:bg-[#fff3bf]"
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                    Batalkan (harga tak cocok)
+                  </button>
+                )}
+            </div>
+          )}
+
+          {/* Render QRIS card below actions once already paid */}
+          {!needsQrisPayment && qrisCard}
+
+          {/* Quick Actions: WhatsApp + Templates, Repeat Order & Report */}
+          {(waUrl || (isCustomer && onRepeatOrder && (order.status === 'completed' || order.status === 'cancelled')) || (counterpartyId && counterpartyId !== profile?.id && (isCustomer || isAssignedDriver))) && (
+            <div className="space-y-2 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm">
+              <div className="grid grid-cols-2 gap-2">
+                {waUrl && !(isCustomer && order.driver_id && order.status !== 'cancelled') && (
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="anim-press col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-extrabold text-white hover:bg-emerald-700"
+                  >
+                    <Phone className="h-3.5 w-3.5" /> Hubungi {isCustomer ? 'driver' : 'pemesan'} via WhatsApp
+                  </a>
+                )}
+                {waUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setShowWaTemplates((v) => !v)}
+                    className="anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    {showWaTemplates ? 'Tutup template WA' : 'Template WA'}
                   </button>
                 )}
                 {counterpartyId && counterpartyId !== profile?.id && (isCustomer || isAssignedDriver) && (
@@ -1196,9 +1429,20 @@ export function OrderDetailModal({
                       setReportDetails('');
                       setReportOpen(true);
                     }}
-                    className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                    className={`anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700 hover:bg-rose-100 ${
+                      waUrl ? '' : 'col-span-2'
+                    }`}
                   >
                     <Flag className="h-3.5 w-3.5" /> Laporkan {isCustomer ? 'driver' : 'customer'}
+                  </button>
+                )}
+                {isCustomer && onRepeatOrder && (order.status === 'completed' || order.status === 'cancelled') && (
+                  <button
+                    type="button"
+                    onClick={() => onRepeatOrder(order)}
+                    className="anim-press col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#0a3566]/25 bg-[#e9eff6] px-3.5 text-xs font-extrabold text-[#0a3566] hover:bg-[#dce6f2]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> Pesan ulang rute ini
                   </button>
                 )}
               </div>
@@ -1213,7 +1457,7 @@ export function OrderDetailModal({
                         href={buildWaUrl(counterparty.phone, text)}
                         target="_blank"
                         rel="noreferrer"
-                        className="rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
+                        className="anim-press rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
                       >
                         {tpl}
                       </a>
@@ -1272,10 +1516,15 @@ export function OrderDetailModal({
           )}
 
           {/* Live Internal Chat */}
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-[#f5f7fa] px-4 py-2.5 text-xs font-extrabold text-[#022638]">
               <span className="inline-flex items-center gap-2">
                 <MessageCircle className="h-4 w-4 text-[#0a3566]" /> Chat pesanan
+                {messages.length > 0 && (
+                  <span className="num rounded-full bg-[#e9eff6] px-1.5 py-0.5 text-[10px] font-extrabold text-[#0a3566]">
+                    {messages.length}
+                  </span>
+                )}
               </span>
               {isAdmin && !isCustomer && !isAssignedDriver && (
                 <span className="rounded-full bg-[#0a3566] px-2 py-0.5 text-[10px] font-bold text-[#f7ca14]">
@@ -1283,7 +1532,7 @@ export function OrderDetailModal({
                 </span>
               )}
             </div>
-            <div className="max-h-56 space-y-2 overflow-y-auto p-3.5">
+            <div ref={chatScrollRef} className="max-h-56 space-y-2 overflow-y-auto overscroll-contain p-3.5">
               {messages.length === 0 ? (
                 <p className="py-4 text-center text-xs text-slate-400">
                   Belum ada pesan. Sapa pemesan atau driver di sini.
@@ -1292,7 +1541,7 @@ export function OrderDetailModal({
                 messages.map((m) => {
                   const mine = m.sender_id === profile?.id;
                   return (
-                    <div key={m.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                    <div key={m.id} className={`anim-msg flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                       <span className="mb-0.5 text-[10px] font-semibold text-slate-400">
                         {mine ? 'Kamu' : m.sender_name} · {fmtTime(m.created_at)}
                       </span>
@@ -1309,7 +1558,6 @@ export function OrderDetailModal({
                   );
                 })
               )}
-              <div ref={endRef} />
             </div>
 
             {canChat && (
@@ -1351,7 +1599,7 @@ export function OrderDetailModal({
 
       {/* Fullscreen Proof Card to Show Directly to Driver */}
       {showProofFullscreen && order.payment_proof_url && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[120] flex flex-col justify-between bg-[#022638] p-5 text-white">
+        <div className="anim-fade fixed inset-0 z-[120] flex flex-col justify-between bg-[#022638] p-5 text-white">
           <div className="flex items-center justify-between gap-3">
             <div>
               <span className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${payMeta.color}`}>
@@ -1397,7 +1645,7 @@ export function OrderDetailModal({
       {priceCancelOpen && typeof document !== 'undefined' && createPortal(
         <div
           onClick={() => !priceCancelBusy && setPriceCancelOpen(false)}
-          className="fixed inset-0 z-[135] flex items-end justify-center bg-[#022638]/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4"
+          className="anim-fade fixed inset-0 z-[135] flex items-end justify-center bg-[#022638]/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4"
         >
           <form
             onClick={(e) => e.stopPropagation()}
@@ -1440,7 +1688,7 @@ export function OrderDetailModal({
                 setPriceCancelBusy(false);
               }
             }}
-            className="w-full max-w-md space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl"
+            className="anim-dialog w-full max-w-md space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-0.5">
@@ -1533,7 +1781,7 @@ export function OrderDetailModal({
       {reportOpen && typeof document !== 'undefined' && createPortal(
         <div
           onClick={() => !reportBusy && setReportOpen(false)}
-          className="fixed inset-0 z-[130] flex items-end justify-center bg-[#022638]/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4"
+          className="anim-fade fixed inset-0 z-[130] flex items-end justify-center bg-[#022638]/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4"
         >
           <form
             onClick={(e) => e.stopPropagation()}
@@ -1559,7 +1807,7 @@ export function OrderDetailModal({
                 setReportBusy(false);
               }
             }}
-            className="w-full max-w-md space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl"
+            className="anim-dialog w-full max-w-md space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div>

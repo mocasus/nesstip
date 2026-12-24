@@ -59,23 +59,21 @@ export function UnnesMapPicker({
     const pLng = Number(pickup?.lng);
     const dLat = Number(dropoff?.lat);
     const dLng = Number(dropoff?.lng);
-    const hasP = Number.isFinite(pLat) && Number.isFinite(pLng);
-    const hasD = Number.isFinite(dLat) && Number.isFinite(dLng);
-    if (hasP && hasD) {
-      const bounds = L.latLngBounds([
-        [pLat, pLng],
-        [dLat, dLng]
-      ]);
-      map.fitBounds(bounds, {
+    const lLat = Number(liveCustomerPoint?.lat);
+    const lLng = Number(liveCustomerPoint?.lng);
+    const pts = [];
+    if (Number.isFinite(pLat) && Number.isFinite(pLng) && pLat !== 0) pts.push([pLat, pLng]);
+    if (Number.isFinite(dLat) && Number.isFinite(dLng) && dLat !== 0) pts.push([dLat, dLng]);
+    if (Number.isFinite(lLat) && Number.isFinite(lLng) && lLat !== 0) pts.push([lLat, lLng]);
+    if (pts.length >= 2) {
+      map.fitBounds(L.latLngBounds(pts), {
         padding: [42, 42],
         maxZoom: 16,
         animate: animated,
         duration: 0.35
       });
-    } else if (hasP) {
-      map.setView([pLat, pLng], 15, { animate: animated });
-    } else if (hasD) {
-      map.setView([dLat, dLng], 15, { animate: animated });
+    } else if (pts.length === 1) {
+      map.setView(pts[0], 15, { animate: animated });
     }
   };
 
@@ -289,6 +287,36 @@ export function UnnesMapPicker({
   return (
     <div className="relative overflow-hidden rounded-2xl border border-[#0a3566]/15 bg-[#e9eff6]">
       <div ref={containerRef} style={{ height: `${height}px`, width: '100%' }} />
+      {readOnly && (Number(pickup?.lat) !== 0 || Number(dropoff?.lat) !== 0 || Number(liveCustomerPoint?.lat) !== 0) && (
+        <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-[400] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 rounded-full bg-[#022638]/85 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
+            {Number(pickup?.lat) !== 0 && (
+              <span className="inline-flex items-center gap-1">
+                <span className="inline-block h-2 w-2 rounded-full bg-[#0a3566] ring-1 ring-[#f7ca14]" /> A
+              </span>
+            )}
+            {Number(dropoff?.lat) !== 0 && (
+              <span className="inline-flex items-center gap-1">
+                <span className="inline-block h-2 w-2 rounded-full bg-[#f7ca14]" /> B
+              </span>
+            )}
+            {Number(liveCustomerPoint?.lat) !== 0 && (
+              <span className="inline-flex items-center gap-1 text-emerald-300">
+                <span className="inline-block h-2 w-2 rounded-full bg-emerald-400" /> Live
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => fitRoute(true)}
+            title="Pusatkan seluruh rute"
+            aria-label="Pusatkan seluruh rute"
+            className="pointer-events-auto anim-press inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
       {!readOnly && !hideTopOverlay && (
         <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-[400] flex items-center justify-between gap-2">
           <span className="rounded-full bg-[#022638]/90 px-3 py-1 text-[11px] font-bold text-[#f7ca14] shadow-sm backdrop-blur-sm">
