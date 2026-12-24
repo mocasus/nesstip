@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nesstip-shell-v1';
+const CACHE_NAME = 'nesstip-shell-v2';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -13,11 +13,25 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first so app updates always appear immediately while remaining installable as a PWA
+// Network-first for navigation & never cache mismatched /assets/* chunks
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || !req.url.startsWith(self.location.origin)) return;
-  if (req.url.includes('/rest/v1/') || req.url.includes('/auth/v1/')) return;
+  if (
+    req.url.includes('/rest/v1/') ||
+    req.url.includes('/auth/v1/') ||
+    req.url.includes('/api/') ||
+    req.url.includes('/assets/')
+  ) {
+    return;
+  }
+
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req, { cache: 'no-store' }).catch(() => caches.match('/index.html'))
+    );
+    return;
+  }
 
   event.respondWith(
     fetch(req)
