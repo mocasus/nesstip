@@ -3,6 +3,7 @@ import {
   Award,
   Bike,
   Bot,
+  CalendarDays,
   Check,
   CheckCircle2,
   ClipboardList,
@@ -16,8 +17,10 @@ import {
   MessageSquareHeart,
   Phone,
   Plus,
+  QrCode,
   Shield,
   ShieldCheck,
+  Star,
   Trash2,
   Users,
   X
@@ -64,8 +67,15 @@ export function AdminPanel({
   const [ktmPreview, setKtmPreview] = useState({ name: '', url: '' });
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
-  const [annTone, setAnnTone] = useState('info');
+  const [annTone, setAnnTone] = useState('event');
+  const [annEventDate, setAnnEventDate] = useState('');
+  const [annLocation, setAnnLocation] = useState('');
+  const [annCtaLabel, setAnnCtaLabel] = useState('');
+  const [annCtaUrl, setAnnCtaUrl] = useState('');
   const [annBusy, setAnnBusy] = useState(false);
+
+  const [rejectingId, setRejectingId] = useState('');
+  const [rejectReason, setRejectReason] = useState('');
 
   const [menfessList, setMenfessList] = useState([]);
   const [waChannelInput, setWaChannelInput] = useState('');
@@ -207,7 +217,7 @@ export function AdminPanel({
     { id: 'zones', label: 'Tarif', icon: MapPin },
     { id: 'orders', label: 'Order', icon: ClipboardList, badge: openOrders },
     { id: 'chats', label: 'Percakapan', icon: MessageCircle, badge: chatOrderCount },
-    { id: 'info', label: 'Info Kampus', icon: Megaphone },
+    { id: 'info', label: 'Event & Info', icon: CalendarDays },
     { id: 'menfess', label: 'Menfess & Bot WA', icon: MessageSquareHeart },
     { id: 'security', label: 'Keamanan', icon: Lock }
   ];
@@ -294,63 +304,232 @@ export function AdminPanel({
       {tab === 'drivers' && (
         <div className="space-y-6">
           {pendingVerify.length > 0 && (
-            <section className="space-y-3">
-              <h2 className="text-base font-extrabold text-[#9a7200]">
-                Pengajuan Rekomendasi Admin ({pendingVerify.length})
-              </h2>
-              <div className="grid gap-4 lg:grid-cols-2">
-                {pendingVerify.map((d) => (
-                  <div key={d.id} className="space-y-3 rounded-2xl border border-[#f7ca14] bg-[#fffdf4] p-5">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 space-y-1">
-                        <div className="truncate text-base font-extrabold text-[#022638]">{formatDisplayName(d.full_name)}</div>
-                        <div className="truncate text-xs text-slate-600">{d.email} · {d.phone || 'No. WA kosong'}</div>
-                        <div className="text-xs font-semibold text-[#333333]">{d.vehicle_info || '-'}</div>
-                        {d.admin_verify_note && (
-                          <p className="rounded-lg bg-white/80 px-2.5 py-1.5 text-xs text-slate-600">
-                            {d.admin_verify_note}
-                          </p>
-                        )}
-                        <VerificationBadges profile={d} compact className="pt-1" />
-                      </div>
-                      {d.admin_verify_doc_url && (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenKtm(d)}
-                          className="anim-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#0a3566]/20 bg-white px-3 text-xs font-bold text-[#0a3566]"
-                        >
-                          <Eye className="h-4 w-4" /> Lihat KTM
-                        </button>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-2.5 pt-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onUpdateProfile(d.id, {
-                            admin_verify_status: 'approved',
-                            is_admin_recommended: true
-                          })
-                        }
-                        className="anim-press inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14]"
-                      >
-                        <Check className="h-4 w-4" /> Setujui Rekomendasi
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onUpdateProfile(d.id, {
-                            admin_verify_status: 'rejected',
-                            is_admin_recommended: false
-                          })
-                        }
-                        className="anim-press inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 text-xs font-bold text-rose-700"
-                      >
-                        <X className="h-4 w-4" /> Tolak
-                      </button>
-                    </div>
+            <section className="space-y-4">
+              {/* Attention Banner */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#f7ca14] bg-[linear-gradient(135deg,#fffdf2_0%,#fff6cf_100%)] px-5 py-3.5">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14]">
+                    <Award className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h2 className="text-sm font-extrabold text-[#022638] sm:text-base">
+                      {pendingVerify.length} Pengajuan Badge Rekomendasi Admin
+                    </h2>
+                    <p className="text-xs text-[#755800]">
+                      Periksa kesesuaian nama, No. WA, kendaraan, QRIS, dan foto KTM privat sebelum menyetujui.
+                    </p>
                   </div>
-                ))}
+                </div>
+                <span className="rounded-full bg-[#0a3566] px-3 py-1 text-[11px] font-extrabold text-[#f7ca14]">
+                  Perlu review
+                </span>
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                {pendingVerify.map((d) => {
+                  const hasQris = Boolean(d.qris_payload || d.qris_url);
+                  const hasPhone = Boolean((d.phone || '').trim());
+                  const hasVehicle = Boolean((d.vehicle_info || '').trim());
+                  const doneCount = orders.filter((o) => o.driver_id === d.id && o.status === 'completed').length;
+                  const isRejecting = rejectingId === d.id;
+
+                  return (
+                    <article
+                      key={d.id}
+                      className="flex flex-col justify-between gap-4 rounded-3xl border border-[#f7ca14] bg-white p-5 shadow-sm"
+                    >
+                      {/* Header */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-start gap-3">
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#f7ca14]/60 bg-[#0a3566] text-base font-extrabold text-[#f7ca14]">
+                            {d.avatar_url ? (
+                              <img
+                                src={d.avatar_url}
+                                alt={d.full_name}
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              (d.full_name || 'D').charAt(0).toUpperCase()
+                            )}
+                          </div>
+                          <div className="min-w-0 space-y-0.5">
+                            <h3 className="truncate text-base font-extrabold text-[#022638]">
+                              {formatDisplayName(d.full_name)}
+                            </h3>
+                            <p className="truncate text-xs text-slate-500">{d.email}</p>
+                            {d.admin_verify_requested_at && (
+                              <p className="text-[11px] font-semibold text-[#9a7200]">
+                                Diajukan {fmtDateRelative(d.admin_verify_requested_at)}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {d.admin_verify_doc_url && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenKtm(d)}
+                            className="anim-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#0a3566]/20 bg-[#f4f7fb] px-3 text-xs font-extrabold text-[#0a3566] hover:bg-[#e9eff6]"
+                          >
+                            <Lock className="h-3.5 w-3.5" />
+                            <span>KTM</span>
+                            <Eye className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Structured Info Grid */}
+                      <div className="grid gap-2.5 rounded-2xl border border-slate-100 bg-[#f8fafc] p-3.5 text-xs sm:grid-cols-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">WhatsApp</span>
+                            <span className="block truncate font-bold text-[#022638]">{d.phone || 'Belum diisi'}</span>
+                          </div>
+                          {hasPhone && (
+                            <a
+                              href={buildWaUrl(d.phone, `Halo ${formatDisplayName(d.full_name)}, saya Admin Nesstip terkait pengajuan badge Rekomendasi Admin.`)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2 text-[10px] font-bold text-white"
+                            >
+                              <Phone className="h-3 w-3" /> WA
+                            </a>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">Kendaraan</span>
+                          <span className="block truncate font-bold text-[#022638]">{d.vehicle_info || 'Belum diisi'}</span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">Reputasi</span>
+                          <span className="inline-flex items-center gap-1 font-bold text-[#755800]">
+                            <Star className="h-3.5 w-3.5 fill-[#f7ca14] text-[#d4a400]" />
+                            <span className="num">{Number(d.rating_avg || 5).toFixed(1)}</span>
+                            <span className="text-slate-500">({Number(d.rating_count || 0)}) · {doneCount} selesai</span>
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">QRIS Driver</span>
+                          <span className={`inline-flex items-center gap-1 font-bold ${hasQris ? 'text-emerald-700' : 'text-rose-600'}`}>
+                            <QrCode className="h-3.5 w-3.5" />
+                            {hasQris ? 'QRIS siap dipakai' : 'Belum upload QRIS'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Checklist + Badges */}
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                        <VerificationBadges profile={d} compact />
+                        {[
+                          { ok: hasPhone, label: 'WA aktif' },
+                          { ok: hasVehicle, label: 'Kendaraan' },
+                          { ok: Boolean(d.admin_verify_doc_url), label: 'Foto KTM' },
+                          { ok: hasQris, label: 'QRIS' }
+                        ].map((chk) => (
+                          <span
+                            key={chk.label}
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${
+                              chk.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'
+                            }`}
+                          >
+                            {chk.ok ? <CheckCircle2 className="h-3 w-3" /> : <X className="h-3 w-3" />}
+                            {chk.label}
+                          </span>
+                        ))}
+                      </div>
+
+                      {d.admin_verify_note && (
+                        <p className="rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-xs text-slate-700">
+                          <strong className="text-[#755800]">Catatan pengaju:</strong> {d.admin_verify_note}
+                        </p>
+                      )}
+
+                      {/* Optional Reject Reason Drawer */}
+                      {isRejecting && (
+                        <div className="anim-fade space-y-2 rounded-2xl border border-rose-200 bg-rose-50/70 p-3">
+                          <span className="block text-[11px] font-extrabold text-rose-800">
+                            Pilih / tulis alasan penolakan (tampil ke driver):
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              'Foto KTM buram / terpotong',
+                              'No. WA belum aktif',
+                              'Info kendaraan belum lengkap',
+                              'QRIS belum valid'
+                            ].map((preset) => (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() => setRejectReason(preset)}
+                                className="rounded-full border border-rose-200 bg-white px-2.5 py-1 text-[10px] font-bold text-rose-700 hover:bg-rose-100"
+                              >
+                                {preset}
+                              </button>
+                            ))}
+                          </div>
+                          <input
+                            value={rejectReason}
+                            onChange={(e) => setRejectReason(e.target.value)}
+                            placeholder="Alasan singkat..."
+                            className="h-9 w-full rounded-xl border border-rose-200 bg-white px-3 text-xs outline-none focus:border-rose-400"
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await onUpdateProfile(d.id, {
+                                  admin_verify_status: 'rejected',
+                                  is_admin_recommended: false,
+                                  admin_verify_note: rejectReason.trim() || 'Pengajuan belum memenuhi kriteria.'
+                                });
+                                setRejectingId('');
+                                setRejectReason('');
+                                onToast?.(`Pengajuan ${formatDisplayName(d.full_name)} ditolak.`, 'info');
+                              }}
+                              className="anim-press h-9 flex-1 rounded-xl bg-rose-600 text-xs font-extrabold text-white"
+                            >
+                              Konfirmasi tolak
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setRejectingId(''); setRejectReason(''); }}
+                              className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600"
+                            >
+                              Batal
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Primary Action Bar */}
+                      {!isRejecting && (
+                        <div className="flex flex-wrap gap-2.5 pt-1">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await onUpdateProfile(d.id, {
+                                admin_verify_status: 'approved',
+                                is_admin_recommended: true
+                              });
+                              onToast?.(`Badge Rekomendasi Admin diberikan ke ${formatDisplayName(d.full_name)}!`, 'success');
+                            }}
+                            className="anim-press inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638]"
+                          >
+                            <Check className="h-4 w-4" /> Setujui &amp; Beri Badge
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setRejectingId(d.id); setRejectReason(''); }}
+                            className="anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                          >
+                            <X className="h-4 w-4" /> Tolak
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -804,112 +983,210 @@ export function AdminPanel({
         </div>
       )}
 
-      {/* ANNOUNCEMENTS TAB */}
+      {/* EVENTS & ANNOUNCEMENTS TAB */}
       {tab === 'info' && (
-        <div className="grid gap-5 lg:grid-cols-[0.95fr_1.05fr]">
+        <div className="grid gap-5 lg:grid-cols-[0.98fr_1.02fr]">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
               if (!annTitle.trim() || !onCreateAnnouncement) return;
               setAnnBusy(true);
               try {
-                await onCreateAnnouncement({ title: annTitle, body: annBody, tone: annTone });
+                await onCreateAnnouncement({
+                  title: annTitle,
+                  body: annBody,
+                  tone: annTone,
+                  event_date: annTone === 'event' && annEventDate ? new Date(annEventDate).toISOString() : null,
+                  location: annTone === 'event' ? annLocation : '',
+                  cta_label: annTone === 'event' ? annCtaLabel : '',
+                  cta_url: annTone === 'event' ? annCtaUrl : ''
+                });
                 setAnnTitle('');
                 setAnnBody('');
+                setAnnEventDate('');
+                setAnnLocation('');
+                setAnnCtaLabel('');
+                setAnnCtaUrl('');
               } finally {
                 setAnnBusy(false);
               }
             }}
-            className="h-fit space-y-3.5 rounded-2xl border border-slate-200 bg-white p-5"
+            className="h-fit space-y-4 rounded-3xl border border-slate-200 bg-white p-5"
           >
-            <div className="flex items-center gap-2 text-base font-extrabold text-[#022638]">
-              <Megaphone className="h-5 w-5 text-[#0a3566]" /> Buat info / pengumuman kampus
-            </div>
-            <input
-              required
-              value={annTitle}
-              onChange={(e) => setAnnTitle(e.target.value)}
-              placeholder="Judul singkat (cth: Promo hujan / Jadwal wisuda)"
-              className="h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm outline-none focus:border-[#0a3566]"
-            />
-            <textarea
-              rows={3}
-              value={annBody}
-              onChange={(e) => setAnnBody(e.target.value)}
-              placeholder="Keterangan singkat untuk pengguna di lobby & beranda..."
-              className="w-full rounded-xl border border-slate-300 p-3.5 text-sm outline-none focus:border-[#0a3566]"
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-bold">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-base font-extrabold text-[#022638]">
+                {annTone === 'event' ? (
+                  <CalendarDays className="h-5 w-5 text-[#0a3566]" />
+                ) : (
+                  <Megaphone className="h-5 w-5 text-[#0a3566]" />
+                )}
+                <span>{annTone === 'event' ? 'Buat Event Kampus' : 'Buat Info / Pengumuman'}</span>
+              </div>
+              <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1 text-xs font-bold">
                 {[
-                  { id: 'info', label: 'Info' },
+                  { id: 'event', label: 'Event' },
                   { id: 'promo', label: 'Promo' },
+                  { id: 'info', label: 'Info' },
                   { id: 'alert', label: 'Penting' }
                 ].map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => setAnnTone(opt.id)}
-                    className={`rounded-lg px-3 py-1.5 ${annTone === opt.id ? 'bg-[#0a3566] text-white' : 'text-slate-600'}`}
+                    className={`rounded-lg px-2.5 py-1.5 ${annTone === opt.id ? 'bg-[#0a3566] text-white' : 'text-slate-600'}`}
                   >
                     {opt.label}
                   </button>
                 ))}
               </div>
-              <button
-                type="submit"
-                disabled={annBusy}
-                className="anim-press inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] disabled:opacity-60"
-              >
-                <Plus className="h-4 w-4" /> Publikasikan
-              </button>
             </div>
+
+            <input
+              required
+              value={annTitle}
+              onChange={(e) => setAnnTitle(e.target.value)}
+              placeholder={annTone === 'event' ? 'Nama event (cth: Festival Kampus UNNES / Gratis Ongkir Wisuda)' : 'Judul singkat (cth: Promo hujan / Jadwal operasional)'}
+              className="h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm outline-none focus:border-[#0a3566]"
+            />
+
+            {annTone === 'event' && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-bold text-slate-600">Tanggal &amp; jam (opsional)</span>
+                  <input
+                    type="datetime-local"
+                    value={annEventDate}
+                    onChange={(e) => setAnnEventDate(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-bold text-slate-600">Lokasi (opsional)</span>
+                  <input
+                    value={annLocation}
+                    onChange={(e) => setAnnLocation(e.target.value)}
+                    placeholder="Cth: GSG / Auditorium UNNES"
+                    className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-bold text-slate-600">Teks tombol (opsional)</span>
+                  <input
+                    value={annCtaLabel}
+                    onChange={(e) => setAnnCtaLabel(e.target.value)}
+                    placeholder="Cth: Daftar sekarang"
+                    className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-bold text-slate-600">Link pendaftaran / info (opsional)</span>
+                  <input
+                    value={annCtaUrl}
+                    onChange={(e) => setAnnCtaUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
+                  />
+                </label>
+              </div>
+            )}
+
+            <textarea
+              rows={3}
+              value={annBody}
+              onChange={(e) => setAnnBody(e.target.value)}
+              placeholder={annTone === 'event' ? 'Deskripsi singkat event, syarat promo, atau agenda...' : 'Keterangan singkat untuk pengguna di lobby & beranda...'}
+              className="w-full rounded-xl border border-slate-300 p-3.5 text-sm outline-none focus:border-[#0a3566]"
+            />
+
+            {/* Live Card Preview */}
+            {annTitle.trim() && (
+              <div className="space-y-1.5 rounded-2xl border border-dashed border-[#0a3566]/25 bg-[#f8fafc] p-3.5">
+                <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Pratinjau di Lobby &amp; Beranda</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${annTone === 'event' ? 'bg-[#0a3566] text-[#f7ca14]' : annTone === 'promo' ? 'bg-[#f7ca14] text-[#022638]' : annTone === 'alert' ? 'bg-rose-600 text-white' : 'bg-[#0a3566] text-white'}`}>
+                    {annTone === 'event' && <CalendarDays className="h-3 w-3" />}
+                    {annTone === 'event' ? 'Event' : annTone === 'promo' ? 'Promo' : annTone === 'alert' ? 'Penting' : 'Info'}
+                  </span>
+                  <span className="text-sm font-extrabold text-[#022638]">{annTitle}</span>
+                </div>
+                {annTone === 'event' && (annEventDate || annLocation) && (
+                  <p className="text-[11px] font-semibold text-[#0a3566]">
+                    {annEventDate ? new Date(annEventDate).toLocaleString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
+                    {annEventDate && annLocation ? ' · ' : ''}
+                    {annLocation}
+                  </p>
+                )}
+                {annBody && <p className="text-xs text-slate-600">{annBody}</p>}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={annBusy}
+              className="anim-press inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-sm font-extrabold text-[#f7ca14] disabled:opacity-60"
+            >
+              <Plus className="h-4 w-4" />
+              {annBusy ? 'Mempublikasikan...' : annTone === 'event' ? 'Publikasikan Event' : 'Publikasikan Pengumuman'}
+            </button>
           </form>
 
           <div className="space-y-3">
             {announcements.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-                Belum ada pengumuman kampus.
+                Belum ada event atau pengumuman kampus.
               </p>
             ) : (
-              announcements.map((a) => (
-                <div key={a.id} className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                          a.tone === 'promo'
-                            ? 'bg-[#f7ca14] text-[#022638]'
-                            : a.tone === 'alert'
-                              ? 'bg-rose-100 text-rose-700'
-                              : 'bg-[#e9eff6] text-[#0a3566]'
-                        }`}
-                      >
-                        {a.tone}
-                      </span>
-                      <span className="text-sm font-extrabold text-[#022638]">{a.title}</span>
+              announcements.map((a) => {
+                const isEvent = a.tone === 'event';
+                return (
+                  <div key={a.id} className={`flex flex-wrap items-start justify-between gap-3 rounded-2xl border bg-white p-4 ${isEvent ? 'border-[#0a3566]/25' : 'border-slate-200'}`}>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                            isEvent
+                              ? 'bg-[#0a3566] text-[#f7ca14]'
+                              : a.tone === 'promo'
+                                ? 'bg-[#f7ca14] text-[#022638]'
+                                : a.tone === 'alert'
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : 'bg-[#e9eff6] text-[#0a3566]'
+                          }`}
+                        >
+                          {isEvent && <CalendarDays className="h-3 w-3" />}
+                          {a.tone}
+                        </span>
+                        <span className="text-sm font-extrabold text-[#022638]">{a.title}</span>
+                      </div>
+                      {(a.event_date || a.location) && (
+                        <p className="text-[11px] font-semibold text-[#0a3566]">
+                          {a.event_date ? new Date(a.event_date).toLocaleString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
+                          {a.event_date && a.location ? ' · ' : ''}
+                          {a.location}
+                        </p>
+                      )}
+                      {a.body && <p className="whitespace-pre-line text-xs leading-relaxed text-slate-600">{a.body}</p>}
                     </div>
-                    {a.body && <p className="text-xs leading-relaxed text-slate-600">{a.body}</p>}
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onToggleAnnouncement?.(a.id, !a.active)}
+                        className="h-8 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-600"
+                      >
+                        {a.active ? 'Sembunyikan' : 'Tampilkan'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteAnnouncement?.(a.id)}
+                        aria-label="Hapus pengumuman"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onToggleAnnouncement?.(a.id, !a.active)}
-                      className="h-8 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-600"
-                    >
-                      {a.active ? 'Sembunyikan' : 'Tampilkan'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteAnnouncement?.(a.id)}
-                      aria-label="Hapus pengumuman"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

@@ -209,19 +209,55 @@ export async function fetchLobbySnapshot() {
   }
 }
 
-export async function createAnnouncement({ title, body = '', tone = 'info' }) {
+export async function createAnnouncement({
+  title,
+  body = '',
+  tone = 'info',
+  event_date = null,
+  location = '',
+  cta_label = '',
+  cta_url = ''
+}) {
   requireSupabase();
+  const safeTone = ['info', 'promo', 'alert', 'event'].includes(tone) ? tone : 'info';
   const row = {
     id: makeId('ann'),
     title: String(title || '').trim(),
     body: String(body || '').trim(),
-    tone: ['info', 'promo', 'alert'].includes(tone) ? tone : 'info',
+    tone: safeTone,
+    event_date: event_date || null,
+    location: String(location || '').trim(),
+    cta_label: String(cta_label || '').trim(),
+    cta_url: String(cta_url || '').trim(),
     active: true,
     created_at: new Date().toISOString()
   };
-  const { data, error } = await supabase.from('announcements').insert(row).select('*').single();
-  if (error) throw error;
-  return data;
+
+  let res = await runWithMissingColumnRetry(row, (p) =>
+    supabase.from('announcements').insert(p).select('*').single()
+  );
+
+  // Fallback ramah jika migrasi v9 (tone='event') belum dijalankan di DB
+  if (res.error && safeTone === 'event' && /check constraint|announcements_tone_check/i.test(res.error.message || '')) {
+    const metaLines = [];
+    if (event_date) metaLines.push(`Jadwal: ${new Date(event_date).toLocaleString('id-ID')}`);
+    if (location) metaLines.push(`Lokasi: ${location}`);
+    if (cta_url) metaLines.push(`Link: ${cta_url}`);
+    const fallbackRow = {
+      id: row.id,
+      title: `[EVENT] ${row.title}`,
+      body: [...metaLines, row.body].filter(Boolean).join('\n'),
+      tone: 'promo',
+      active: true,
+      created_at: row.created_at
+    };
+    res = await runWithMissingColumnRetry(fallbackRow, (p) =>
+      supabase.from('announcements').insert(p).select('*').single()
+    );
+  }
+
+  if (res.error) throw res.error;
+  return res.data;
 }
 
 export async function toggleAnnouncement(id, active) {
