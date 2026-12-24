@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   Bike,
+  CalendarClock,
   Check,
   ChevronDown,
   LocateFixed,
@@ -66,6 +67,8 @@ export function CreateOrderModal({
   const [lastGpsTarget, setLastGpsTarget] = useState('dropoff');
 
   const [note, setNote] = useState('');
+  const [scheduledEnabled, setScheduledEnabled] = useState(false);
+  const [scheduledAt, setScheduledAt] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('qris');
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -113,6 +116,8 @@ export function CreateOrderModal({
     setMode('manual');
     setPickupPlaces(['']);
     setDropoffText('');
+    setScheduledEnabled(false);
+    setScheduledAt('');
     setGeocodedPickup(null);
     setGeocodedDropoff(null);
     setActiveTarget('pickup');
@@ -316,11 +321,14 @@ export function CreateOrderModal({
         service_fee: serviceFee,
         item_budget: 0,
         total_price: serviceFee,
-        payment_method: paymentMethod
+        payment_method: paymentMethod,
+        scheduled_at: scheduledEnabled && scheduledAt ? new Date(scheduledAt).toISOString() : null
       });
       setNote('');
       setPickupPlaces(['']);
       setDropoffText('');
+      setScheduledEnabled(false);
+      setScheduledAt('');
       setGeocodedPickup(null);
       setGeocodedDropoff(null);
       setConfirmOpen(false);
@@ -675,7 +683,38 @@ export function CreateOrderModal({
             )}
           </div>
 
-          {/* 3. Compact Zone Pill + Payment Switch Row */}
+          {/* 3. Compact Schedule + Zone Pill + Payment Switch Row */}
+          <div className="space-y-2 pt-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setScheduledEnabled((v) => {
+                    const next = !v;
+                    if (!next) setScheduledAt('');
+                    return next;
+                  });
+                }}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold ${
+                  scheduledEnabled
+                    ? 'border-[#0a3566] bg-[#0a3566] text-[#f7ca14]'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-[#e9eff6]'
+                }`}
+              >
+                <CalendarClock className="h-3.5 w-3.5" />
+                {scheduledEnabled ? 'Dijadwalkan' : 'Jadwalkan nanti (opsional)'}
+              </button>
+              {scheduledEnabled && (
+                <input
+                  type="datetime-local"
+                  value={scheduledAt}
+                  onChange={(e) => setScheduledAt(e.target.value)}
+                  className="h-8 flex-1 min-w-[180px] rounded-full border border-[#0a3566]/30 bg-white px-3 text-[11px] font-semibold outline-none focus:border-[#0a3566]"
+                />
+              )}
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
             {/* 1-tap Popular Route Templates (including Stasiun Tawang/Poncol 23-25k!) */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
@@ -831,6 +870,20 @@ export function CreateOrderModal({
                     {(mode === 'map' ? dropoff?.label : dropoffText) || '-'}
                   </span>
                 </div>
+                {scheduledEnabled && scheduledAt && (
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase text-slate-400">Jadwal booking</span>
+                    <span className="font-bold text-[#0a3566]">
+                      {new Date(scheduledAt).toLocaleString('id-ID', {
+                        weekday: 'short',
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })}
+                    </span>
+                  </div>
+                )}
                 {note.trim() && (
                   <div>
                     <span className="block text-[10px] font-bold uppercase text-slate-400">Catatan</span>

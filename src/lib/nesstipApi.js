@@ -843,3 +843,69 @@ export async function updateOrderReport(reportId, patch) {
   if (error) throw error;
   return data;
 }
+
+export function isProfileSuspended(profile) {
+  if (!profile?.suspended_until) return false;
+  const ms = new Date(profile.suspended_until).getTime();
+  return Number.isFinite(ms) && ms > Date.now();
+}
+
+export async function fetchFavoriteDriverIds(userId) {
+  if (!userId) return [];
+  let localIds = [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem(`nesstip_fav_drivers_${userId}`) || '[]');
+    if (Array.isArray(parsed)) localIds = parsed.filter((x) => typeof x === 'string');
+  } catch {
+    // ignore storage errors
+  }
+  if (!isSupabaseConfigured || !supabase) return localIds;
+  try {
+    const { data, error } = await supabase
+      .from('favorite_drivers')
+      .select('driver_id')
+      .eq('user_id', userId);
+    if (error || !data) return localIds;
+    const remoteIds = data.map((r) => r.driver_id).filter(Boolean);
+    const merged = [...new Set([...remoteIds, ...localIds])];
+    try {
+      localStorage.setItem(`nesstip_fav_drivers_${userId}`, JSON.stringify(merged));
+    } catch {
+      // ignore storage errors
+    }
+    return merged;
+  } catch {
+    return localIds;
+  }
+}
+
+export async function toggleFavoriteDriver(userId, driverId, shouldAdd) {
+  if (!userId || !driverId) return [];
+  let current = [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem(`nesstip_fav_drivers_${userId}`) || '[]');
+    if (Array.isArray(parsed)) current = parsed.filter((x) => typeof x === 'string');
+  } catch {
+    // ignore storage errors
+  }
+  const next = shouldAdd
+    ? [...new Set([...current, driverId])]
+    : current.filter((id) => id !== driverId);
+  try {
+    localStorage.setItem(`nesstip_fav_drivers_${userId}`, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+  if (isSupabaseConfigured && supabase) {
+    try {
+      if (shouldAdd) {
+        await supabase.from('favorite_drivers').upsert({ user_id: userId, driver_id: driverId });
+      } else {
+        await supabase.from('favorite_drivers').delete().eq('user_id', userId).eq('driver_id', driverId);
+      }
+    } catch {
+      // local fallback already saved before v14 SQL
+    }
+  }
+  return next;
+}

@@ -44,11 +44,13 @@ import {
   fetchMenfess,
   fetchOrderReports,
   getSignedKtmUrl,
+  isProfileSuspended,
   saveBotSettings,
   updateMenfessStatus,
   updateOrderReport
 } from '../lib/nesstipApi';
 import { supabase } from '../lib/supabase';
+import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { formatMenfessForWa } from './MenfessPanel';
 import { VerificationBadges } from './VerificationBadges';
 
@@ -82,6 +84,10 @@ export function AdminPanel({
 
   const [rejectingId, setRejectingId] = useState('');
   const [rejectReason, setRejectReason] = useState('');
+  const [suspendTarget, setSuspendTarget] = useState(null);
+  const [suspendHours, setSuspendHours] = useState(24);
+  const [suspendReason, setSuspendReason] = useState('');
+  const [suspendBusy, setSuspendBusy] = useState(false);
 
   const [menfessList, setMenfessList] = useState([]);
   const [waChannelInput, setWaChannelInput] = useState('');
@@ -626,6 +632,11 @@ export function AdminPanel({
                           <div className="truncate text-base font-extrabold text-[#022638]">{formatDisplayName(d.full_name)}</div>
                           <div className="truncate text-xs text-slate-500">{d.vehicle_info || d.email}</div>
                           <VerificationBadges profile={d} completedCount={doneCount} compact className="pt-0.5" />
+                          {isProfileSuspended(d) && (
+                            <span className="inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-700">
+                              Disuspend hingga {new Date(d.suspended_until).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -641,6 +652,30 @@ export function AdminPanel({
                           <Award className="h-4 w-4" />
                           {badges.isAdminRecommended ? 'Cabut rekomendasi' : 'Beri Rekomendasi Admin'}
                         </button>
+                        {isProfileSuspended(d) ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await onUpdateProfile(d.id, { suspended_until: null, suspend_reason: '' });
+                              onToast?.(`Suspend ${formatDisplayName(d.full_name)} dicabut.`, 'success');
+                            }}
+                            className="anim-press h-9 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-700"
+                          >
+                            Cabut suspend
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSuspendTarget(d);
+                              setSuspendHours(24);
+                              setSuspendReason('');
+                            }}
+                            className="anim-press h-9 rounded-xl border border-amber-300 bg-[#fff9db] px-3 text-xs font-bold text-[#755800]"
+                          >
+                            Suspend
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => onUpdateProfile(d.id, { driver_status: 'rejected', role: 'customer', is_admin_recommended: false })}
@@ -1641,6 +1676,64 @@ export function AdminPanel({
           </div>
         </div>
       )}
+
+      <ActionConfirmDialog
+        open={Boolean(suspendTarget)}
+        title={`Suspend ${formatDisplayName(suspendTarget?.full_name || 'akun')}?`}
+        description="Akun ini sementara tidak dapat membuat atau mengambil pesanan hingga masa suspend selesai."
+        confirmLabel="Terapkan suspend"
+        cancelLabel="Batal"
+        tone="rose"
+        busy={suspendBusy}
+        onCancel={() => !suspendBusy && setSuspendTarget(null)}
+        onConfirm={async () => {
+          if (!suspendTarget) return;
+          setSuspendBusy(true);
+          try {
+            const until = new Date(Date.now() + suspendHours * 3600_000).toISOString();
+            await onUpdateProfile(suspendTarget.id, {
+              suspended_until: until,
+              suspend_reason: suspendReason.trim() || 'Pelanggaran aturan Nesstip.'
+            });
+            onToast?.(`Akun ${formatDisplayName(suspendTarget.full_name)} disuspend ${suspendHours} jam.`, 'warning');
+            setSuspendTarget(null);
+          } catch (err) {
+            onToast?.(err?.message || 'Gagal suspend. Pastikan migrate_v14_all_features.sql sudah dijalankan.', 'error');
+          } finally {
+            setSuspendBusy(false);
+          }
+        }}
+      >
+        <div className="space-y-2.5">
+          <div className="grid grid-cols-4 gap-1.5 text-xs font-bold">
+            {[
+              { h: 1, label: '1 jam' },
+              { h: 24, label: '24 jam' },
+              { h: 168, label: '7 hari' },
+              { h: 720, label: '30 hari' }
+            ].map((opt) => (
+              <button
+                key={opt.h}
+                type="button"
+                onClick={() => setSuspendHours(opt.h)}
+                className={`h-9 rounded-xl border ${
+                  suspendHours === opt.h
+                    ? 'border-[#0a3566] bg-[#0a3566] text-[#f7ca14]'
+                    : 'border-slate-200 bg-slate-50 text-slate-600'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <input
+            value={suspendReason}
+            onChange={(e) => setSuspendReason(e.target.value)}
+            placeholder="Alasan suspend (tampil ke user)..."
+            className="h-10 w-full rounded-xl border border-slate-300 bg-[#f8fafc] px-3 text-xs outline-none focus:border-rose-500"
+          />
+        </div>
+      </ActionConfirmDialog>
 
       {ktmPreview.url && typeof document !== 'undefined' && createPortal(
         <div

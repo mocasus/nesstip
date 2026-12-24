@@ -3,11 +3,13 @@ import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Bike,
+  CalendarClock,
   CheckCircle2,
   Download,
   ExternalLink,
   Eye,
   Flag,
+  Heart,
   LocateFixed,
   MapPin,
   MessageCircle,
@@ -24,6 +26,7 @@ import {
 import {
   buildWaUrl,
   fmtRp,
+  fmtSchedule,
   fmtTime,
   getDriverBadges,
   ORDER_STATUS_META,
@@ -85,7 +88,19 @@ const STEPS = [
   { id: 'completed', label: 'Selesai' }
 ];
 
-export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcceptOrder, onUpdateOrder, onApplyPenalty, onRepeatOrder, onToast }) {
+export function OrderDetailModal({
+  order,
+  profile,
+  profiles = [],
+  favoriteDriverIds = [],
+  onToggleFavoriteDriver,
+  onClose,
+  onAcceptOrder,
+  onUpdateOrder,
+  onApplyPenalty,
+  onRepeatOrder,
+  onToast
+}) {
   const [messages, setMessages] = useState([]);
   const [msgText, setMsgText] = useState('');
   const [sending, setSending] = useState(false);
@@ -462,6 +477,12 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
             <h2 className="mt-1.5 truncate text-base font-extrabold text-[#022638]">
               {order.pickup_detail} → {order.dropoff_detail}
             </h2>
+            {order.scheduled_at && (
+              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#fff6cf] px-2.5 py-0.5 text-[11px] font-extrabold text-[#755800]">
+                <CalendarClock className="h-3.5 w-3.5" />
+                Jadwal: {fmtSchedule(order.scheduled_at)}
+              </span>
+            )}
             <p className="text-xs text-slate-500">
               Pemesan: <strong>{order.customer_name}</strong>
               {order.driver_name ? <> · Driver: <strong>{order.driver_name}</strong></> : ''}
@@ -1201,6 +1222,24 @@ export function OrderDetailModal({ order, profile, profiles = [], onClose, onAcc
                 </div>
               )}
             </div>
+          )}
+
+          {/* Customer Favorite Driver Button */}
+          {isCustomer && order.driver_id && order.status === 'completed' && onToggleFavoriteDriver && (
+            <button
+              type="button"
+              onClick={() => onToggleFavoriteDriver(order.driver_id, order.driver_name)}
+              className={`anim-press inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border text-xs font-extrabold ${
+                favoriteDriverIds.includes(order.driver_id)
+                  ? 'border-rose-200 bg-rose-50 text-rose-700'
+                  : 'border-slate-200 bg-white text-[#0a3566] hover:bg-rose-50'
+              }`}
+            >
+              <Heart className={`h-4 w-4 ${favoriteDriverIds.includes(order.driver_id) ? 'fill-rose-500 text-rose-500' : ''}`} />
+              {favoriteDriverIds.includes(order.driver_id)
+                ? `${order.driver_name} ada di Driver Favorit`
+                : `Simpan ${order.driver_name} sebagai Driver Favorit`}
+            </button>
           )}
 
           {/* Customer Rating */}

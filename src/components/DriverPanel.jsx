@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { AlertTriangle, Bell, BellOff, Bike, BookOpen, CheckCircle2, ChevronDown, MapPin, Power, ShoppingBag } from 'lucide-react';
-import { fmtDateRelative, fmtRp, ORDER_STATUS_META, playOrderChime } from '../data/unnes';
+import { AlertTriangle, BarChart3, Bell, BellOff, Bike, BookOpen, CalendarClock, CheckCircle2, ChevronDown, MapPin, Power, ShoppingBag } from 'lucide-react';
+import { fmtDateRelative, fmtRp, fmtSchedule, ORDER_STATUS_META, playOrderChime } from '../data/unnes';
 import { formatCooldownMmSs } from '../lib/nesstipApi';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
 
@@ -32,6 +32,50 @@ export function DriverPanel({
   );
   const myDone = orders.filter((o) => o.driver_id === profile.id && o.status === 'completed');
   const earnings = myDone.reduce((sum, o) => sum + (Number(o.service_fee) || 0), 0);
+
+  // Real 7-day earnings breakdown & peak hour computed from completed orders
+  const weeklyStats = (() => {
+    const days = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      days.push({
+        key,
+        label: i === 0 ? 'Hari ini' : d.toLocaleDateString('id-ID', { weekday: 'short' }).replace('.', ''),
+        amount: 0,
+        count: 0
+      });
+    }
+    const hourBuckets = {};
+    let totalWeek = 0;
+    let countWeek = 0;
+    for (const o of myDone) {
+      const dt = new Date(o.created_at || o.updated_at || Date.now());
+      if (Number.isNaN(dt.getTime())) continue;
+      const key = `${dt.getFullYear()}-${dt.getMonth()}-${dt.getDate()}`;
+      const slot = days.find((x) => x.key === key);
+      const fee = Number(o.service_fee) || 0;
+      if (slot) {
+        slot.amount += fee;
+        slot.count += 1;
+        totalWeek += fee;
+        countWeek += 1;
+      }
+      const h = dt.getHours();
+      hourBuckets[h] = (hourBuckets[h] || 0) + 1;
+    }
+    let peakHour = null;
+    let peakCount = 0;
+    for (const [h, c] of Object.entries(hourBuckets)) {
+      if (c > peakCount) {
+        peakCount = c;
+        peakHour = Number(h);
+      }
+    }
+    const maxAmount = Math.max(1000, ...days.map((d) => d.amount));
+    return { days, totalWeek, countWeek, maxAmount, peakHour };
+  })();
   const [guideOpen, setGuideOpen] = useState(() => {
     try {
       const saved = localStorage.getItem('nesstip_driver_guide');
@@ -158,6 +202,46 @@ export function DriverPanel({
         </div>
       </div>
 
+      {/* Real 7-day Earnings & Peak Hour Recap */}
+      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-extrabold text-[#022638]">
+            <BarChart3 className="h-4 w-4 text-[#0a3566]" />
+            <span>Rekap pendapatan 7 hari</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+            <span className="num rounded-full bg-[#e9eff6] px-2.5 py-0.5 text-[#0a3566]">
+              {weeklyStats.countWeek} order · {fmtRp(weeklyStats.totalWeek)}
+            </span>
+            {weeklyStats.peakHour !== null && (
+              <span className="rounded-full bg-[#fff6cf] px-2.5 py-0.5 text-[#755800]">
+                Ramai ±{String(weeklyStats.peakHour).padStart(2, '0')}:00
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="grid h-24 grid-cols-7 items-end gap-2 pt-2">
+          {weeklyStats.days.map((d) => {
+            const pct = d.amount > 0 ? Math.max(12, Math.round((d.amount / weeklyStats.maxAmount) * 100)) : 4;
+            return (
+              <div
+                key={d.key}
+                title={`${d.label}: ${d.count} order (${fmtRp(d.amount)})`}
+                className="flex h-full flex-col items-center justify-end gap-1.5"
+              >
+                <div
+                  className={`w-full max-w-[34px] rounded-t-lg transition-all ${
+                    d.amount > 0 ? 'bg-[#0a3566]' : 'bg-slate-100'
+                  }`}
+                  style={{ height: `${pct}%` }}
+                />
+                <span className="truncate text-[10px] font-semibold text-slate-500">{d.label}</span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       {myJobs.length > 0 && (
         <section className="space-y-3">
           <h2 className="text-base font-extrabold text-[#022638]">Order aktif kamu</h2>
@@ -261,6 +345,12 @@ export function DriverPanel({
                     <span className="text-[11px] text-slate-400">{fmtDateRelative(o.created_at)}</span>
                   </div>
                   <p className="text-sm font-extrabold text-[#022638]">{o.pickup_detail} → {o.dropoff_detail}</p>
+                  {o.scheduled_at && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#fff6cf] px-2.5 py-0.5 text-[10px] font-extrabold text-[#755800]">
+                      <CalendarClock className="h-3 w-3" />
+                      Jadwal: {fmtSchedule(o.scheduled_at)}
+                    </span>
+                  )}
                   <p className="inline-flex items-center gap-1 text-xs text-slate-500">
                     <MapPin className="h-3 w-3" /> {o.customer_name}{o.distance_km > 0 ? ` · ${o.distance_km} km` : ''}
                   </p>

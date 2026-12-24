@@ -39,16 +39,19 @@ import {
   createAnnouncement,
   createOrder,
   deleteAnnouncement,
+  fetchFavoriteDriverIds,
   fetchInitialData,
   formatCooldownMmSs,
   getCancelCooldownUntilMs,
   getOrCreateProfile,
+  isProfileSuspended,
   isRecentlyOnline,
   ONLINE_GRACE_MS,
   signInWithEmailOtp,
   signInWithGoogle,
   signOutAccount,
   toggleAnnouncement,
+  toggleFavoriteDriver,
   touchPresence,
   updateOrder,
   updateProfile,
@@ -94,6 +97,7 @@ export function App() {
   const [livePresenceIds, setLivePresenceIds] = useState(() => new Set());
   const [presenceTick, setPresenceTick] = useState(() => Date.now());
   const [penaltyLeftMs, setPenaltyLeftMs] = useState(0);
+  const [favoriteDriverIds, setFavoriteDriverIds] = useState([]);
   const recentSeenRef = useRef({});
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
@@ -339,6 +343,14 @@ export function App() {
     setOnlineCount(Math.max(1, ids.size));
   }, [profile?.id, livePresenceIds, profiles, presenceTick]);
 
+  useEffect(() => {
+    if (!profile?.id) {
+      setFavoriteDriverIds([]);
+      return;
+    }
+    fetchFavoriteDriverIds(profile.id).then(setFavoriteDriverIds).catch(() => {});
+  }, [profile?.id]);
+
   // Keep profiles & orders synced when switching back to tab or device
   useEffect(() => {
     if (!profile) return undefined;
@@ -470,7 +482,27 @@ export function App() {
     return () => clearInterval(t);
   }, [profile?.id, profile?.cancel_cooldown_until, profile?.cancel_penalty_count]);
 
+  const handleToggleFavoriteDriver = useCallback(async (driverId, driverName) => {
+    if (!profile?.id || !driverId) return;
+    const isFav = favoriteDriverIds.includes(driverId);
+    const next = await toggleFavoriteDriver(profile.id, driverId, !isFav);
+    setFavoriteDriverIds(next);
+    showToast(
+      !isFav
+        ? `${driverName || 'Driver'} ditambahkan ke Driver Favorit!`
+        : `${driverName || 'Driver'} dihapus dari Driver Favorit.`,
+      !isFav ? 'success' : 'info'
+    );
+  }, [profile?.id, favoriteDriverIds, showToast]);
+
   const openCreateWithCheck = useCallback((type, repeat = null) => {
+    if (isProfileSuspended(profile)) {
+      showToast(
+        `Akunmu disuspend sementara.${profile.suspend_reason ? ` Alasan: ${profile.suspend_reason}` : ''}`,
+        'error'
+      );
+      return;
+    }
     const left = profile ? Math.max(0, getCancelCooldownUntilMs(profile) - Date.now()) : 0;
     if (left > 0) {
       showToast(`Kamu masih dalam jeda sanksi batal (${formatCooldownMmSs(left)} lagi).`, 'warning');
@@ -497,6 +529,10 @@ export function App() {
   }, [openCreateWithCheck]);
 
   const handleAcceptOrder = async (order) => {
+    if (isProfileSuspended(profile)) {
+      showToast('Akunmu sedang disuspend sementara dan belum bisa mengambil order.', 'error');
+      return;
+    }
     const left = Math.max(0, getCancelCooldownUntilMs(profile) - Date.now());
     if (left > 0) {
       showToast(`Kamu masih dalam jeda sanksi batal (${formatCooldownMmSs(left)} lagi).`, 'warning');
@@ -640,6 +676,19 @@ export function App() {
       />
 
       <main className={`mx-auto px-4 pt-5 ${activeTab === 'admin' ? 'max-w-7xl' : 'max-w-6xl'}`}>
+        {isProfileSuspended(profile) && (
+          <div className="mb-4 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
+            <strong>Akun sedang disuspend sementara</strong> hingga{' '}
+            {new Date(profile.suspended_until).toLocaleString('id-ID', {
+              day: 'numeric',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit'
+            })}
+            .
+            {profile.suspend_reason ? ` Alasan: ${profile.suspend_reason}` : ''}
+          </div>
+        )}
         {activeTab === 'home' && (
           <div className="anim-dialog space-y-6">
             {/* Bold UNNES Navy + Gold Command Hero */}
@@ -756,6 +805,30 @@ export function App() {
                     </div>
                   )}
                 </div>
+
+                {/* Favorite Drivers (if saved) */}
+                {favoriteDriverIds.length > 0 && (
+                  <div className="space-y-2">
+                    <h2 className="text-sm font-extrabold text-[#022638]">Driver favorit kamu</h2>
+                    <div className="flex flex-wrap gap-2">
+                      {favoriteDriverIds
+                        .map((id) => activeDrivers.find((d) => d.id === id) || profiles.find((p) => p.id === id))
+                        .filter(Boolean)
+                        .map((d) => (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => openCreateWithCheck('anjem')}
+                            className="anim-press inline-flex items-center gap-2 rounded-full border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-bold text-[#022638] hover:bg-rose-100"
+                          >
+                            <span className={`h-2 w-2 rounded-full ${d.is_online !== false ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                            <span>{formatDisplayName(d.full_name)}</span>
+                            <span className="text-[10px] font-extrabold text-[#0a3566]">Pesan</span>
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Verified Drivers */}
                 <div className="space-y-2.5">
@@ -947,6 +1020,8 @@ export function App() {
         order={selectedOrder}
         profile={profile}
         profiles={profiles}
+        favoriteDriverIds={favoriteDriverIds}
+        onToggleFavoriteDriver={handleToggleFavoriteDriver}
         onClose={() => setSelectedOrderId(null)}
         onAcceptOrder={handleAcceptOrder}
         onUpdateOrder={handleUpdateOrder}
