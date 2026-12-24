@@ -4,6 +4,8 @@ import {
   addPostedId,
   extractWaInviteCode,
   formatMenfessForWa,
+  formatMenfessReplyForWa,
+  formatSnippet,
   getMenfessReplyUrl,
   isValidNewsletterJid,
   parseDataUrl
@@ -62,4 +64,21 @@ test('addPostedId enforces maxSize FIFO trimming', () => {
   const set = new Set(['a', 'b', 'c']);
   addPostedId(set, 'd', 3);
   assert.deepEqual([...set], ['b', 'c', 'd']);
+});
+
+test('formatSnippet collapses whitespace and truncates cleanly', () => {
+  assert.equal(formatSnippet('  halo\n  dunia  ', 50), 'halo dunia');
+  assert.equal(formatSnippet('a'.repeat(100), 10), 'aaaaaaaaa…');
+});
+
+test('formatMenfessReplyForWa includes parent quote, reply text, and deep link', () => {
+  const msg = formatMenfessReplyForWa(
+    { id: 'frep_1', menfess_id: 'fess_99', body: 'Setuju banget kak, di Gg Mangga murah!' },
+    { id: 'fess_99', category: 'Tanya', body: 'Rekomendasi kos dekat UNNES dong' },
+    'https://nesstip.my.id'
+  );
+  assert.match(msg, /\*#BALAS · UNNESFESS · Tanya\*/);
+  assert.match(msg, /Membalas: "Rekomendasi kos dekat UNNES dong"/);
+  assert.match(msg, /Setuju banget kak, di Gg Mangga murah!/);
+  assert.match(msg, /https:\/\/nesstip\.my\.id\/menfess\?id=fess_99/);
 });

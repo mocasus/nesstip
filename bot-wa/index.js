@@ -17,6 +17,7 @@ import {
   DEFAULT_SITE_URL,
   extractWaInviteCode,
   formatMenfessForWa,
+  formatMenfessReplyForWa,
   isValidNewsletterJid,
   normalizeSiteUrl,
   parseDataUrl
@@ -257,14 +258,48 @@ async function sendMenfessToChannel(activeSock, targetJid, item) {
   await activeSock.sendMessage(targetJid, { text: caption });
 }
 
+async function sendReplyToChannel(activeSock, targetJid, reply) {
+  if (!supabase || !reply?.menfess_id) return false;
+  const { data: parent, error } = await supabase
+    .from('menfess')
+    .select('id, category, body, status')
+    .eq('id', reply.menfess_id)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Gagal memuat menfess induk ${reply.menfess_id}: ${error.message}`);
+  }
+  if (!parent || parent.status !== 'approved') {
+    log('SKIP', `Balasan ${reply.id} dilewati karena menfess induk ${reply.menfess_id} tidak tayang / terhapus.`);
+    return false;
+  }
+
+  const text = formatMenfessReplyForWa(reply, parent, SITE_URL);
+  await activeSock.sendMessage(targetJid, { text });
+  return true;
+}
+
 function enqueueMenfess(item) {
   if (!item?.id || item.status !== 'approved') return;
-  if (postedIds.has(item.id) || queuedIds.has(item.id)) return;
-  if ((failedAttempts.get(item.id) || 0) >= MAX_SEND_ATTEMPTS) return;
+  const key = item.id;
+  if (postedIds.has(key) || queuedIds.has(key)) return;
+  if ((failedAttempts.get(key) || 0) >= MAX_SEND_ATTEMPTS) return;
 
-  queuedIds.add(item.id);
-  queue.push(item);
-  log('QUEUE', `Masuk antrean: ${item.id} (${item.category}) · total antrean: ${queue.length}`);
+  queuedIds.add(key);
+  queue.push({ kind: 'menfess', key, data: item });
+  log('QUEUE', `Menfess masuk antrean: ${item.id} (${item.category}) · total antrean: ${queue.length}`);
+  void drainQueue();
+}
+
+function enqueueReply(reply) {
+  if (!reply?.id || !reply?.menfess_id) return;
+  const key = `reply:${reply.id}`;
+  if (postedIds.has(key) || queuedIds.has(key)) return;
+  if ((failedAttempts.get(key) || 0) >= MAX_SEND_ATTEMPTS) return;
+
+  queuedIds.add(key);
+  queue.push({ kind: 'reply', key, data: reply });
+  log('QUEUE', `Balasan masuk antrean: ${reply.id} → ${reply.menfess_id} · total antrean: ${queue.length}`);
   void drainQueue();
 }
 
@@ -274,47 +309,57 @@ async function drainQueue() {
 
   try {
     while (queue.length > 0 && isConnected && sock && !isShuttingDown) {
-      const item = queue.shift();
-      queuedIds.delete(item.id);
+      const job = queue.shift();
+      const key = job.key;
+      queuedIds.delete(key);
 
-      if (postedIds.has(item.id)) continue;
+      if (postedIds.has(key)) continue;
 
       const jitter = SEND_JITTER_MS > 0 ? Math.floor(Math.random() * SEND_JITTER_MS) : 0;
       const waitMs = Math.max(0, lastSentAt + SEND_DELAY_MS + jitter - Date.now());
       if (lastSentAt > 0 && waitMs > 0) {
-        log('ANTI-SPAM', `Menunggu ${(waitMs / 1000).toFixed(1)}s sebelum kirim ${item.id}...`);
+        log('ANTI-SPAM', `Menunggu ${(waitMs / 1000).toFixed(1)}s sebelum kirim ${key}...`);
         await sleep(waitMs);
       }
 
       if (!isConnected || !sock || isShuttingDown) {
-        queuedIds.add(item.id);
-        queue.unshift(item);
+        queuedIds.add(key);
+        queue.unshift(job);
         break;
       }
 
       if (!(await isAutoPostEnabled())) {
-        log('PAUSED', `Auto-post sedang dijeda dari Admin Panel; menahan ${item.id} di antrean.`);
-        queuedIds.add(item.id);
-        queue.unshift(item);
+        log('PAUSED', `Auto-post sedang dijeda dari Admin Panel; menahan ${key} di antrean.`);
+        queuedIds.add(key);
+        queue.unshift(job);
         await sleep(15000);
         continue;
       }
 
       try {
-        await sendMenfessToChannel(sock, channelJid, item);
-        lastSentAt = Date.now();
-        markPosted(item.id);
-        log('SENT', `Berhasil post ${item.id} ke Saluran WA.`);
+        if (job.kind === 'reply') {
+          const sent = await sendReplyToChannel(sock, channelJid, job.data);
+          markPosted(key);
+          if (sent) {
+            lastSentAt = Date.now();
+            log('SENT', `Berhasil post balasan ${job.data.id} (menfess ${job.data.menfess_id}) ke Saluran WA.`);
+          }
+        } else {
+          await sendMenfessToChannel(sock, channelJid, job.data);
+          lastSentAt = Date.now();
+          markPosted(key);
+          log('SENT', `Berhasil post ${job.data.id} ke Saluran WA.`);
+        }
       } catch (err) {
-        const attempts = (failedAttempts.get(item.id) || 0) + 1;
-        failedAttempts.set(item.id, attempts);
-        log('ERROR', `Gagal post ${item.id} (percobaan ${attempts}/${MAX_SEND_ATTEMPTS}): ${err.message}`);
+        const attempts = (failedAttempts.get(key) || 0) + 1;
+        failedAttempts.set(key, attempts);
+        log('ERROR', `Gagal post ${key} (percobaan ${attempts}/${MAX_SEND_ATTEMPTS}): ${err.message}`);
         if (attempts < MAX_SEND_ATTEMPTS) {
           await sleep(5000);
-          queuedIds.add(item.id);
-          queue.push(item);
+          queuedIds.add(key);
+          queue.push(job);
         } else {
-          log('SKIP', `Menfess ${item.id} dilewati setelah ${MAX_SEND_ATTEMPTS} kali gagal.`);
+          log('SKIP', `Item ${key} dilewati setelah ${MAX_SEND_ATTEMPTS} kali gagal.`);
         }
       }
     }
@@ -327,55 +372,88 @@ async function syncBacklogOnStart() {
   if (backlogSynced || !supabase) return;
   backlogSynced = true;
 
-  const { data, error } = await supabase
-    .from('menfess')
-    .select('id, category, trigger_tag, body, image_url, status, created_at')
-    .eq('status', 'approved')
-    .order('created_at', { ascending: false })
-    .limit(100);
+  const [fessRes, replyRes] = await Promise.all([
+    supabase
+      .from('menfess')
+      .select('id, category, trigger_tag, body, image_url, status, created_at')
+      .eq('status', 'approved')
+      .order('created_at', { ascending: false })
+      .limit(100),
+    supabase
+      .from('menfess_replies')
+      .select('id, menfess_id, body, created_at')
+      .order('created_at', { ascending: false })
+      .limit(100)
+  ]);
 
-  if (error) {
-    log('SUPABASE', `Gagal membaca menfess awal: ${error.message}`);
-    return;
+  if (fessRes.error) {
+    log('SUPABASE', `Gagal membaca menfess awal: ${fessRes.error.message}`);
+  }
+  if (replyRes.error) {
+    log('SUPABASE', `Gagal membaca balasan awal: ${replyRes.error.message}`);
   }
 
-  const rows = data || [];
+  const fessRows = fessRes.data || [];
+  const replyRows = replyRes.data || [];
+
   if (!POST_BACKLOG_ON_START) {
     let added = 0;
-    for (const row of rows) {
+    for (const row of fessRows) {
       if (!postedIds.has(row.id)) {
         addPostedId(postedIds, row.id, MAX_POSTED_CACHE);
         added += 1;
       }
     }
+    for (const rep of replyRows) {
+      const key = `reply:${rep.id}`;
+      if (!postedIds.has(key)) {
+        addPostedId(postedIds, key, MAX_POSTED_CACHE);
+        added += 1;
+      }
+    }
     if (added > 0) savePostedIds();
-    log('INIT', `POST_BACKLOG_ON_START=false → ${added} menfess lama ditandai sudah lewat (tidak di-spam).`);
+    log('INIT', `POST_BACKLOG_ON_START=false → ${added} menfess/balasan lama ditandai sudah lewat (tidak di-spam).`);
     return;
   }
 
-  const ordered = [...rows].reverse();
-  for (const row of ordered) {
+  for (const row of [...fessRows].reverse()) {
     enqueueMenfess(row);
+  }
+  for (const rep of [...replyRows].reverse()) {
+    enqueueReply(rep);
   }
 }
 
 async function pollRecentMenfess() {
   if (!supabase || isShuttingDown || !isConnected) return;
-  const { data, error } = await supabase
-    .from('menfess')
-    .select('id, category, trigger_tag, body, image_url, status, created_at')
-    .eq('status', 'approved')
-    .order('created_at', { ascending: false })
-    .limit(25);
+  const [fessRes, replyRes] = await Promise.all([
+    supabase
+      .from('menfess')
+      .select('id, category, trigger_tag, body, image_url, status, created_at')
+      .eq('status', 'approved')
+      .order('created_at', { ascending: false })
+      .limit(25),
+    supabase
+      .from('menfess_replies')
+      .select('id, menfess_id, body, created_at')
+      .order('created_at', { ascending: false })
+      .limit(25)
+  ]);
 
-  if (error) {
-    log('POLL', `Gagal polling Supabase: ${error.message}`);
-    return;
+  if (fessRes.error) {
+    log('POLL', `Gagal polling menfess Supabase: ${fessRes.error.message}`);
+  } else {
+    for (const row of [...(fessRes.data || [])].reverse()) {
+      enqueueMenfess(row);
+    }
   }
 
-  const rows = [...(data || [])].reverse();
-  for (const row of rows) {
-    enqueueMenfess(row);
+  if (replyRes.error) {
+    log('POLL', `Gagal polling balasan Supabase: ${replyRes.error.message}`);
+  } else {
+    for (const rep of [...(replyRes.data || [])].reverse()) {
+      enqueueReply(rep);
+    }
   }
 }
 
@@ -391,6 +469,13 @@ function startSupabaseWatchers() {
         if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
           enqueueMenfess(payload.new);
         }
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'menfess_replies' },
+      (payload) => {
+        enqueueReply(payload.new);
       }
     )
     .subscribe((status) => {

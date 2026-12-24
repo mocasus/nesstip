@@ -28,6 +28,31 @@ export function formatMenfessForWa(item, siteUrl = DEFAULT_SITE_URL) {
   ].join('\n');
 }
 
+export function formatSnippet(text, maxLen = 90) {
+  const flat = String(text || '').replace(/\s+/g, ' ').trim();
+  if (flat.length <= maxLen) return flat;
+  return `${flat.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
+export function formatMenfessReplyForWa(reply, parentMenfess, siteUrl = DEFAULT_SITE_URL) {
+  const base = normalizeSiteUrl(siteUrl);
+  const category = parentMenfess?.category || 'Random';
+  const parentId = parentMenfess?.id || reply?.menfess_id || '';
+  const snippet = formatSnippet(parentMenfess?.body || '', 90);
+  const replyBody = String(reply?.body || '').trim();
+
+  const lines = [
+    `*#BALAS · UNNESFESS · ${category}*`,
+    snippet ? `Membalas: "${snippet}"` : 'Balasan anonim baru:',
+    '',
+    replyBody,
+    '',
+    'Lihat utas & ikut balas anonim:',
+    getMenfessReplyUrl(parentId, base)
+  ];
+  return lines.join('\n');
+}
+
 export function extractWaInviteCode(input) {
   const raw = String(input || '').trim();
   if (!raw) return '';
