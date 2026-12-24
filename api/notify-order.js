@@ -1,10 +1,12 @@
 /**
  * Vercel Serverless Function: kirim notifikasi ke driver online saat ada order baru
- * via Email (Resend) dan/atau WhatsApp Gateway (Fonnte).
+ * via Email (Resend) dan/atau WhatsApp Gateway (WACatalyst / Fonnte).
  * Aktivasi env vars di Vercel Dashboard:
  *   RESEND_API_KEY            (opsional — email notif, gratis 3.000/bulan di resend.com)
  *   NOTIFY_FROM_EMAIL         (opsional — default: Nesstip UNNES <onboarding@resend.dev>)
- *   FONNTE_TOKEN              (opsional — WA notif via fonnte.com, cloud 24/7 tanpa laptop nyala)
+ *   WACATALYST_API_KEY        (opsional — WA notif via wacatalyst.cadinus.com → menu API Keys)
+ *   WACATALYST_SENDER         (wajib jika pakai WACatalyst — nomor pengirim format 628...)
+ *   FONNTE_TOKEN              (opsional — WA notif alternatif via fonnte.com)
  *   SUPABASE_URL              (wajib, atau VITE_SUPABASE_URL)
  *   SUPABASE_SERVICE_ROLE_KEY (wajib agar server bisa membaca daftar driver online secara aman)
  *   SITE_URL                  (opsional — default: https://nesstip.my.id)
@@ -19,22 +21,27 @@ function normalizeIdPhone(raw) {
   return digits;
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
   const resendKey = process.env.RESEND_API_KEY;
+  const wacatalystKey = process.env.WACATALYST_API_KEY;
+  const wacatalystSender = normalizeIdPhone(process.env.WACATALYST_SENDER || '');
   const fonnteToken = process.env.FONNTE_TOKEN;
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const fromEmail = process.env.NOTIFY_FROM_EMAIL || 'Nesstip UNNES <onboarding@resend.dev>';
   const siteUrl = (process.env.SITE_URL || 'https://nesstip.my.id').replace(/\/+$/, '');
 
-  if ((!resendKey && !fonnteToken) || !supabaseUrl || !serviceKey) {
+  const wacatalystReady = Boolean(wacatalystKey && wacatalystSender);
+  if ((!resendKey && !wacatalystReady && !fonnteToken) || !supabaseUrl || !serviceKey) {
     return res.status(200).json({
       skipped: true,
-      reason: 'Notification env vars (RESEND_API_KEY / FONNTE_TOKEN / SUPABASE_SERVICE_ROLE_KEY) belum diset di Vercel.'
+      reason: 'Notification env vars (WACATALYST_API_KEY + WACATALYST_SENDER / RESEND_API_KEY / FONNTE_TOKEN / SUPABASE_SERVICE_ROLE_KEY) belum diset di Vercel.'
     });
   }
 
@@ -143,8 +150,8 @@ export default async function handler(req, res) {
       }
     }
 
-    // 2. Kirim notif WhatsApp via Fonnte jika FONNTE_TOKEN diisi di Vercel
-    if (fonnteToken && waRecipients.length > 0) {
+    // 2. Kirim notif WhatsApp via WACatalyst (prioritas utama) atau Fonnte
+    if ((wacatalystReady || fonnteToken) && waRecipients.length > 0) {
       const waLines = [
         `*ORDER ${serviceLabel.toUpperCase()} BARU — NESSTIP*`,
         `${verifiedOrder.pickup_detail} → ${verifiedOrder.dropoff_detail}`,
@@ -161,30 +168,64 @@ export default async function handler(req, res) {
       ].filter((line) => line !== null && line !== undefined);
       const waMsg = waLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
-      const form = new URLSearchParams({
-        target: waRecipients.join(','),
-        message: waMsg,
-        delay: '2',
-        countryCode: '62'
-      });
-
-      const waRes = await fetch('https://api.fonnte.com/send', {
-        method: 'POST',
-        headers: {
-          Authorization: fonnteToken
-        },
-        body: form
-      });
-
-      if (waRes.ok) {
-        const waJson = await waRes.json().catch(() => ({}));
-        if (waJson?.status === false) {
-          results.errors.push(`Fonnte: ${waJson.reason || 'gagal kirim'}`);
-        } else {
-          results.waSent = waRecipients.length;
+      if (wacatalystReady) {
+        const targets = waRecipients.slice(0, 15);
+        for (let i = 0; i < targets.length; i += 1) {
+          const phone = targets[i];
+          try {
+            const waRes = await fetch('https://api.cadinus.com/api/v1/send/text', {
+              method: 'POST',
+              headers: {
+                'x-api-key': wacatalystKey,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                phone,
+                sender: wacatalystSender,
+                message: waMsg
+              })
+            });
+            if (waRes.ok) {
+              const waJson = await waRes.json().catch(() => ({}));
+              if (waJson?.status === 'error' || waJson?.success === false) {
+                results.errors.push(`WACatalyst (${phone}): ${waJson.message || 'gagal kirim'}`);
+              } else {
+                results.waSent += 1;
+              }
+            } else {
+              results.errors.push(`WACatalyst HTTP ${waRes.status} (${phone}): ${await waRes.text()}`);
+            }
+          } catch (err) {
+            results.errors.push(`WACatalyst (${phone}): ${err?.message || 'network error'}`);
+          }
+          if (i < targets.length - 1) await sleep(1000);
         }
-      } else {
-        results.errors.push(`Fonnte HTTP ${waRes.status}: ${await waRes.text()}`);
+      } else if (fonnteToken) {
+        const form = new URLSearchParams({
+          target: waRecipients.join(','),
+          message: waMsg,
+          delay: '2',
+          countryCode: '62'
+        });
+
+        const waRes = await fetch('https://api.fonnte.com/send', {
+          method: 'POST',
+          headers: {
+            Authorization: fonnteToken
+          },
+          body: form
+        });
+
+        if (waRes.ok) {
+          const waJson = await waRes.json().catch(() => ({}));
+          if (waJson?.status === false) {
+            results.errors.push(`Fonnte: ${waJson.reason || 'gagal kirim'}`);
+          } else {
+            results.waSent = waRecipients.length;
+          }
+        } else {
+          results.errors.push(`Fonnte HTTP ${waRes.status}: ${await waRes.text()}`);
+        }
       }
     }
 
