@@ -1183,7 +1183,7 @@ export function AdminPanel({
             }}
             className="h-fit space-y-4 rounded-3xl border border-slate-200 bg-white p-5"
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="space-y-3">
               <div className="flex items-center gap-2 text-base font-extrabold text-[#022638]">
                 {annTone === 'event' ? (
                   <CalendarDays className="h-5 w-5 text-[#0a3566]" />
@@ -1192,7 +1192,7 @@ export function AdminPanel({
                 )}
                 <span>{annTone === 'event' ? 'Buat Event Kampus' : 'Buat Info / Pengumuman'}</span>
               </div>
-              <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1 text-xs font-bold">
+              <div className="grid grid-cols-4 gap-1 rounded-xl bg-slate-100 p-1 text-xs font-bold">
                 {[
                   { id: 'event', label: 'Event' },
                   { id: 'promo', label: 'Promo' },
@@ -1203,7 +1203,7 @@ export function AdminPanel({
                     key={opt.id}
                     type="button"
                     onClick={() => setAnnTone(opt.id)}
-                    className={`rounded-lg px-2.5 py-1.5 ${annTone === opt.id ? 'bg-[#0a3566] text-white' : 'text-slate-600'}`}
+                    className={`rounded-lg px-2 py-2 ${annTone === opt.id ? 'bg-[#0a3566] text-[#f7ca14] shadow-2xs' : 'text-slate-600 hover:text-[#022638]'}`}
                   >
                     {opt.label}
                   </button>
@@ -1301,58 +1301,118 @@ export function AdminPanel({
           </form>
 
           <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 px-1 text-xs font-bold text-slate-500">
+              <span>Daftar terpublikasi ({announcements.length})</span>
+              <span className="num text-emerald-700">
+                {announcements.filter((a) => a.active !== false).length} aktif
+              </span>
+            </div>
             {announcements.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+              <p className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
                 Belum ada event atau pengumuman kampus.
               </p>
             ) : (
               announcements.map((a) => {
                 const isEvent = a.tone === 'event';
+                const isActive = a.active !== false;
+                const stripeCls = isEvent
+                  ? 'border-l-[#0a3566]'
+                  : a.tone === 'promo'
+                    ? 'border-l-[#f7ca14]'
+                    : a.tone === 'alert'
+                      ? 'border-l-rose-600'
+                      : 'border-l-[#0a3566]/60';
                 return (
-                  <div key={a.id} className={`flex flex-wrap items-start justify-between gap-3 rounded-2xl border bg-white p-4 ${isEvent ? 'border-[#0a3566]/25' : 'border-slate-200'}`}>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                            isEvent
-                              ? 'bg-[#0a3566] text-[#f7ca14]'
-                              : a.tone === 'promo'
-                                ? 'bg-[#f7ca14] text-[#022638]'
-                                : a.tone === 'alert'
-                                  ? 'bg-rose-100 text-rose-700'
-                                  : 'bg-[#e9eff6] text-[#0a3566]'
-                          }`}
-                        >
-                          {isEvent && <CalendarDays className="h-3 w-3" />}
-                          {a.tone}
-                        </span>
-                        <span className="text-sm font-extrabold text-[#022638]">{a.title}</span>
+                  <div
+                    key={a.id}
+                    className={`space-y-3 rounded-2xl border border-l-4 bg-white p-4 ${stripeCls} ${
+                      isActive ? 'border-slate-200' : 'border-slate-200 opacity-70'
+                    }`}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                              isEvent
+                                ? 'bg-[#0a3566] text-[#f7ca14]'
+                                : a.tone === 'promo'
+                                  ? 'bg-[#f7ca14] text-[#022638]'
+                                  : a.tone === 'alert'
+                                    ? 'bg-rose-600 text-white'
+                                    : 'bg-[#e9eff6] text-[#0a3566]'
+                            }`}
+                          >
+                            {isEvent && <CalendarDays className="h-3 w-3" />}
+                            {a.tone}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            <span className={`h-1.5 w-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                            {isActive ? 'Aktif' : 'Disembunyikan'}
+                          </span>
+                        </div>
+                        {a.created_at && (
+                          <span className="text-[11px] text-slate-400">{fmtDateRelative(a.created_at)}</span>
+                        )}
                       </div>
+
+                      <h3 className="text-sm font-extrabold leading-snug text-[#022638]">{a.title}</h3>
+
                       {(a.event_date || a.location) && (
-                        <p className="text-[11px] font-semibold text-[#0a3566]">
-                          {a.event_date ? new Date(a.event_date).toLocaleString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
-                          {a.event_date && a.location ? ' · ' : ''}
-                          {a.location}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-[#0a3566]">
+                          {a.event_date && (
+                            <span className="inline-flex items-center gap-1">
+                              <CalendarDays className="h-3.5 w-3.5 text-[#d4a400]" />
+                              {new Date(a.event_date).toLocaleString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          )}
+                          {a.location && (
+                            <span className="inline-flex items-center gap-1 text-slate-600">
+                              <MapPin className="h-3.5 w-3.5 text-[#0a3566]" />
+                              {a.location}
+                            </span>
+                          )}
+                        </div>
                       )}
+
                       {a.body && <p className="whitespace-pre-line text-xs leading-relaxed text-slate-600">{a.body}</p>}
                     </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onToggleAnnouncement?.(a.id, !a.active)}
-                        className="h-8 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-600"
-                      >
-                        {a.active ? 'Sembunyikan' : 'Tampilkan'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteAnnouncement?.(a.id)}
-                        aria-label="Hapus pengumuman"
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                      <div>
+                        {a.cta_url && /^https?:\/\//i.test(a.cta_url) && (
+                          <a
+                            href={a.cta_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0a3566] hover:underline"
+                          >
+                            {a.cta_label || 'Buka tautan'}
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onToggleAnnouncement?.(a.id, !isActive)}
+                          className="anim-press h-8 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                        >
+                          {isActive ? 'Sembunyikan' : 'Tampilkan'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteAnnouncement?.(a.id)}
+                          aria-label="Hapus pengumuman"
+                          className="anim-press flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );

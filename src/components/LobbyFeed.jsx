@@ -1,8 +1,19 @@
-import { Bike, CalendarDays, ExternalLink, MapPin, Megaphone, ShoppingBag, Star } from 'lucide-react';
+import {
+  AlertTriangle,
+  Bike,
+  CalendarDays,
+  ExternalLink,
+  Info,
+  MapPin,
+  Megaphone,
+  ShoppingBag,
+  Sparkles,
+  Star
+} from 'lucide-react';
 import { fmtDateRelative, formatDisplayName, ORDER_STATUS_META } from '../data/unnes';
 import { VerificationBadges } from './VerificationBadges';
 
-function formatEventDate(value) {
+function formatEventTime(value) {
   if (!value) return '';
   try {
     return new Date(value).toLocaleString('id-ID', {
@@ -16,6 +27,47 @@ function formatEventDate(value) {
     return '';
   }
 }
+
+function getDateTile(value) {
+  if (!value) return null;
+  try {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return null;
+    return {
+      day: d.toLocaleString('id-ID', { day: '2-digit' }),
+      month: d.toLocaleString('id-ID', { month: 'short' }).replace('.', '').toUpperCase()
+    };
+  } catch {
+    return null;
+  }
+}
+
+const TONE_META = {
+  event: {
+    label: 'Event',
+    icon: CalendarDays,
+    card: 'border-slate-200 border-l-[#0a3566] bg-white',
+    badge: 'bg-[#0a3566] text-[#f7ca14]'
+  },
+  promo: {
+    label: 'Promo',
+    icon: Sparkles,
+    card: 'border-amber-200/80 border-l-[#f7ca14] bg-[#fffdf4]',
+    badge: 'bg-[#f7ca14] text-[#022638]'
+  },
+  alert: {
+    label: 'Penting',
+    icon: AlertTriangle,
+    card: 'border-rose-200/80 border-l-rose-600 bg-rose-50/55',
+    badge: 'bg-rose-600 text-white'
+  },
+  info: {
+    label: 'Info',
+    icon: Info,
+    card: 'border-[#0a3566]/15 border-l-[#0a3566] bg-[#f7f9fc]',
+    badge: 'bg-[#e9eff6] text-[#0a3566]'
+  }
+};
 
 export function LobbyFeed({
   announcements = [],
@@ -31,84 +83,111 @@ export function LobbyFeed({
 
   return (
     <div className="space-y-8">
-      {/* Admin Announcements Board */}
+      {/* Polished Announcements & Campus Events Board */}
       {hasAnnouncements && (
-        <div className="space-y-2.5">
-          <div className="flex items-center gap-2 text-xs font-extrabold text-[#0a3566]">
-            <Megaphone className="h-4 w-4 text-[#d4a400]" />
-            <span>Event &amp; pengumuman kampus</span>
+        <section className="space-y-3" aria-label="Event dan pengumuman kampus">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#fff6cf] text-[#9a7200]">
+                <Megaphone className="h-4 w-4" />
+              </span>
+              <h2 className="text-sm font-extrabold tracking-tight text-[#022638]">
+                Event &amp; pengumuman kampus
+              </h2>
+            </div>
+            <span className="num rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+              {announcements.length} aktif
+            </span>
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
+
+          <div className={`grid gap-3 ${announcements.length > 1 ? 'md:grid-cols-2' : 'grid-cols-1'}`}>
             {announcements.map((a) => {
+              const tone = TONE_META[a.tone] || TONE_META.info;
+              const ToneIcon = tone.icon;
               const isEvent = a.tone === 'event';
-              const eventDateStr = formatEventDate(a.event_date);
+              const dateTile = isEvent ? getDateTile(a.event_date) : null;
+              const eventTimeStr = formatEventTime(a.event_date);
+
               return (
-                <div
+                <article
                   key={a.id}
-                  className={`flex flex-col justify-between gap-2.5 rounded-2xl border px-4 py-3.5 ${
-                    isEvent
-                      ? 'border-[#0a3566]/25 bg-white shadow-xs'
-                      : a.tone === 'promo'
-                        ? 'border-[#f7ca14] bg-[#fffdf2]'
-                        : a.tone === 'alert'
-                          ? 'border-rose-200 bg-rose-50/70'
-                          : 'border-[#0a3566]/15 bg-[#f4f7fb]'
-                  }`}
+                  className={`card-hover flex flex-col justify-between gap-3 rounded-2xl border border-l-4 p-4 sm:p-5 ${tone.card}`}
                 >
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-                          isEvent
-                            ? 'bg-[#0a3566] text-[#f7ca14]'
-                            : a.tone === 'promo'
-                              ? 'bg-[#f7ca14] text-[#022638]'
-                              : a.tone === 'alert'
-                                ? 'bg-rose-600 text-white'
-                                : 'bg-[#0a3566] text-white'
-                        }`}
-                      >
-                        {isEvent && <CalendarDays className="h-3 w-3" />}
-                        {isEvent ? 'Event' : a.tone === 'promo' ? 'Promo' : a.tone === 'alert' ? 'Penting' : 'Info'}
-                      </span>
-                      <span className="text-sm font-extrabold text-[#022638]">{a.title}</span>
-                    </div>
-                    {(eventDateStr || a.location) && (
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-[#0a3566]">
-                        {eventDateStr && (
-                          <span className="inline-flex items-center gap-1">
-                            <CalendarDays className="h-3.5 w-3.5 text-[#d4a400]" />
-                            {eventDateStr}
-                          </span>
-                        )}
-                        {a.location && (
-                          <span className="inline-flex items-center gap-1 text-slate-600">
-                            <MapPin className="h-3.5 w-3.5 text-[#0a3566]" />
-                            {a.location}
+                  <div className="flex items-start gap-3.5">
+                    {dateTile ? (
+                      <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-[#0a3566] text-white shadow-xs">
+                        <span className="num text-lg font-extrabold leading-none text-[#f7ca14]">
+                          {dateTile.day}
+                        </span>
+                        <span className="mt-1 text-[10px] font-bold tracking-wider text-blue-100">
+                          {dateTile.month}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone.badge}`}>
+                        <ToneIcon className="h-4 w-4" />
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${tone.badge}`}>
+                          {tone.label}
+                        </span>
+                        {a.created_at && (
+                          <span className="text-[11px] font-medium text-slate-400">
+                            {fmtDateRelative(a.created_at)}
                           </span>
                         )}
                       </div>
-                    )}
-                    {a.body && <p className="whitespace-pre-line text-xs leading-relaxed text-slate-600">{a.body}</p>}
+
+                      <h3 className="text-[15px] font-extrabold leading-snug text-[#022638]">
+                        {a.title}
+                      </h3>
+
+                      {(eventTimeStr || a.location) && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-xs font-semibold text-[#0a3566]">
+                          {eventTimeStr && (
+                            <span className="inline-flex items-center gap-1">
+                              <CalendarDays className="h-3.5 w-3.5 shrink-0 text-[#d4a400]" />
+                              {eventTimeStr}
+                            </span>
+                          )}
+                          {a.location && (
+                            <span className="inline-flex items-center gap-1 text-slate-600">
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
+                              {a.location}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {a.body && (
+                        <p className="whitespace-pre-line text-xs leading-relaxed text-slate-600 sm:text-[13px]">
+                          {a.body}
+                        </p>
+                      )}
+                    </div>
                   </div>
+
                   {a.cta_url && /^https?:\/\//i.test(a.cta_url) && (
-                    <div>
+                    <div className="flex justify-end border-t border-slate-100/90 pt-3">
                       <a
                         href={a.cta_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="anim-press inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#0a3566] px-3 text-[11px] font-extrabold text-[#f7ca14]"
+                        className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638]"
                       >
-                        <span>{a.cta_label || 'Lihat event'}</span>
-                        <ExternalLink className="h-3 w-3" />
+                        <span>{a.cta_label || 'Lihat detail'}</span>
+                        <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                     </div>
                   )}
-                </div>
+                </article>
               );
             })}
           </div>
-        </div>
+        </section>
       )}
 
       {/* Drivers & Live Order Feed */}
@@ -125,7 +204,7 @@ export function LobbyFeed({
                 </span>
               </div>
 
-              <div className={`grid gap-3 ${compact ? 'sm:grid-cols-2' : 'sm:grid-cols-2'}`}>
+              <div className="grid gap-3 sm:grid-cols-2">
                 {drivers.slice(0, 6).map((d) => {
                   const isOnline = d.is_online !== false;
                   const ratingVal = Number(d.rating_avg || 5).toFixed(1);
