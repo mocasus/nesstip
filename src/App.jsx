@@ -220,10 +220,14 @@ export function App() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => {
         if (payload.eventType === 'DELETE' && payload.old?.id) {
           setOrders((prev) => prev.filter((o) => o.id !== payload.old.id));
+          setTotalOrdersCount((c) => Math.max(0, c - 1));
           return;
         }
         const row = payload.new;
         if (!row?.id) return;
+        if (payload.eventType === 'INSERT') {
+          setTotalOrdersCount((c) => c + 1);
+        }
         setOrders((prev) => {
           const prevOrder = prev.find((o) => o.id === row.id);
           const exists = Boolean(prevOrder);
@@ -271,12 +275,25 @@ export function App() {
         });
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, (payload) => {
+        if (payload.eventType === 'DELETE' && payload.old?.id) {
+          setProfiles((prev) => prev.filter((p) => p.id !== payload.old.id));
+          setTotalProfilesCount((c) => Math.max(0, c - 1));
+          return;
+        }
         const row = payload.new;
         if (!row?.id) return;
-        setProfiles((prev) => {
-          const exists = prev.some((p) => p.id === row.id);
-          return exists ? prev.map((p) => (p.id === row.id ? row : p)) : [row, ...prev];
-        });
+        if (payload.eventType === 'INSERT') {
+          setProfiles((prev) => {
+            if (prev.some((p) => p.id === row.id)) return prev;
+            setTotalProfilesCount((c) => Math.max(c + 1, prev.length + 1));
+            return [row, ...prev];
+          });
+        } else {
+          setProfiles((prev) => {
+            const exists = prev.some((p) => p.id === row.id);
+            return exists ? prev.map((p) => (p.id === row.id ? row : p)) : [row, ...prev];
+          });
+        }
         setProfile((cur) => (cur && cur.id === row.id ? row : cur));
       })
       .subscribe();

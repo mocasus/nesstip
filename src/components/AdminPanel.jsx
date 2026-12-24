@@ -99,9 +99,36 @@ export function AdminPanel({
 
   const [allMessages, setAllMessages] = useState([]);
   const [reports, setReports] = useState([]);
+  const [liveProfilesCount, setLiveProfilesCount] = useState(0);
+  const [liveOrdersCount, setLiveOrdersCount] = useState(0);
   const [orderFilter, setOrderFilter] = useState('all');
   const [chatFilter, setChatFilter] = useState('with_chat');
   const [selectedChatOrderId, setSelectedChatOrderId] = useState('');
+
+  // Selaraskan hitungan asli total pengguna & pesanan langsung dari DB
+  useEffect(() => {
+    if (profile?.role !== 'admin' || !supabase) return undefined;
+    let active = true;
+    const syncCounts = async () => {
+      try {
+        const [pRes, oRes] = await Promise.all([
+          supabase.from('profiles').select('id', { count: 'exact', head: true }),
+          supabase.from('orders').select('id', { count: 'exact', head: true })
+        ]);
+        if (!active) return;
+        if (typeof pRes.count === 'number') setLiveProfilesCount(pRes.count);
+        if (typeof oRes.count === 'number') setLiveOrdersCount(oRes.count);
+      } catch {
+        // ignore transient count error
+      }
+    };
+    void syncCounts();
+    const timer = setInterval(syncCounts, 30000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [profile?.role, tab]);
 
   // Muat seluruh percakapan order & laporan khusus Admin (dilindungi RLS)
   useEffect(() => {
@@ -278,8 +305,8 @@ export function AdminPanel({
           {[
             { label: 'Menunggu review', value: totalPending, accent: totalPending > 0 ? 'text-[#9a7200] bg-[#fffdf2] border-[#f7ca14]/70' : 'text-[#022638] bg-[#f8fafc] border-slate-200' },
             { label: 'Driver aktif', value: approvedDrivers.length, accent: 'text-[#0a3566] bg-[#f8fafc] border-slate-200' },
-            { label: 'Total pesanan', value: Math.max(orders.length, Number(totalOrdersCount || 0)), accent: 'text-[#022638] bg-[#f8fafc] border-slate-200' },
-            { label: 'Total pengguna', value: Math.max(profiles.length, Number(totalProfilesCount || 0)), accent: 'text-emerald-800 bg-[#f8fafc] border-slate-200' }
+            { label: 'Total pesanan', value: Math.max(orders.length, liveOrdersCount, Number(totalOrdersCount || 0)), accent: 'text-[#022638] bg-[#f8fafc] border-slate-200' },
+            { label: 'Total pengguna', value: Math.max(profiles.length, liveProfilesCount, Number(totalProfilesCount || 0)), accent: 'text-emerald-800 bg-[#f8fafc] border-slate-200' }
           ].map((stat) => (
             <div key={stat.label} className={`rounded-2xl border px-4 py-3.5 ${stat.accent}`}>
               <div className="text-xs font-semibold text-slate-500">{stat.label}</div>

@@ -176,13 +176,15 @@ export async function fetchInitialData() {
     supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(500),
     supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(1000),
     supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(30),
-    supabase.from('orders').select('*', { count: 'exact', head: true }),
-    supabase.from('profiles').select('*', { count: 'exact', head: true })
+    supabase.from('orders').select('id', { count: 'exact', head: true }),
+    supabase.from('profiles').select('id', { count: 'exact', head: true })
   ]);
 
   if (zonesRes.error) console.warn('Nesstip zones warning:', zonesRes.error.message);
   if (ordersRes.error) console.warn('Nesstip orders warning:', ordersRes.error.message);
   if (profilesRes.error) console.warn('Nesstip profiles warning:', profilesRes.error.message);
+  if (ordersCountRes.error) console.warn('Nesstip orders count warning:', ordersCountRes.error.message);
+  if (profilesCountRes.error) console.warn('Nesstip profiles count warning:', profilesCountRes.error.message);
 
   const orders = ordersRes.data || [];
   const profiles = profilesRes.data || [];
