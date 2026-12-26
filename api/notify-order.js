@@ -78,7 +78,7 @@ async function checkCustomerSpamState(supabaseUrl, serviceKey, customerId, curre
         { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } }
       ),
       fetch(
-        `${supabaseUrl}/rest/v1/orders?customer_id=eq.${encodeURIComponent(customerId)}&created_at=gte.${encodeURIComponent(since24h)}&select=id,status,created_at&order=created_at.desc&limit=20`,
+        `${supabaseUrl}/rest/v1/orders?customer_id=eq.${encodeURIComponent(customerId)}&created_at=gte.${encodeURIComponent(since24h)}&select=id,status,cancelled_by,created_at&order=created_at.desc&limit=20`,
         { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } }
       )
     ]);
@@ -97,14 +97,34 @@ async function checkCustomerSpamState(supabaseUrl, serviceKey, customerId, curre
     if (ordersRes.ok) {
       const recent = ((await ordersRes.json()) || []).filter((o) => o.id !== currentOrderId);
       const cancels1h = recent.filter(
-        (o) => o.status === 'cancelled' && nowMs - new Date(o.created_at).getTime() <= 60 * 60 * 1000
+        (o) =>
+          o.status === 'cancelled' &&
+          o.cancelled_by !== 'driver' &&
+          o.cancelled_by !== 'system' &&
+          o.cancelled_by !== 'admin' &&
+          nowMs - new Date(o.created_at).getTime() <= 60 * 60 * 1000
       ).length;
-      const cancels24h = recent.filter((o) => o.status === 'cancelled').length;
-      if (cancels1h >= 2 || cancels24h >= 4) {
+      const cancels24h = recent.filter(
+        (o) =>
+          o.status === 'cancelled' &&
+          o.cancelled_by !== 'driver' &&
+          o.cancelled_by !== 'system' &&
+          o.cancelled_by !== 'admin'
+      ).length;
+      const created15m = recent.filter(
+        (o) =>
+          o.cancelled_by !== 'driver' &&
+          o.cancelled_by !== 'system' &&
+          o.cancelled_by !== 'admin' &&
+          nowMs - new Date(o.created_at).getTime() <= 15 * 60 * 1000
+      ).length;
+
+      // Ketat per akun: 1 akun tidak bisa memicu notif spam > 2x (akun berbeda tetap lolos!)
+      if (cancels1h >= 2 || cancels24h >= 3 || created15m >= 2) {
         return {
-          blockAll: false,
+          blockAll: true,
           skipEmail: true,
-          reason: `Email dilewati untuk hemat kuota Resend (batal 1 jam: ${cancels1h}, 24 jam: ${cancels24h}).`
+          reason: `Batas anti-spam per akun tercapai (batal 1j: ${cancels1h}, 24j: ${cancels24h}, buat 15m: ${created15m}).`
         };
       }
     }
