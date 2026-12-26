@@ -6,6 +6,7 @@ import {
   Crown,
   Dices,
   Download,
+  ExternalLink,
   FlaskConical,
   Lock,
   Plus,
@@ -13,6 +14,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Send,
   Share2,
   Trophy,
   UploadCloud,
@@ -26,6 +28,7 @@ import {
   fetchArisanData,
   joinArisanGroup,
   recordArisanDraw,
+  sendArisanGroupInvites,
   submitArisanPayment,
   updateArisanGroup,
   uploadImage,
@@ -75,6 +78,12 @@ const CONFETTI_PIECES = [
 
 function isDemoArisan(id) {
   return String(id || '').startsWith('demo_');
+}
+
+const WA_GROUP_LINK_RE = /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_-]{10,48}(\?.*)?$/i;
+
+function isValidWaGroupLink(url) {
+  return WA_GROUP_LINK_RE.test(String(url || '').trim());
 }
 
 function buildArisanShareUrl(groupId) {
@@ -198,6 +207,10 @@ export function ArisanPanel({
   const [zoomProof, setZoomProof] = useState(null);
   const [shareModalGroup, setShareModalGroup] = useState(null);
   const [memberPhones, setMemberPhones] = useState({});
+  const [waGroupLinkInput, setWaGroupLinkInput] = useState('');
+  const [savingWaLink, setSavingWaLink] = useState(false);
+  const [sendingInvites, setSendingInvites] = useState(false);
+  const [inviteSummary, setInviteSummary] = useState(null);
   const [copiedId, setCopiedId] = useState('');
 
   // Kocokan animation state
@@ -256,6 +269,19 @@ export function ArisanPanel({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [createOpen, createBusy, activeGroupId, confirmJoinOpen, joinBusy, shareModalGroup, zoomProof, spinning]);
+
+  // Sinkronkan input link grup WA hanya saat berpindah grup (jangan hapus ketikan saat realtime refresh)
+  useEffect(() => {
+    if (!activeGroupId) {
+      setWaGroupLinkInput('');
+      setInviteSummary(null);
+      return;
+    }
+    const found = groups.find((g) => g.id === activeGroupId);
+    setWaGroupLinkInput(found?.wa_group_link || '');
+    setInviteSummary(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeGroupId]);
 
   // Ambil nomor WA anggota khusus Admin saat membuka detail grup nyata
   useEffect(() => {
@@ -456,6 +482,74 @@ export function ArisanPanel({
       ...rows
     ].join('\n');
     void copyText(text, `wa-all-${activeGroup.id}`, `${rows.length} nomor WA anggota disalin!`);
+  };
+
+  const handleSaveWaGroupLink = async () => {
+    if (!activeGroup) return;
+    const clean = waGroupLinkInput.trim();
+    if (clean && !isValidWaGroupLink(clean)) {
+      onToast?.('Format link harus https://chat.whatsapp.com/...', 'warning');
+      return;
+    }
+    setSavingWaLink(true);
+    try {
+      if (isDemoArisan(activeGroup.id)) {
+        setGroups((prev) => prev.map((g) => (g.id === activeGroup.id ? { ...g, wa_group_link: clean } : g)));
+        playSfx('success');
+        onToast?.('Link grup WA disimpan di mode demo.', 'success');
+        return;
+      }
+      const up = await updateArisanGroup(activeGroup.id, { wa_group_link: clean });
+      setGroups((prev) => prev.map((g) => (g.id === up.id ? up : g)));
+      playSfx('success');
+      onToast?.('Link grup WA berhasil disimpan.', 'success');
+    } catch (err) {
+      playSfx('alert');
+      onToast?.(err?.message || 'Gagal menyimpan link grup WA.', 'error');
+    } finally {
+      setSavingWaLink(false);
+    }
+  };
+
+  const handleSendWaGroupInvites = async ({ testOnly = false } = {}) => {
+    if (!activeGroup) return;
+    const cleanLink = waGroupLinkInput.trim();
+    if (!isValidWaGroupLink(cleanLink)) {
+      onToast?.('Tempel link undangan grup WA resmi dulu (https://chat.whatsapp.com/...).', 'warning');
+      return;
+    }
+    setSendingInvites(true);
+    setInviteSummary(null);
+    try {
+      if (isDemoArisan(activeGroup.id) && !testOnly) {
+        const fakeTotal = groupMembers.length;
+        setGroups((prev) => prev.map((g) => (g.id === activeGroup.id ? { ...g, wa_group_link: cleanLink } : g)));
+        setInviteSummary({ sent: fakeTotal, failed: 0, skippedNoPhone: 0, total: fakeTotal, demo: true });
+        playSfx('success');
+        onToast?.(`Simulasi demo: ${fakeTotal} undangan grup WA siap dikirim.`, 'success');
+        return;
+      }
+      const out = await sendArisanGroupInvites({
+        groupId: activeGroup.id,
+        groupLink: cleanLink,
+        title: activeGroup.title,
+        testOnly
+      });
+      setGroups((prev) => prev.map((g) => (g.id === activeGroup.id ? { ...g, wa_group_link: cleanLink } : g)));
+      setInviteSummary(out);
+      playSfx('success');
+      onToast?.(
+        testOnly
+          ? 'Pesan tes undangan grup terkirim ke WA Admin!'
+          : `Undangan terkirim: ${out.sent}/${out.total} anggota${out.failed ? ` (${out.failed} gagal)` : ''}.`,
+        out.failed > 0 ? 'warning' : 'success'
+      );
+    } catch (err) {
+      playSfx('alert');
+      onToast?.(err?.message || 'Gagal mengirim undangan grup WA.', 'error');
+    } finally {
+      setSendingInvites(false);
+    }
   };
 
   const handleCreateGroup = async (e) => {
@@ -1156,25 +1250,110 @@ export function ArisanPanel({
                     )}
                   </div>
 
-                  {groupMembers.length >= activeGroup.max_members && (
-                    <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-emerald-950">
-                      <div className="flex items-start gap-2">
-                        <WhatsAppIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#16A34A]" />
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="text-xs font-extrabold">Kuota arisan sudah penuh ({groupMembers.length}/{activeGroup.max_members})</div>
-                          <p className="text-[11px] leading-relaxed text-emerald-900/80">
-                            Bot WA saat ini belum bisa membuat grup WhatsApp otomatis. Salin seluruh nomor anggota di bawah untuk membuat grup WA manual dalam satu langkah.
-                          </p>
+                  {groupMembers.length > 0 && (
+                    <div
+                      className={`space-y-2.5 rounded-xl border p-3.5 ${
+                        groupMembers.length >= activeGroup.max_members
+                          ? 'border-emerald-300 bg-emerald-50/85 text-emerald-950'
+                          : 'border-slate-200 bg-[#f8fafc] text-[#022638]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
+                          <WhatsAppIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#16A34A]" />
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="text-xs font-extrabold">
+                              {groupMembers.length >= activeGroup.max_members
+                                ? `Kuota penuh (${groupMembers.length}/${activeGroup.max_members}) — undang ke Grup WA`
+                                : 'Grup WhatsApp Arisan'}
+                            </div>
+                            <p className="text-[11px] leading-relaxed text-slate-600">
+                              Buat grup 1× di WA (aman anti-ban), tempel link undangannya di sini, lalu bot Nesstip akan mengirim DM otomatis ke semua anggota.
+                            </p>
+                          </div>
                         </div>
+                        {isValidWaGroupLink(waGroupLinkInput) && (
+                          <a
+                            href={waGroupLinkInput.trim()}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2 text-[10px] font-bold text-emerald-800 hover:bg-emerald-50 ${FOCUS_RING}`}
+                          >
+                            Buka <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={handleCopyAllMemberPhones}
-                        className={`anim-press inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[#16A34A] px-3 text-xs font-extrabold text-white hover:bg-[#15803D] ${FOCUS_RING}`}
-                      >
-                        {copiedId === `wa-all-${activeGroup.id}` ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                        {copiedId === `wa-all-${activeGroup.id}` ? 'Nomor WA disalin!' : 'Salin semua no. WA anggota'}
-                      </button>
+
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <input
+                          type="url"
+                          value={waGroupLinkInput}
+                          onChange={(e) => {
+                            setWaGroupLinkInput(e.target.value);
+                            if (inviteSummary) setInviteSummary(null);
+                          }}
+                          placeholder="https://chat.whatsapp.com/..."
+                          className={`h-9 min-w-0 flex-1 rounded-lg border bg-white px-3 text-xs outline-none focus:border-[#0a3566] ${
+                            waGroupLinkInput.trim() && !isValidWaGroupLink(waGroupLinkInput)
+                              ? 'border-amber-400 bg-[#fffdf4]'
+                              : 'border-slate-300'
+                          } ${FOCUS_RING}`}
+                        />
+                        <button
+                          type="button"
+                          disabled={savingWaLink || (waGroupLinkInput.trim() !== '' && !isValidWaGroupLink(waGroupLinkInput))}
+                          onClick={() => void handleSaveWaGroupLink()}
+                          className={`anim-press inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 disabled:opacity-50 ${FOCUS_RING}`}
+                        >
+                          {savingWaLink ? 'Menyimpan...' : 'Simpan link'}
+                        </button>
+                      </div>
+
+                      {waGroupLinkInput.trim() && !isValidWaGroupLink(waGroupLinkInput) && (
+                        <p className="text-[10px] font-semibold text-amber-800">
+                          Gunakan link undangan grup WhatsApp resmi: <strong>https://chat.whatsapp.com/...</strong>
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={sendingInvites || !isValidWaGroupLink(waGroupLinkInput)}
+                          onClick={() => void handleSendWaGroupInvites({ testOnly: false })}
+                          className={`anim-press inline-flex h-9 flex-1 min-w-[180px] items-center justify-center gap-1.5 rounded-lg bg-[#16A34A] px-3 text-xs font-extrabold text-white hover:bg-[#15803D] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+                        >
+                          <Send className="h-3.5 w-3.5" />
+                          {sendingInvites
+                            ? 'Mengirim via bot WA...'
+                            : `Kirim undangan WA (${groupMembers.length})`}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={sendingInvites || !isValidWaGroupLink(waGroupLinkInput)}
+                          onClick={() => void handleSendWaGroupInvites({ testOnly: true })}
+                          className={`anim-press inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-white px-3 text-[11px] font-bold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50 ${FOCUS_RING}`}
+                        >
+                          Tes ke Admin
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCopyAllMemberPhones}
+                          className={`anim-press inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
+                        >
+                          {copiedId === `wa-all-${activeGroup.id}` ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
+                          {copiedId === `wa-all-${activeGroup.id}` ? 'Disalin' : 'Salin no. WA'}
+                        </button>
+                      </div>
+
+                      {inviteSummary && (
+                        <p className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-[11px] font-semibold text-emerald-900">
+                          {inviteSummary.demo
+                            ? `Simulasi demo: ${inviteSummary.sent} pesan undangan siap dikirim ke anggota.`
+                            : inviteSummary.testOnly
+                              ? 'Pesan tes undangan berhasil dikirim ke WA Admin.'
+                              : `Hasil kirim: ${inviteSummary.sent} terkirim · ${inviteSummary.failed} gagal · ${inviteSummary.skippedNoPhone} tanpa nomor WA.`}
+                        </p>
+                      )}
                     </div>
                   )}
 

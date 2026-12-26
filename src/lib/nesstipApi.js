@@ -1303,8 +1303,35 @@ export async function updateArisanGroup(groupId, patch) {
     .eq('id', groupId)
     .select('*')
     .single();
-  if (error) throw error;
+  if (error) {
+    if (/wa_group_link/i.test(String(error.message || ''))) {
+      throw new Error('Kolom wa_group_link belum aktif — jalankan supabase/migrate_v24_arisan_wa_group.sql di Supabase.');
+    }
+    throw error;
+  }
   return data;
+}
+
+export async function sendArisanGroupInvites({ groupId, groupLink, title = '', testOnly = false }) {
+  requireSupabase();
+  const { data: sessionData } = await supabase.auth.getSession();
+  const accessToken = sessionData?.session?.access_token;
+  if (!accessToken) {
+    throw new Error('Sesi login tidak ditemukan. Muat ulang halaman lalu coba lagi.');
+  }
+  const res = await fetch('/api/arisan-invite', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`
+    },
+    body: JSON.stringify({ groupId, groupLink, title, testOnly })
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.ok) {
+    throw new Error(json?.error || `Gagal mengirim undangan WA (HTTP ${res.status}).`);
+  }
+  return json;
 }
 
 export async function joinArisanGroup({ groupId, user }) {
