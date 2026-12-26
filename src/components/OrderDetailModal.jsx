@@ -265,6 +265,7 @@ export function OrderDetailModal({
     setAvatarErr(false);
     setCopiedPlate(false);
     setQrisPulse(false);
+    setShowWaTemplates(false);
     setUnreadChat(0);
     if (order.driver_id && order.payment_method === 'qris' && order.payment_status === 'rejected' && order.customer_id === profile?.id) {
       setActiveTab('payment');
@@ -478,7 +479,7 @@ export function OrderDetailModal({
   const counterparty = counterpartyId ? profiles.find((p) => p.id === counterpartyId) : null;
   const canViewCounterpartyWa =
     Boolean(order.driver_id) &&
-    order.status !== 'open' &&
+    ['accepted', 'heading', 'in_progress', 'completed'].includes(order.status) &&
     (isCustomer || isAssignedDriver || isAdmin);
   const waUrl = canViewCounterpartyWa && counterparty?.phone
     ? buildWaUrl(
@@ -1852,7 +1853,7 @@ export function OrderDetailModal({
                           'Peringatan: pesanan terbuka ini akan langsung dihapus dari papan order. Membatalkan order secara sembarangan dapat merugikan driver yang sudah bersiap dan tercatat oleh admin.',
                         confirmLabel: 'Ya, tetap batalkan',
                         tone: 'rose',
-                        run: () => onUpdateOrder(order.id, { status: 'cancelled' }).then(() => onToast?.('Pesanan dibatalkan.', 'warning'))
+                        run: () => onUpdateOrder(order.id, { status: 'cancelled', cancelled_by: 'customer', cancel_reason: 'Dibatalkan pemesan sebelum diambil driver' }).then(() => onToast?.('Pesanan dibatalkan.', 'warning'))
                       });
                     }}
                     className="anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-60"
@@ -1944,7 +1945,7 @@ export function OrderDetailModal({
                 )}
               </div>
 
-              {showWaTemplates && counterparty?.phone && (
+              {showWaTemplates && waUrl && counterparty?.phone && (
                 <div className="anim-fade flex flex-wrap gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/50 p-2.5">
                   {quickTemplates.map((tpl) => {
                     const text = `Halo ${counterparty.full_name || ''}, ${tpl} (Order Nesstip: ${order.pickup_detail} → ${order.dropoff_detail})`;

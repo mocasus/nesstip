@@ -27,6 +27,92 @@ function normalizeIdPhone(raw) {
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const recentNotifiedOrderIds = new Map();
+const NOTIFY_DEDUPE_TTL_MS = 60 * 60 * 1000;
+const ORDER_ID_RE = /^[a-z0-9_-]{4,64}$/i;
+
+function markOrderNotifiedMemory(orderId) {
+  const now = Date.now();
+  for (const [k, ts] of recentNotifiedOrderIds.entries()) {
+    if (now - ts > NOTIFY_DEDUPE_TTL_MS) recentNotifiedOrderIds.delete(k);
+  }
+  if (recentNotifiedOrderIds.has(orderId)) return false;
+  recentNotifiedOrderIds.set(orderId, now);
+  return true;
+}
+
+async function tryClaimOrderNotification(supabaseUrl, serviceKey, orderId) {
+  try {
+    const patchRes = await fetch(
+      `${supabaseUrl}/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&notified_at=is.null&status=eq.open&driver_id=is.null`,
+      {
+        method: 'PATCH',
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation'
+        },
+        body: JSON.stringify({ notified_at: new Date().toISOString() })
+      }
+    );
+    if (!patchRes.ok) {
+      // Fallback gracefully before migrate_v19 adds orders.notified_at
+      return markOrderNotifiedMemory(orderId);
+    }
+    const rows = (await patchRes.json()) || [];
+    if (rows.length === 0) return false;
+    markOrderNotifiedMemory(orderId);
+    return true;
+  } catch {
+    return markOrderNotifiedMemory(orderId);
+  }
+}
+
+async function checkCustomerSpamState(supabaseUrl, serviceKey, customerId, currentOrderId) {
+  try {
+    const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const [profRes, ordersRes] = await Promise.all([
+      fetch(
+        `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(customerId)}&select=id,suspended_until,cancel_cooldown_until&limit=1`,
+        { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } }
+      ),
+      fetch(
+        `${supabaseUrl}/rest/v1/orders?customer_id=eq.${encodeURIComponent(customerId)}&created_at=gte.${encodeURIComponent(since24h)}&select=id,status,created_at&order=created_at.desc&limit=20`,
+        { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } }
+      )
+    ]);
+
+    const nowMs = Date.now();
+    if (profRes.ok) {
+      const [p] = (await profRes.json()) || [];
+      if (p?.suspended_until && new Date(p.suspended_until).getTime() > nowMs) {
+        return { blockAll: true, skipEmail: true, reason: 'Akun pemesan sedang disuspend.' };
+      }
+      if (p?.cancel_cooldown_until && new Date(p.cancel_cooldown_until).getTime() > nowMs) {
+        return { blockAll: true, skipEmail: true, reason: 'Pemesan sedang dalam jeda sanksi batal.' };
+      }
+    }
+
+    if (ordersRes.ok) {
+      const recent = ((await ordersRes.json()) || []).filter((o) => o.id !== currentOrderId);
+      const cancels1h = recent.filter(
+        (o) => o.status === 'cancelled' && nowMs - new Date(o.created_at).getTime() <= 60 * 60 * 1000
+      ).length;
+      const cancels24h = recent.filter((o) => o.status === 'cancelled').length;
+      if (cancels1h >= 2 || cancels24h >= 4) {
+        return {
+          blockAll: false,
+          skipEmail: true,
+          reason: `Email dilewati untuk hemat kuota Resend (batal 1 jam: ${cancels1h}, 24 jam: ${cancels24h}).`
+        };
+      }
+    }
+  } catch {
+    // fail open on transient read failure; order dedupe still protects replay
+  }
+  return { blockAll: false, skipEmail: false, reason: '' };
+}
 
 async function isOrderStillOpen(supabaseUrl, serviceKey, orderId) {
   try {
@@ -83,8 +169,8 @@ export default async function handler(req, res) {
     }
   }
   const { order } = parsedBody;
-  if (!order?.id) {
-    return res.status(400).json({ error: 'order.id wajib diisi.' });
+  if (!order?.id || !ORDER_ID_RE.test(String(order.id))) {
+    return res.status(400).json({ error: 'order.id wajib valid.' });
   }
 
   const escHtml = (str) =>
@@ -117,6 +203,18 @@ export default async function handler(req, res) {
     const refTime = new Date(verifiedOrder.scheduled_at || verifiedOrder.created_at || Date.now()).getTime();
     if (Number.isFinite(refTime) && Date.now() - refTime > 24 * 60 * 60 * 1000) {
       return res.status(200).json({ skipped: true, reason: 'Order sudah melewati 24 jam dan kedaluwarsa.' });
+    }
+
+    // Anti-replay: pastikan 1 order hanya mengirim notifikasi SEKALI (lindungi kuota Resend & WA)
+    const claimed = await tryClaimOrderNotification(supabaseUrl, serviceKey, verifiedOrder.id);
+    if (!claimed) {
+      return res.status(200).json({ skipped: true, reason: 'Notifikasi untuk order ini sudah pernah dikirim.' });
+    }
+
+    // Anti-spam kuota Resend: cek suspend/cooldown & pola batal berulang
+    const spamState = await checkCustomerSpamState(supabaseUrl, serviceKey, verifiedOrder.customer_id, verifiedOrder.id);
+    if (spamState.blockAll) {
+      return res.status(200).json({ skipped: true, reason: spamState.reason });
     }
 
     // Ambil email & nomor WA driver aktif & online (kecuali pembuat order sendiri & driver yang sedang disuspend)
@@ -169,10 +267,10 @@ export default async function handler(req, res) {
     const distLabel = Number(verifiedOrder.distance_km) > 0 ? `${verifiedOrder.distance_km} km` : '';
     const cleanNote = String(verifiedOrder.item_notes || '').trim().slice(0, 180);
     const metaParts = [feeStr, payLabel, distLabel].filter(Boolean);
-    const results = { emailSent: 0, waSent: 0, pushSent: 0, stoppedEarly: false, errors: [] };
+    const results = { emailSent: 0, waSent: 0, pushSent: 0, stoppedEarly: false, emailSkippedReason: spamState.skipEmail ? spamState.reason : '', errors: [] };
 
     // 1. Kirim email individual via Resend Batch API agar daftar email driver TIDAK saling terlihat
-    if (resendKey && emailRecipients.length > 0) {
+    if (resendKey && !spamState.skipEmail && emailRecipients.length > 0) {
       const subject = `Order ${serviceLabel} baru · ${verifiedOrder.pickup_detail} → ${verifiedOrder.dropoff_detail}`;
       const html = `
         <div style="font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;background:#f8fafc;padding:20px">
@@ -417,6 +515,7 @@ export default async function handler(req, res) {
       waSent: results.waSent,
       pushSent: results.pushSent,
       stoppedEarly: results.stoppedEarly,
+      ...(results.emailSkippedReason ? { emailSkippedReason: results.emailSkippedReason } : {}),
       driversOnline: eligibleDrivers.length,
       waTargets: waRecipients.length,
       ...(results.errors.length ? { warnings: results.errors } : {})
