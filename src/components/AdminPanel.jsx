@@ -274,23 +274,24 @@ export function AdminPanel({
 
   return (
     <div className="anim-dialog min-w-0 max-w-full space-y-6 overflow-x-clip pb-8">
-      {/* Spacious Admin Header Card */}
-      <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 sm:p-6">
+      {/* Polished Admin Header Card */}
+      <section className="surface-card relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#022638_0%,#0a3566_65%,#f7ca14_100%)]" aria-hidden="true" />
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14]">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#0a3566] text-[#f7ca14] shadow-sm shadow-[#0a3566]/20">
                 <Shield className="h-5 w-5" />
               </span>
-              <h1 className="text-xl font-extrabold tracking-tight text-[#022638] sm:text-2xl">
+              <h1 className="text-xl font-extrabold tracking-[-0.025em] text-[#022638] sm:text-2xl">
                 Panel Admin Nesstip
               </h1>
-              <span className="max-w-full truncate rounded-full bg-[#e9eff6] px-2.5 py-0.5 text-[11px] font-bold text-[#0a3566]">
+              <span className="max-w-full truncate rounded-full border border-[#0a3566]/10 bg-[#eef3f8] px-2.5 py-0.5 text-[11px] font-bold text-[#0a3566]">
                 {profile?.email || 'Admin'}
               </span>
             </div>
-            <p className="text-sm text-slate-500">
-              Kelola verifikasi driver, tarif acuan, order aktif, info kampus, dan bot Saluran WhatsApp.
+            <p className="text-xs text-slate-500 sm:text-sm">
+              Kelola verifikasi driver, tarif acuan, order aktif, info kampus, laporan, dan bot Saluran WA.
             </p>
           </div>
 
@@ -307,21 +308,21 @@ export function AdminPanel({
         {/* Roomy KPI Strip */}
         <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
-            { label: 'Menunggu review', value: totalPending, accent: totalPending > 0 ? 'text-[#9a7200] bg-[#fffdf2] border-[#f7ca14]/70' : 'text-[#022638] bg-[#f8fafc] border-slate-200' },
-            { label: 'Driver aktif', value: approvedDrivers.length, accent: 'text-[#0a3566] bg-[#f8fafc] border-slate-200' },
-            { label: 'Total pesanan', value: Math.max(orders.length, liveOrdersCount, Number(totalOrdersCount || 0)), accent: 'text-[#022638] bg-[#f8fafc] border-slate-200' },
-            { label: 'Total pengguna', value: Math.max(profiles.length, liveProfilesCount, Number(totalProfilesCount || 0)), accent: 'text-emerald-800 bg-[#f8fafc] border-slate-200' }
+            { label: 'Menunggu review', value: totalPending, accent: totalPending > 0 ? 'text-[#9a7200] bg-[#fffdf2] border-[#f7ca14]/70' : 'text-[#022638] bg-[#f8fafc] border-slate-200/80' },
+            { label: 'Driver aktif', value: approvedDrivers.length, accent: 'text-[#0a3566] bg-[#f8fafc] border-slate-200/80' },
+            { label: 'Total pesanan', value: Math.max(orders.length, liveOrdersCount, Number(totalOrdersCount || 0)), accent: 'text-[#022638] bg-[#f8fafc] border-slate-200/80' },
+            { label: 'Total pengguna', value: Math.max(profiles.length, liveProfilesCount, Number(totalProfilesCount || 0)), accent: 'text-emerald-800 bg-[#f8fafc] border-slate-200/80' }
           ].map((stat) => (
-            <div key={stat.label} className={`rounded-2xl border px-4 py-3.5 ${stat.accent}`}>
-              <div className="text-xs font-semibold text-slate-500">{stat.label}</div>
-              <div className="num mt-1 text-2xl font-extrabold">{stat.value}</div>
+            <div key={stat.label} className={`rounded-2xl border px-4 py-3.5 transition-colors ${stat.accent}`}>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{stat.label}</div>
+              <div className="num mt-1.5 text-2xl font-extrabold tracking-tight">{stat.value}</div>
             </div>
           ))}
         </div>
       </section>
 
       {/* Scrollable Pill Tabs */}
-      <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]" role="tablist" aria-label="Menu panel admin">
+      <div className="surface-card flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white p-1.5 [scrollbar-width:none]" role="tablist" aria-label="Menu panel admin">
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -332,16 +333,16 @@ export function AdminPanel({
               role="tab"
               aria-selected={active}
               onClick={() => setTab(t.id)}
-              className={`anim-press inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border px-4 text-xs font-extrabold whitespace-nowrap ${
+              className={`anim-press inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 text-xs font-extrabold transition-colors ${
                 active
-                  ? 'border-[#0a3566] bg-[#0a3566] text-white'
-                  : 'border-slate-200 bg-white text-[#333333] hover:bg-[#e9eff6]'
+                  ? 'bg-[#0a3566] text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-[#f1f5f9] hover:text-[#0a3566]'
               }`}
             >
-              <Icon className={`h-4 w-4 ${active ? 'text-[#f7ca14]' : 'text-[#0a3566]'}`} />
+              <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#f7ca14]' : 'text-[#0a3566]'}`} />
               <span>{t.label}</span>
               {t.badge > 0 && (
-                <span className={`num rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${active ? 'bg-[#f7ca14] text-[#022638]' : 'bg-[#e9eff6] text-[#0a3566]'}`}>
+                <span className={`num rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${active ? 'bg-[#f7ca14] text-[#022638]' : 'bg-[#eef3f8] text-[#0a3566]'}`}>
                   {t.badge}
                 </span>
               )}

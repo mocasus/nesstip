@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { CreateOrderModal } from './components/CreateOrderModal';
+import { CsSupportButton } from './components/CsSupportButton';
 import { DriverPanel } from './components/DriverPanel';
 import { LandingView } from './components/LandingView';
 import { LegalPage } from './components/LegalPage';
@@ -69,6 +70,7 @@ import { showLocalNotification } from './lib/push';
 
 export function App() {
   const [authReady, setAuthReady] = useState(false);
+  const [minLoadDone, setMinLoadDone] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginErr, setLoginErr] = useState('');
   const [googleEnabled, setGoogleEnabled] = useState(true);
@@ -136,6 +138,11 @@ export function App() {
     } catch {
       // ignore transient network error
     }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setMinLoadDone(true), 1200);
+    return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -769,58 +776,56 @@ export function App() {
     return (
       <>
         <MenfessPanel standalone onBack={() => navigatePath('/')} onToast={showToast} />
-        <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+        <CsSupportButton />
+
+      <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
       </>
     );
   }
 
-  if (!authReady) {
+  if (!authReady || !minLoadDone) {
     return (
-      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f6f8fb] px-6">
+      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f8fafc] px-6">
         <div
-          className="bg-grid-subtle pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_72%)]"
+          className="bg-grid-subtle pointer-events-none absolute inset-0 opacity-70 [mask-image:radial-gradient(ellipse_at_center,black_18%,transparent_68%)]"
           aria-hidden="true"
         />
-        <div className="anim-fade relative flex flex-col items-center gap-6 text-center">
-          <div className="surface-card flex flex-col items-center gap-5 rounded-3xl border border-slate-200/80 bg-white/95 px-10 py-8 backdrop-blur-sm">
-            <MotionGrid
-              gridSize={[5, 5]}
-              frames={MOTION_GRID_PULSE_5X5}
-              duration={155}
-              className="gap-1.5"
-              aria-label="Memuat Nesstip"
-              role="status"
-            >
-              <MotionGridCells
-                className="size-3 rounded-[4px] bg-[#0a3566]/12"
-                getCellClassName={({ col, row, active }) => {
-                  if (!active) return '';
-                  if (col === 2 && row === 2) {
-                    return 'bg-[#f7ca14] shadow-[0_0_12px_rgba(247,202,20,0.55)]';
-                  }
-                  return 'bg-[#0a3566] shadow-[0_2px_8px_rgba(10,53,102,0.28)]';
-                }}
-              />
-            </MotionGrid>
+        <div className="anim-fade relative flex flex-col items-center gap-7 text-center">
+          <MotionGrid
+            gridSize={[5, 5]}
+            frames={MOTION_GRID_PULSE_5X5}
+            duration={230}
+            className="gap-2"
+            aria-label="Memuat Nesstip"
+            role="status"
+          >
+            <MotionGridCells
+              className="size-3 rounded-[4px] bg-[#0a3566]/10"
+              getCellClassName={({ col, row, active }) => {
+                if (!active) return '';
+                if (col === 2 && row === 2) {
+                  return 'bg-[#f7ca14] shadow-[0_0_14px_rgba(247,202,20,0.55)]';
+                }
+                return 'bg-[#0a3566]';
+              }}
+            />
+          </MotionGrid>
 
-            <div className="flex items-center gap-2.5">
+          <div className="flex flex-col items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <img
                 src="/logo-unnes-emblem.png"
                 alt="Logo UNNES"
-                className="h-7 w-7 object-contain"
+                className="h-6 w-6 object-contain"
               />
-              <div className="flex items-center gap-1.5">
-                <span className="text-lg font-extrabold tracking-[-0.025em] text-[#022638]">Nesstip</span>
-                <span className="rounded-md bg-[#f7ca14] px-1.5 py-0.5 text-[10px] font-extrabold text-[#022638]">
-                  UNNES
-                </span>
-              </div>
+              <span className="text-lg font-extrabold tracking-[-0.03em] text-[#022638]">
+                Nesstip
+              </span>
             </div>
+            <p className="text-[11px] font-medium tracking-wide text-slate-400">
+              Memuat layanan kampus…
+            </p>
           </div>
-
-          <p className="text-xs font-medium tracking-wide text-slate-500">
-            Menyiapkan akun &amp; peta kampus...
-          </p>
         </div>
       </div>
     );
@@ -1331,6 +1336,8 @@ export function App() {
           setWaGate({ open: false, context: 'general' });
         }}
       />
+
+      <CsSupportButton />
 
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
     </div>

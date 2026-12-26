@@ -21,11 +21,9 @@ import {
   X
 } from 'lucide-react';
 import {
-  calcDistanceKm,
+  calculateOrderEstimate,
   DEFAULT_ZONES,
-  estimateFeeFromDistance,
   fmtRp,
-  getZoneFee,
   parseGmapsCoords,
   QUICK_ROUTE_TEMPLATES,
   searchUnnesPlaces,
@@ -61,6 +59,7 @@ export function CreateOrderModal({
   const [serviceType, setServiceType] = useState(initialType);
   const [mode, setMode] = useState('manual'); // 'manual' | 'map'
   const [zoneId, setZoneId] = useState(zoneList[0]?.id || 'kampus');
+  const [manualZoneSelected, setManualZoneSelected] = useState(false);
   const [zoneMenuOpen, setZoneMenuOpen] = useState(false);
   const zoneMenuRef = useRef(null);
 
@@ -141,6 +140,7 @@ export function CreateOrderModal({
     setScheduledAt('');
     setGeocodedPickup(null);
     setGeocodedDropoff(null);
+    setManualZoneSelected(false);
     setActiveTarget('pickup');
   }, [open, initialType, initialOrder]);
 
@@ -175,18 +175,23 @@ export function CreateOrderModal({
 
   const effectivePickup = mode === 'map' ? pickup : geocodedPickup;
   const effectiveDropoff = mode === 'map' ? dropoff : geocodedDropoff;
-  const distanceKm =
-    effectivePickup?.lat && effectiveDropoff?.lat
-      ? calcDistanceKm(effectivePickup, effectiveDropoff)
-      : 0;
+  const estimate = calculateOrderEstimate({
+    serviceType,
+    mode,
+    pickup: effectivePickup,
+    dropoff: effectiveDropoff,
+    pickupText: pickupPlaces.join(' '),
+    dropoffText,
+    zones: zoneList,
+    zoneId,
+    manualZoneSelected,
+    extraStops
+  });
+  const distanceKm = estimate.distanceKm;
   const sameMapPoint = mode === 'map' && distanceKm === 0;
-
-  const serviceFee =
-    mode === 'map' && distanceKm > 0
-      ? estimateFeeFromDistance(serviceType, distanceKm, extraStops)
-      : getZoneFee(zoneList, zoneId, serviceType, extraStops);
-
-  const selectedZone = zoneList.find((z) => z.id === zoneId) || zoneList[0];
+  const serviceFee = estimate.serviceFee;
+  const resolvedZoneId = estimate.zoneId;
+  const selectedZone = zoneList.find((z) => z.id === resolvedZoneId) || zoneList[0];
   const zoneLabel = ZONE_FRIENDLY_NAME[selectedZone?.area_group] || selectedZone?.area_group || 'Sekitar UNNES';
 
   const triggerAutoSuggest = (targetKey, value) => {
@@ -333,7 +338,10 @@ export function CreateOrderModal({
     setServiceType(tpl.service_type);
     setDropoffText(tpl.dropoff);
     const matchZone = zoneList.find((z) => z.id === tpl.zone_id);
-    if (matchZone) setZoneId(matchZone.id);
+    if (matchZone) {
+      setZoneId(matchZone.id);
+      setManualZoneSelected(true);
+    }
     const dSpot = UNNES_SPOTS.find((s) => s.label === tpl.dropoff);
     if (dSpot) {
       setDropoff(dSpot);
@@ -910,6 +918,7 @@ export function CreateOrderModal({
                                 type="button"
                                 onClick={() => {
                                   setZoneId(z.id);
+                                  setManualZoneSelected(true);
                                   setZoneMenuOpen(false);
                                 }}
                                 className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs ${
@@ -1011,10 +1020,15 @@ export function CreateOrderModal({
           <div className="shrink-0 border-t border-slate-200/80 bg-white px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="flex items-baseline gap-1.5">
+                <div className="flex flex-wrap items-baseline gap-1.5">
                   <span className="num text-xl font-extrabold leading-none text-[#0a3566]">
                     ~{fmtRp(serviceFee)}
                   </span>
+                  {distanceKm > 0 && (
+                    <span className="num rounded bg-[#eef3f8] px-1.5 py-0.5 text-[10px] font-bold text-[#0a3566]">
+                      {distanceKm} km
+                    </span>
+                  )}
                   {extraStops > 0 && (
                     <span className="rounded bg-[#fff6cf] px-1.5 py-0.5 text-[10px] font-bold text-[#755800]">
                       +{extraStops} tempat
@@ -1022,7 +1036,11 @@ export function CreateOrderModal({
                   )}
                 </div>
                 <p className="mt-0.5 truncate text-[10px] font-medium text-slate-500">
-                  {isJastip ? 'Acuan jasa · belanja diisi jastiper' : 'Harga acuan · akhir sepakat dengan driver'}
+                  {isJastip
+                    ? 'Acuan jasa · belanja diisi jastiper'
+                    : distanceKm > 0
+                      ? 'Estimasi jarak · akhir sepakat dengan driver'
+                      : `Acuan ${zoneLabel} · akhir sepakat dengan driver`}
                 </p>
               </div>
               <button

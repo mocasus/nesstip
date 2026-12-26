@@ -1,7 +1,10 @@
+import { useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bike,
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Info,
   MapPin,
@@ -76,32 +79,88 @@ export function LobbyFeed({
   recentOrders = [],
   compact = false
 }) {
+  const carouselRef = useRef(null);
+  const [activeSlide, setActiveSlide] = useState(0);
   const hasAnnouncements = announcements.length > 0;
   const hasDrivers = drivers.length > 0;
   const hasOrders = recentOrders.length > 0;
 
   if (!hasAnnouncements && !hasDrivers && !hasOrders) return null;
 
+  const scrollToSlide = (idx) => {
+    const el = carouselRef.current;
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(announcements.length - 1, idx));
+    const child = el.children[clamped];
+    if (child && typeof child.scrollIntoView === 'function') {
+      child.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
+    }
+    setActiveSlide(clamped);
+  };
+
+  const handleCarouselScroll = () => {
+    const el = carouselRef.current;
+    if (!el || !el.children.length) return;
+    const left = el.scrollLeft;
+    let best = 0;
+    let minDiff = Infinity;
+    for (let i = 0; i < el.children.length; i += 1) {
+      const diff = Math.abs(el.children[i].offsetLeft - el.offsetLeft - left);
+      if (diff < minDiff) {
+        minDiff = diff;
+        best = i;
+      }
+    }
+    if (best !== activeSlide) setActiveSlide(best);
+  };
+
   return (
     <div className="space-y-8">
-      {/* Polished Announcements & Campus Events Board */}
+      {/* Polished Sliding Announcements & Campus Events Carousel */}
       {hasAnnouncements && (
         <section className="space-y-3" aria-label="Event dan pengumuman kampus">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#fff6cf] text-[#9a7200]">
                 <Megaphone className="h-4 w-4" />
               </span>
               <h2 className="text-sm font-extrabold tracking-tight text-[#022638]">
-                Event &amp; pengumuman kampus
+                Event &amp; info kampus
               </h2>
+              <span className="num rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                {announcements.length}
+              </span>
             </div>
-            <span className="num rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
-              {announcements.length} aktif
-            </span>
+
+            {announcements.length > 1 && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => scrollToSlide(activeSlide - 1)}
+                  disabled={activeSlide === 0}
+                  aria-label="Geser ke info sebelumnya"
+                  className="anim-press flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-[#0a3566] hover:bg-[#eef3f8] disabled:opacity-35"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollToSlide(activeSlide + 1)}
+                  disabled={activeSlide >= announcements.length - 1}
+                  aria-label="Geser ke info berikutnya"
+                  className="anim-press flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-[#0a3566] hover:bg-[#eef3f8] disabled:opacity-35"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
           </div>
 
-          <div className={`grid gap-3 ${announcements.length > 1 ? 'md:grid-cols-2' : 'grid-cols-1'}`}>
+          <div
+            ref={carouselRef}
+            onScroll={handleCarouselScroll}
+            className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:none]"
+          >
             {announcements.map((a) => {
               const tone = TONE_META[a.tone] || TONE_META.info;
               const ToneIcon = tone.icon;
@@ -112,7 +171,11 @@ export function LobbyFeed({
               return (
                 <article
                   key={a.id}
-                  className={`card-hover flex flex-col justify-between gap-3 rounded-2xl border border-l-4 p-4 sm:p-5 ${tone.card}`}
+                  className={`surface-card card-hover flex shrink-0 snap-start flex-col justify-between gap-3 rounded-2xl border border-l-4 p-4 sm:p-5 ${
+                    announcements.length === 1
+                      ? 'w-full'
+                      : 'w-[88%] sm:w-[440px] lg:w-[460px]'
+                  } ${tone.card}`}
                 >
                   <div className="flex items-start gap-3.5">
                     {dateTile ? (
@@ -188,6 +251,24 @@ export function LobbyFeed({
               );
             })}
           </div>
+
+          {announcements.length > 1 && (
+            <div className="flex items-center justify-center gap-1.5 pt-0.5">
+              {announcements.map((a, idx) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => scrollToSlide(idx)}
+                  aria-label={`Lihat info ${idx + 1}`}
+                  className={`h-1.5 rounded-full transition-all duration-200 ${
+                    idx === activeSlide
+                      ? 'w-6 bg-[#0a3566]'
+                      : 'w-1.5 bg-slate-300 hover:bg-slate-400'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -205,7 +286,7 @@ export function LobbyFeed({
                 </span>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0">
                 {drivers.slice(0, 6).map((d) => {
                   const isOnline =
                     d.is_online !== false && (d.last_seen_at ? isRecentlyOnline(d.last_seen_at) : true);
@@ -215,8 +296,8 @@ export function LobbyFeed({
                   return (
                     <div
                       key={d.id}
-                      className={`card-hover flex flex-col justify-between gap-2.5 rounded-2xl border bg-white p-3.5 ${
-                        d.is_admin_recommended ? 'border-[#f7ca14] bg-[#fffdf4]' : 'border-slate-200'
+                      className={`surface-card card-hover flex w-[80%] shrink-0 snap-start flex-col justify-between gap-2.5 rounded-2xl border bg-white p-3.5 sm:w-auto sm:shrink ${
+                        d.is_admin_recommended ? 'border-[#f7ca14] bg-[#fffdf4]' : 'border-slate-200/80'
                       }`}
                     >
                       <div className="flex items-start gap-3">

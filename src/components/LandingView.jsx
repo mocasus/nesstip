@@ -24,6 +24,7 @@ import {
 import { getGeoErrorInfo } from '../lib/geo';
 import { fetchLobbySnapshot, isRecentlyOnline, ONLINE_GRACE_MS } from '../lib/nesstipApi';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { CsSupportButton } from './CsSupportButton';
 import { GeoHelpNotice } from './GeoHelpNotice';
 import { InstallPwaButton } from './InstallPwaButton';
 import { LobbyFeed } from './LobbyFeed';
@@ -784,6 +785,7 @@ export function LandingView({
             <a href="/menfess" onClick={(e) => goLegal(e, '/menfess')} className="font-bold text-[#0a3566] hover:underline">
               Menfess Anonim
             </a>
+            <CsSupportButton floating={false} label="Bantuan CS WA" />
             <a href="/privacy" onClick={(e) => goLegal(e, '/privacy')} className="hover:text-[#0a3566]">
               Kebijakan Privasi
             </a>
@@ -796,6 +798,7 @@ export function LandingView({
           </div>
         </div>
       </footer>
+      <CsSupportButton />
     </div>
   );
 }

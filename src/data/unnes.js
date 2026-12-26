@@ -73,6 +73,11 @@ export const QUICK_ROUTE_TEMPLATES = [
 export const ANJEM_BASE_FEE = 7000;
 export const JASTIP_BASE_FEE = 6000;
 export const JASTIP_EXTRA_STOP_FEE = 2000;
+export const CS_WA_PHONE = '083191853153';
+
+export function buildCsWaUrl(message = 'Halo CS Nesstip, saya butuh bantuan terkait layanan anjem/jastip.') {
+  return buildWaUrl(CS_WA_PHONE, message);
+}
 
 export const ORDER_STATUS_META = {
   open: { label: 'Mencari driver', short: 'Terbuka', color: 'bg-amber-50 text-amber-900 border-amber-300' },
@@ -125,12 +130,88 @@ export function calcDistanceKm(a, b) {
 export function estimateFeeFromDistance(serviceType, distanceKm, extraStops = 0) {
   const d = Math.max(0, Number(distanceKm) || 0);
   const stops = Math.max(0, Math.round(Number(extraStops) || 0));
-  if (serviceType === 'jastip') {
-    const base = d <= 1.5 ? JASTIP_BASE_FEE : Math.round((JASTIP_BASE_FEE + (d - 1.5) * 2000) / 1000) * 1000;
-    return base + stops * JASTIP_EXTRA_STOP_FEE;
+  const baseStart = serviceType === 'jastip' ? JASTIP_BASE_FEE : ANJEM_BASE_FEE;
+  let fare = baseStart;
+  if (d > 1.5) {
+    // Smooth tiered curve aligned with UNNES Sekaran -> Semarang zones:
+    // <= 1.5 km: base (7k anjem / 6k jastip)
+    // 1.5 - 4 km: +2.000/km (Patemon/Kalisegoro/Nowosari)
+    // > 4 km: +1.500/km (Tembalang ~18k, Stasiun Poncol/Tawang ~22-25k)
+    const midKm = Math.min(d, 4) - 1.5;
+    const farKm = Math.max(0, d - 4);
+    fare = Math.round((baseStart + midKm * 2000 + farKm * 1500) / 1000) * 1000;
   }
-  if (d <= 1.5) return ANJEM_BASE_FEE;
-  return Math.round((ANJEM_BASE_FEE + (d - 1.5) * 2000) / 1000) * 1000;
+  return serviceType === 'jastip' ? fare + stops * JASTIP_EXTRA_STOP_FEE : fare;
+}
+
+const ZONE_KEYWORD_RULES = [
+  { id: 'stasiun', re: /\b(stasiun|tawang|poncol|kai)\b/i },
+  { id: 'tembalang', re: /\b(tembalang|banyumanik|undip|simpang\s*lima|tugu\s*muda|kota\s*lama|pandanaran|pleburan)\b/i },
+  { id: 'ungaran', re: /\b(ungaran|gunungpati\s*kota|alun-?alun\s*ungaran|pudak\s*payung)\b/i },
+  { id: 'nowosari', re: /\b(nowosari|sukorejo|sampangan|kalipancur|trangkil|jatibarang)\b/i },
+  { id: 'kalisegoro', re: /\b(kalisegoro|ngijo|nongkosawit|mangunsari)\b/i },
+  { id: 'patemon', re: /\b(patemon|kedungmundu|atas\s*kota|akhtara)\b/i },
+  { id: 'banaran', re: /\b(banaran|gg\.?\s*pete|gang\s*pete|gg\.?\s*waru|gang\s*waru)\b/i },
+  { id: 'sekaran', re: /\b(sekaran|gg\.?\s*mangga|gang\s*mangga|gg\.?\s*pisang|gang\s*pisang|gacoan|mixue|pasar\s*sekaran|spbu\s*sekaran|taman\s*siswa|cempaka)\b/i },
+  { id: 'kampus', re: /\b(unnes|rektorat|fmipa|fbs|fis|fh|ft|feb|fik|fip|fpp|kampus|auditorium|perpustakaan|ulul\s*albab)\b/i }
+];
+
+export function inferZoneIdFromText(pickupText, dropoffText, zones = DEFAULT_ZONES) {
+  const list = Array.isArray(zones) && zones.length ? zones : DEFAULT_ZONES;
+  const combined = `${String(pickupText || '')} ${String(dropoffText || '')}`.trim();
+  if (!combined) return list[0]?.id || 'kampus';
+  for (const rule of ZONE_KEYWORD_RULES) {
+    if (rule.re.test(combined) && list.some((z) => z.id === rule.id)) {
+      return rule.id;
+    }
+  }
+  return list[0]?.id || 'kampus';
+}
+
+export function calculateOrderEstimate({
+  serviceType = 'anjem',
+  mode = 'manual',
+  pickup = null,
+  dropoff = null,
+  pickupText = '',
+  dropoffText = '',
+  zones = DEFAULT_ZONES,
+  zoneId = 'kampus',
+  manualZoneSelected = false,
+  extraStops = 0
+} = {}) {
+  const list = Array.isArray(zones) && zones.length ? zones : DEFAULT_ZONES;
+  const distanceKm = pickup?.lat && dropoff?.lat ? calcDistanceKm(pickup, dropoff) : 0;
+
+  // Explicit distance calculation works consistently across BOTH Maps & Ketik when coordinates exist
+  if (distanceKm > 0) {
+    const inferredZoneId = inferZoneIdFromText(pickup?.label || pickupText, dropoff?.label || dropoffText, list);
+    // Keep Stasiun Tawang / Poncol aligned with the official zone tariff when matching station routes
+    const touchesStation =
+      inferredZoneId === 'stasiun' &&
+      list.some((z) => z.id === 'stasiun');
+    const fee = touchesStation && distanceKm >= 8 && distanceKm <= 15
+      ? getZoneFee(list, 'stasiun', serviceType, extraStops)
+      : estimateFeeFromDistance(serviceType, distanceKm, extraStops);
+    return {
+      distanceKm,
+      serviceFee: fee,
+      zoneId: touchesStation ? 'stasiun' : inferredZoneId,
+      source: mode === 'map' ? 'map_distance' : 'text_distance'
+    };
+  }
+
+  // Fallback for Ketik mode before coordinates are picked: infer zone from typed text unless user overrode it
+  const resolvedZoneId = manualZoneSelected
+    ? zoneId
+    : inferZoneIdFromText(pickupText, dropoffText, list);
+
+  return {
+    distanceKm: 0,
+    serviceFee: getZoneFee(list, resolvedZoneId, serviceType, extraStops),
+    zoneId: resolvedZoneId,
+    source: manualZoneSelected ? 'zone_preset' : 'zone_inferred'
+  };
 }
 
 export function fmtRp(value) {
