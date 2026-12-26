@@ -348,6 +348,35 @@
   transition: transform 380ms var(--ease-out);
 }
 
+/* Branded Loading Screen (GPU-only transform/opacity) */
+@keyframes loaderSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes loaderFloat {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.02); }
+}
+
+@keyframes loaderSlide {
+  0% { transform: translateX(-100%) scaleX(0.45); }
+  50% { transform: translateX(60%) scaleX(0.85); }
+  100% { transform: translateX(220%) scaleX(0.45); }
+}
+
+.loader-ring {
+  animation: loaderSpin 1.15s linear infinite;
+}
+
+.loader-emblem {
+  animation: loaderFloat 2.2s ease-in-out infinite;
+}
+
+.loader-bar {
+  animation: loaderSlide 1.35s var(--ease-in-out) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .anim-dialog,
   .anim-fade,
@@ -359,7 +388,10 @@
   }
   .toast-progress,
   .confetti-piece,
-  .qris-focus-ring {
+  .qris-focus-ring,
+  .loader-ring,
+  .loader-emblem,
+  .loader-bar {
     animation: none !important;
   }
   .pin-pulse::after,

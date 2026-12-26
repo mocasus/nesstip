@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Award,
+  Ban,
   Bike,
   Bot,
   CalendarDays,
@@ -21,6 +22,7 @@ import {
   Plus,
   QrCode,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   Star,
   Trash2,
@@ -87,6 +89,8 @@ export function AdminPanel({
   const [suspendTarget, setSuspendTarget] = useState(null);
   const [suspendHours, setSuspendHours] = useState(24);
   const [suspendReason, setSuspendReason] = useState('');
+  const [suspendReportId, setSuspendReportId] = useState('');
+  const [suspendDisableDriver, setSuspendDisableDriver] = useState(false);
   const [suspendBusy, setSuspendBusy] = useState(false);
 
   const [menfessList, setMenfessList] = useState([]);
@@ -1138,6 +1142,14 @@ export function AdminPanel({
                           Terlapor ({r.reported_role || 'user'})
                         </span>
                         <span className="font-extrabold text-[#022638]">{formatDisplayName(r.reported_name)}</span>
+                        {reportedProf && isProfileSuspended(reportedProf) && (
+                          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-700">
+                            <Ban className="h-3 w-3" />
+                            {new Date(reportedProf.suspended_until).getFullYear() >= 2090
+                              ? 'Banned permanen'
+                              : `Suspend s/d ${new Date(reportedProf.suspended_until).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}`}
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -1185,45 +1197,96 @@ export function AdminPanel({
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const up = await updateOrderReport(r.id, { status: 'resolved' });
-                          setReports((prev) => prev.map((x) => (x.id === r.id ? up : x)));
-                          onToast?.('Laporan ditandai selesai.', 'success');
-                        }}
-                        className="h-8 flex-1 rounded-xl bg-emerald-600 px-3 text-[11px] font-extrabold text-white"
-                      >
-                        Selesai
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const up = await updateOrderReport(r.id, { status: 'dismissed' });
-                          setReports((prev) => prev.map((x) => (x.id === r.id ? up : x)));
-                          onToast?.('Laporan diabaikan.', 'info');
-                        }}
-                        className="h-8 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-[11px] font-bold text-slate-600"
-                      >
-                        Abaikan
-                      </button>
-                      {reportedProf && reportedProf.driver_status === 'approved' && reportedProf.role !== 'admin' && (
+                    <div className="space-y-2 border-t border-slate-100 pt-3">
+                      {/* Primary Moderation Actions */}
+                      {reportedProf && reportedProf.role !== 'admin' && (
+                        <div className="flex flex-wrap gap-2">
+                          {isProfileSuspended(reportedProf) ? (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await onUpdateProfile(reportedProf.id, { suspended_until: null, suspend_reason: '' });
+                                onToast?.(`Suspend / banned ${formatDisplayName(reportedProf.full_name)} dicabut.`, 'success');
+                              }}
+                              className="anim-press inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-[11px] font-extrabold text-emerald-700 hover:bg-emerald-100"
+                            >
+                              <ShieldCheck className="h-3.5 w-3.5" /> Cabut suspend / unban
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSuspendTarget(reportedProf);
+                                  setSuspendHours(24);
+                                  setSuspendReason(`Laporan: ${r.reason}`);
+                                  setSuspendReportId(r.id);
+                                  setSuspendDisableDriver(reportedProf.driver_status === 'approved');
+                                }}
+                                className="anim-press inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-[#fff9db] px-3 text-[11px] font-extrabold text-[#755800] hover:bg-[#fff3bf]"
+                              >
+                                <ShieldAlert className="h-3.5 w-3.5" /> Suspend
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSuspendTarget(reportedProf);
+                                  setSuspendHours('permanent');
+                                  setSuspendReason(`Banned permanen — ${r.reason}`);
+                                  setSuspendReportId(r.id);
+                                  setSuspendDisableDriver(reportedProf.driver_status === 'approved');
+                                }}
+                                className="anim-press inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3 text-[11px] font-extrabold text-white hover:bg-rose-700"
+                              >
+                                <Ban className="h-3.5 w-3.5" /> Banned
+                              </button>
+                            </>
+                          )}
+                          {reportedProf.driver_status === 'approved' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await onUpdateProfile(reportedProf.id, {
+                                  driver_status: 'rejected',
+                                  role: 'customer',
+                                  is_online: false,
+                                  is_admin_recommended: false
+                                });
+                                onToast?.(`Mode driver ${formatDisplayName(reportedProf.full_name)} dicabut.`, 'warning');
+                              }}
+                              className="anim-press inline-flex h-9 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 px-3 text-[11px] font-extrabold text-rose-700 hover:bg-rose-100"
+                            >
+                              Cabut driver
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Report Resolution Controls */}
+                      <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
                           onClick={async () => {
-                            await onUpdateProfile(reportedProf.id, {
-                              driver_status: 'rejected',
-                              role: 'customer',
-                              is_admin_recommended: false
-                            });
-                            onToast?.(`Driver ${formatDisplayName(reportedProf.full_name)} dinonaktifkan.`, 'warning');
+                            const up = await updateOrderReport(r.id, { status: 'resolved' });
+                            setReports((prev) => prev.map((x) => (x.id === r.id ? up : x)));
+                            onToast?.('Laporan ditandai selesai.', 'success');
                           }}
-                          className="h-8 rounded-xl border border-rose-200 bg-rose-50 px-3 text-[11px] font-extrabold text-rose-700"
+                          className="anim-press h-8 flex-1 rounded-xl bg-emerald-600 px-3 text-[11px] font-extrabold text-white hover:bg-emerald-700"
                         >
-                          Nonaktifkan driver
+                          Selesai
                         </button>
-                      )}
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const up = await updateOrderReport(r.id, { status: 'dismissed' });
+                            setReports((prev) => prev.map((x) => (x.id === r.id ? up : x)));
+                            onToast?.('Laporan diabaikan.', 'info');
+                          }}
+                          className="anim-press h-8 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-[11px] font-bold text-slate-600 hover:bg-slate-50"
+                        >
+                          Abaikan
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -1728,38 +1791,77 @@ export function AdminPanel({
 
       <ActionConfirmDialog
         open={Boolean(suspendTarget)}
-        title={`Suspend ${formatDisplayName(suspendTarget?.full_name || 'akun')}?`}
-        description="Akun ini sementara tidak dapat membuat atau mengambil pesanan hingga masa suspend selesai."
-        confirmLabel="Terapkan suspend"
+        title={
+          suspendHours === 'permanent'
+            ? `Banned permanen ${formatDisplayName(suspendTarget?.full_name || 'akun')}?`
+            : `Suspend ${formatDisplayName(suspendTarget?.full_name || 'akun')}?`
+        }
+        description={
+          suspendHours === 'permanent'
+            ? 'Akun ini diblokir permanen dari membuat atau mengambil pesanan di Nesstip sampai admin mencabutnya.'
+            : 'Akun ini sementara tidak dapat membuat atau mengambil pesanan hingga masa suspend selesai.'
+        }
+        confirmLabel={suspendHours === 'permanent' ? 'Banned permanen' : 'Terapkan suspend'}
         cancelLabel="Batal"
         tone="rose"
         busy={suspendBusy}
-        onCancel={() => !suspendBusy && setSuspendTarget(null)}
+        onCancel={() => {
+          if (suspendBusy) return;
+          setSuspendTarget(null);
+          setSuspendReportId('');
+          setSuspendDisableDriver(false);
+        }}
         onConfirm={async () => {
           if (!suspendTarget) return;
           setSuspendBusy(true);
           try {
-            const until = new Date(Date.now() + suspendHours * 3600_000).toISOString();
-            await onUpdateProfile(suspendTarget.id, {
+            const isPermanent = suspendHours === 'permanent';
+            const until = isPermanent
+              ? '2099-12-31T23:59:59.000Z'
+              : new Date(Date.now() + Number(suspendHours) * 3600_000).toISOString();
+            const patch = {
               suspended_until: until,
-              suspend_reason: suspendReason.trim() || 'Pelanggaran aturan Nesstip.'
-            });
-            onToast?.(`Akun ${formatDisplayName(suspendTarget.full_name)} disuspend ${suspendHours} jam.`, 'warning');
+              suspend_reason: suspendReason.trim() || (isPermanent ? 'Banned permanen karena pelanggaran berat.' : 'Pelanggaran aturan Nesstip.'),
+              is_online: false
+            };
+            if (suspendDisableDriver && suspendTarget.driver_status === 'approved') {
+              patch.driver_status = 'rejected';
+              patch.role = 'customer';
+              patch.is_admin_recommended = false;
+            }
+            await onUpdateProfile(suspendTarget.id, patch);
+
+            if (suspendReportId) {
+              const up = await updateOrderReport(suspendReportId, { status: 'resolved' }).catch(() => null);
+              if (up) {
+                setReports((prev) => prev.map((x) => (x.id === suspendReportId ? up : x)));
+              }
+            }
+
+            onToast?.(
+              isPermanent
+                ? `Akun ${formatDisplayName(suspendTarget.full_name)} dibanned permanen.`
+                : `Akun ${formatDisplayName(suspendTarget.full_name)} disuspend ${suspendHours} jam.`,
+              'warning'
+            );
             setSuspendTarget(null);
+            setSuspendReportId('');
+            setSuspendDisableDriver(false);
           } catch (err) {
-            onToast?.(err?.message || 'Gagal suspend. Pastikan migrate_v14_all_features.sql sudah dijalankan.', 'error');
+            onToast?.(err?.message || 'Gagal suspend/ban. Pastikan migrate_v14_all_features.sql sudah dijalankan.', 'error');
           } finally {
             setSuspendBusy(false);
           }
         }}
       >
         <div className="space-y-2.5">
-          <div className="grid grid-cols-4 gap-1.5 text-xs font-bold">
+          <div className="grid grid-cols-3 gap-1.5 text-xs font-bold sm:grid-cols-5">
             {[
               { h: 1, label: '1 jam' },
               { h: 24, label: '24 jam' },
               { h: 168, label: '7 hari' },
-              { h: 720, label: '30 hari' }
+              { h: 720, label: '30 hari' },
+              { h: 'permanent', label: 'Permanen' }
             ].map((opt) => (
               <button
                 key={opt.h}
@@ -1767,7 +1869,9 @@ export function AdminPanel({
                 onClick={() => setSuspendHours(opt.h)}
                 className={`h-9 rounded-xl border ${
                   suspendHours === opt.h
-                    ? 'border-[#0a3566] bg-[#0a3566] text-[#f7ca14]'
+                    ? opt.h === 'permanent'
+                      ? 'border-rose-600 bg-rose-600 text-white'
+                      : 'border-[#0a3566] bg-[#0a3566] text-[#f7ca14]'
                     : 'border-slate-200 bg-slate-50 text-slate-600'
                 }`}
               >
@@ -1775,12 +1879,28 @@ export function AdminPanel({
               </button>
             ))}
           </div>
+          {suspendTarget?.driver_status === 'approved' && (
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-[#022638]">
+              <input
+                type="checkbox"
+                checked={suspendDisableDriver}
+                onChange={(e) => setSuspendDisableDriver(e.target.checked)}
+                className="h-4 w-4 rounded accent-rose-600"
+              />
+              <span>Sekaligus cabut mode driver &amp; set Offline</span>
+            </label>
+          )}
           <input
             value={suspendReason}
             onChange={(e) => setSuspendReason(e.target.value)}
-            placeholder="Alasan suspend (tampil ke user)..."
+            placeholder="Alasan suspend / banned (tampil ke user)..."
             className="h-10 w-full rounded-xl border border-slate-300 bg-[#f8fafc] px-3 text-xs outline-none focus:border-rose-500"
           />
+          {suspendReportId && (
+            <p className="text-[11px] font-semibold text-emerald-700">
+              Laporan terkait akan otomatis ditandai <strong>selesai</strong>.
+            </p>
+          )}
         </div>
       </ActionConfirmDialog>
 

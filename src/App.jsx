@@ -775,8 +775,38 @@ export function App() {
 
   if (!authReady) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f5f7fa]">
-        <div className="text-sm font-extrabold text-[#0a3566]">Memuat Nesstip...</div>
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[radial-gradient(circle_at_top,#e9eff6_0%,#f6f8fb_58%,#ffffff_100%)] px-6">
+        <div className="anim-fade flex flex-col items-center gap-5 text-center">
+          <div className="relative flex h-24 w-24 items-center justify-center">
+            <span
+              className="loader-ring absolute inset-0 rounded-[28px] border-[3px] border-[#0a3566]/10 border-t-[#f7ca14] border-r-[#0a3566]"
+              aria-hidden="true"
+            />
+            <div className="loader-emblem flex h-18 w-18 items-center justify-center rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-lg shadow-[#0a3566]/10">
+              <img
+                src="/logo-unnes-emblem.png"
+                alt="Nesstip UNNES"
+                className="h-full w-full object-contain"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-center gap-1.5">
+              <span className="text-xl font-extrabold tracking-tight text-[#022638]">Nesstip</span>
+              <span className="rounded-md bg-[#f7ca14] px-1.5 py-0.5 text-[10px] font-extrabold text-[#022638]">
+                UNNES
+              </span>
+            </div>
+            <p className="text-xs font-medium text-slate-500">
+              Menyiapkan akun &amp; peta kampus...
+            </p>
+          </div>
+
+          <div className="relative h-1.5 w-44 overflow-hidden rounded-full bg-[#0a3566]/10" aria-hidden="true">
+            <span className="loader-bar block h-full w-1/2 rounded-full bg-[linear-gradient(90deg,#0a3566_0%,#f7ca14_100%)]" />
+          </div>
+        </div>
       </div>
     );
   }
@@ -828,14 +858,20 @@ export function App() {
         )}
         {isProfileSuspended(profile) && (
           <div className="mb-4 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
-            <strong>Akun sedang disuspend sementara</strong> hingga{' '}
-            {new Date(profile.suspended_until).toLocaleString('id-ID', {
-              day: 'numeric',
-              month: 'short',
-              hour: '2-digit',
-              minute: '2-digit'
-            })}
-            .
+            {new Date(profile.suspended_until).getFullYear() >= 2090 ? (
+              <strong>Akunmu dibanned permanen dari Nesstip.</strong>
+            ) : (
+              <>
+                <strong>Akun sedang disuspend sementara</strong> hingga{' '}
+                {new Date(profile.suspended_until).toLocaleString('id-ID', {
+                  day: 'numeric',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit'
+                })}
+                .
+              </>
+            )}
             {profile.suspend_reason ? ` Alasan: ${profile.suspend_reason}` : ''}
           </div>
         )}
