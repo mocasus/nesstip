@@ -105,8 +105,12 @@ export function AdminPanel({
 
   const [allMessages, setAllMessages] = useState([]);
   const [reports, setReports] = useState([]);
-  const [liveProfilesCount, setLiveProfilesCount] = useState(0);
-  const [liveOrdersCount, setLiveOrdersCount] = useState(0);
+  const [liveProfilesCount, setLiveProfilesCount] = useState(null);
+  const [liveOrdersCount, setLiveOrdersCount] = useState(null);
+  const [livePendingDriversCount, setLivePendingDriversCount] = useState(null);
+  const [livePendingVerifyCount, setLivePendingVerifyCount] = useState(null);
+  const [liveApprovedDriversCount, setLiveApprovedDriversCount] = useState(null);
+  const [adminDriverProfiles, setAdminDriverProfiles] = useState([]);
   const [orderFilter, setOrderFilter] = useState('all');
   const [driverFilter, setDriverFilter] = useState('all');
   const [driverQuery, setDriverQuery] = useState('');
@@ -115,26 +119,44 @@ export function AdminPanel({
   const [chatFilter, setChatFilter] = useState('with_chat');
   const [selectedChatOrderId, setSelectedChatOrderId] = useState('');
 
-  // Selaraskan hitungan asli total pengguna & pesanan langsung dari DB
+  // Selaraskan hitungan & daftar driver/review asli langsung dari DB (tanpa terpotong limit 300 profil di App.jsx)
   useEffect(() => {
     if (profile?.role !== 'admin' || !supabase) return undefined;
     let active = true;
-    const syncCounts = async () => {
+    const syncCountsAndDrivers = async () => {
       try {
-        const [pRes, oRes] = await Promise.all([
+        const [pRes, oRes, pdRes, pvRes, adRes, driverRowsRes] = await Promise.all([
           supabase.from('profiles').select('id', { count: 'exact', head: true }),
-          supabase.from('orders').select('id', { count: 'exact', head: true })
+          supabase.from('orders').select('id', { count: 'exact', head: true }),
+          supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('driver_status', 'pending'),
+          supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('admin_verify_status', 'pending'),
+          supabase
+            .from('profiles')
+            .select('id', { count: 'exact', head: true })
+            .eq('driver_status', 'approved')
+            .or('role.is.null,role.neq.admin'),
+          supabase
+            .from('profiles')
+            .select('*')
+            .or('driver_status.in.(pending,approved),admin_verify_status.eq.pending')
+            .order('created_at', { ascending: false })
         ]);
         if (!active) return;
-        if (typeof pRes.count === 'number') setLiveProfilesCount(pRes.count);
-        if (typeof oRes.count === 'number') setLiveOrdersCount(oRes.count);
+        if (!pRes.error && typeof pRes.count === 'number') setLiveProfilesCount(pRes.count);
+        if (!oRes.error && typeof oRes.count === 'number') setLiveOrdersCount(oRes.count);
+        if (!pdRes.error && typeof pdRes.count === 'number') setLivePendingDriversCount(pdRes.count);
+        if (!pvRes.error && typeof pvRes.count === 'number') setLivePendingVerifyCount(pvRes.count);
+        if (!adRes.error && typeof adRes.count === 'number') setLiveApprovedDriversCount(adRes.count);
+        if (!driverRowsRes.error && Array.isArray(driverRowsRes.data)) {
+          setAdminDriverProfiles(driverRowsRes.data);
+        }
       } catch {
         // ignore transient count error
       }
     };
-    void syncCounts();
+    void syncCountsAndDrivers();
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void syncCounts();
+      if (document.visibilityState === 'visible') void syncCountsAndDrivers();
     }, 30000);
     return () => {
       active = false;
@@ -219,13 +241,32 @@ export function AdminPanel({
     ? profiles.find((p) => p.id === activeChatOrder.driver_id)
     : null;
 
-  const pendingDrivers = profiles.filter((p) => p.driver_status === 'pending');
-  const pendingVerify = profiles.filter((p) => p.admin_verify_status === 'pending');
-  const approvedDrivers = profiles
+  // Gabungkan daftar driver/review lengkap dari DB dengan state terbaru di memori (tanpa hilang di limit 300)
+  const mergedProfilesMap = new Map();
+  for (const p of adminDriverProfiles) {
+    if (p?.id) mergedProfilesMap.set(p.id, p);
+  }
+  for (const p of profiles) {
+    if (p?.id) mergedProfilesMap.set(p.id, p);
+  }
+  const mergedProfiles = Array.from(mergedProfilesMap.values());
+
+  const pendingDrivers = mergedProfiles.filter((p) => p.driver_status === 'pending');
+  const pendingVerify = mergedProfiles.filter((p) => p.admin_verify_status === 'pending');
+  const approvedDrivers = mergedProfiles
     .filter((p) => p.driver_status === 'approved' && p.role !== 'admin')
     .sort((a, b) => Number(Boolean(b.is_admin_recommended)) - Number(Boolean(a.is_admin_recommended)));
   const suspendedDriversCount = approvedDrivers.filter((d) => isProfileSuspended(d)).length;
   const totalPending = pendingDrivers.length + pendingVerify.length;
+  const realReviewCount =
+    livePendingDriversCount !== null && livePendingVerifyCount !== null
+      ? livePendingDriversCount + livePendingVerifyCount
+      : totalPending;
+  const realDriverCount = liveApprovedDriversCount !== null ? liveApprovedDriversCount : approvedDrivers.length;
+  const realOrderCount =
+    liveOrdersCount !== null ? liveOrdersCount : Number(totalOrdersCount || 0) || orders.length;
+  const realUserCount =
+    liveProfilesCount !== null ? liveProfilesCount : Number(totalProfilesCount || 0) || profiles.length;
   const openOrders = orders.filter((o) => o.status === 'open').length;
 
   const qDriver = driverQuery.trim().toLowerCase();
@@ -341,10 +382,10 @@ export function AdminPanel({
 
           <div className="grid grid-cols-4 gap-2 lg:shrink-0">
             {[
-              { label: 'Review', value: totalPending, accent: totalPending > 0 ? 'text-[#9a7200] bg-[#fffdf2] border-[#f7ca14]/70' : 'text-[#022638] bg-[#f8fafc] border-slate-200/80' },
-              { label: 'Driver', value: approvedDrivers.length, accent: 'text-[#0a3566] bg-[#f8fafc] border-slate-200/80' },
-              { label: 'Order', value: Math.max(orders.length, liveOrdersCount, Number(totalOrdersCount || 0)), accent: 'text-[#022638] bg-[#f8fafc] border-slate-200/80' },
-              { label: 'User', value: Math.max(profiles.length, liveProfilesCount, Number(totalProfilesCount || 0)), accent: 'text-emerald-800 bg-[#f8fafc] border-slate-200/80' }
+              { label: 'Review', value: realReviewCount, accent: realReviewCount > 0 ? 'text-[#9a7200] bg-[#fffdf2] border-[#f7ca14]/70' : 'text-[#022638] bg-[#f8fafc] border-slate-200/80' },
+              { label: 'Driver', value: realDriverCount, accent: 'text-[#0a3566] bg-[#f8fafc] border-slate-200/80' },
+              { label: 'Order', value: realOrderCount, accent: 'text-[#022638] bg-[#f8fafc] border-slate-200/80' },
+              { label: 'User', value: realUserCount, accent: 'text-emerald-800 bg-[#f8fafc] border-slate-200/80' }
             ].map((stat) => (
               <div key={stat.label} className={`rounded-xl border px-2.5 py-1.5 text-center lg:min-w-[74px] ${stat.accent}`}>
                 <div className="num text-base font-extrabold leading-tight sm:text-lg">{stat.value}</div>
