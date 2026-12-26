@@ -1,13 +1,16 @@
-import { useState } from 'react';
-import { AlertTriangle, BarChart3, Bell, BellOff, Bike, BookOpen, CalendarClock, CheckCircle2, ChevronDown, MapPin, MessageCircle, Power, ShoppingBag } from 'lucide-react';
-import { fmtDateRelative, fmtRp, fmtSchedule, hasValidWaPhone, ORDER_STATUS_META, playOrderChime } from '../data/unnes';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, BarChart3, Bell, BellOff, Bike, BookOpen, CalendarClock, CheckCircle2, ChevronDown, Clock, MapPin, MessageCircle, Power, ShoppingBag } from 'lucide-react';
+import { fmtDateRelative, fmtRp, fmtSchedule, formatDisplayName, hasValidWaPhone, ORDER_STATUS_META, playOrderChime } from '../data/unnes';
 import { formatCooldownMmSs, isOrderExpired } from '../lib/nesstipApi';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { PushToggleButton } from './PushToggleButton';
 
+const TAKEN_NOTICE_TTL_MS = 15 * 60 * 1000;
+
 export function DriverPanel({
   profile,
   orders,
+  recentlyTakenOrders = [],
   soundEnabled = true,
   penaltyLeftMs = 0,
   onToggleSound,
@@ -22,8 +25,53 @@ export function DriverPanel({
   const [toggling, setToggling] = useState(false);
   const [acceptBusyId, setAcceptBusyId] = useState(null);
   const [confirmTakeOrder, setConfirmTakeOrder] = useState(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const isOnline = profile.is_online !== false;
   const hasWa = hasValidWaPhone(profile);
+
+  useEffect(() => {
+    const t = setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Merge orders in state that were taken by other drivers with persisted 15-min notices
+  const takenByOthers = (() => {
+    const byId = new Map();
+    for (const o of orders) {
+      if (
+        o?.id &&
+        o.driver_id &&
+        o.driver_id !== profile.id &&
+        o.customer_id !== profile.id &&
+        o.status !== 'open' &&
+        o.status !== 'cancelled' &&
+        (filter === 'all' || o.service_type === filter)
+      ) {
+        const ts = new Date(o.updated_at || o.created_at || 0).getTime();
+        if (Number.isFinite(ts) && nowTick - ts <= TAKEN_NOTICE_TTL_MS) {
+          byId.set(o.id, {
+            id: o.id,
+            service_type: o.service_type,
+            pickup_detail: o.pickup_detail,
+            dropoff_detail: o.dropoff_detail,
+            driver_name: o.driver_name || 'Driver lain',
+            service_fee: o.service_fee,
+            taken_at: ts
+          });
+        }
+      }
+    }
+    for (const notice of recentlyTakenOrders) {
+      if (!notice?.id || byId.has(notice.id)) continue;
+      if (notice.driver_id === profile.id || notice.customer_id === profile.id) continue;
+      if (filter !== 'all' && notice.service_type !== filter) continue;
+      const ts = Number(notice.taken_at || 0);
+      if (Number.isFinite(ts) && nowTick - ts <= TAKEN_NOTICE_TTL_MS) {
+        byId.set(notice.id, notice);
+      }
+    }
+    return [...byId.values()].sort((a, b) => b.taken_at - a.taken_at);
+  })();
 
   const openOrders = orders.filter(
     (o) =>
@@ -353,14 +401,16 @@ export function DriverPanel({
           </div>
         </div>
 
-        {openOrders.length === 0 ? (
+        {openOrders.length === 0 && takenByOthers.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
             <CheckCircle2 className="mx-auto mb-2 h-7 w-7 text-slate-300" />
             Belum ada order terbuka saat ini.
           </div>
         ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {openOrders.map((o) => (
+          <div className="space-y-4">
+            {openOrders.length > 0 && (
+              <div className="grid gap-3 md:grid-cols-2">
+                {openOrders.map((o) => (
               <div key={o.id} className="card-hover flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4">
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -420,7 +470,61 @@ export function DriverPanel({
                   </div>
                 </div>
               </div>
-            ))}
+                ))}
+              </div>
+            )}
+
+            {takenByOthers.length > 0 && (
+              <div className="space-y-2.5 rounded-2xl border border-amber-200/80 bg-[#fffdf5] p-3.5 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-[#6b5000]">
+                    <Clock className="h-4 w-4 shrink-0 text-amber-600" />
+                    <span>Baru diambil driver lain</span>
+                  </div>
+                  <span className="rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[10px] font-bold text-[#755800]">
+                    Tampil 15 menit · {takenByOthers.length} order
+                  </span>
+                </div>
+
+                <div className="grid gap-2.5 md:grid-cols-2">
+                  {takenByOthers.map((o) => {
+                    const minsAgo = Math.max(0, Math.floor((nowTick - o.taken_at) / 60_000));
+                    const minsLeft = Math.max(1, Math.ceil((TAKEN_NOTICE_TTL_MS - (nowTick - o.taken_at)) / 60_000));
+                    return (
+                      <div
+                        key={o.id}
+                        className="flex items-start justify-between gap-3 rounded-xl border border-amber-200/70 bg-white/90 px-3.5 py-3 text-xs"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                              {o.service_type === 'jastip' ? <ShoppingBag className="h-3 w-3 text-[#d4a400]" /> : <Bike className="h-3 w-3" />}
+                              {o.service_type === 'jastip' ? 'Jastip' : 'Anjem'}
+                            </span>
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                              Sudah diambil
+                            </span>
+                          </div>
+                          <p className="truncate font-extrabold text-[#022638]/80 line-through decoration-slate-300">
+                            {o.pickup_detail} → {o.dropoff_detail}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            Oleh <strong className="text-[#022638]">{formatDisplayName(o.driver_name)}</strong>
+                            {' · '}
+                            {minsAgo < 1 ? 'baru saja' : `${minsAgo} mnt lalu`}
+                            {' · '}
+                            <span className="num text-slate-400">hilang {minsLeft} mnt lagi</span>
+                          </p>
+                        </div>
+                        <span className="num shrink-0 text-xs font-extrabold text-slate-400">
+                          {fmtRp(o.service_fee)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </section>

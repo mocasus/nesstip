@@ -109,6 +109,16 @@ export function App() {
   const [penaltyLeftMs, setPenaltyLeftMs] = useState(0);
   const [favoriteDriverIds, setFavoriteDriverIds] = useState([]);
   const [savedPlaces, setSavedPlaces] = useState([]);
+  const [recentlyTakenOrders, setRecentlyTakenOrders] = useState(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem('nesstip_recently_taken_orders') || '[]');
+      if (!Array.isArray(saved)) return [];
+      const now = Date.now();
+      return saved.filter((x) => x?.id && now - Number(x.taken_at || 0) <= 15 * 60 * 1000);
+    } catch {
+      return [];
+    }
+  });
   const [waGate, setWaGate] = useState({ open: false, context: 'general' });
   const waGateActionRef = useRef(null);
   const autoPromptedWaRef = useRef(null);
@@ -277,6 +287,27 @@ export function App() {
           // Notify driver if an open order they're looking at was just taken by someone else or cancelled
           if (payload.eventType === 'UPDATE' && prevOrder?.status === 'open' && isDriver && row.customer_id !== me.id) {
             if (row.driver_id && row.driver_id !== me.id && (viewingThis || me.is_online !== false)) {
+              const takenNotice = {
+                id: row.id,
+                service_type: row.service_type,
+                pickup_detail: row.pickup_detail,
+                dropoff_detail: row.dropoff_detail,
+                driver_id: row.driver_id,
+                driver_name: row.driver_name || 'Driver lain',
+                customer_id: row.customer_id,
+                service_fee: row.service_fee,
+                taken_at: Date.now()
+              };
+              setRecentlyTakenOrders((prevList) => {
+                const now = Date.now();
+                const next = [takenNotice, ...prevList.filter((x) => x.id !== row.id && now - Number(x.taken_at || 0) <= 15 * 60 * 1000)].slice(0, 12);
+                try {
+                  sessionStorage.setItem('nesstip_recently_taken_orders', JSON.stringify(next));
+                } catch {
+                  // ignore storage errors
+                }
+                return next;
+              });
               showToast(
                 `Yah, kalah cepat! Order "${row.pickup_detail} → ${row.dropoff_detail}" sudah diambil driver lain.`,
                 'warning'
@@ -1215,6 +1246,7 @@ export function App() {
           <DriverPanel
             profile={profile}
             orders={orders}
+            recentlyTakenOrders={recentlyTakenOrders}
             soundEnabled={soundEnabled}
             penaltyLeftMs={penaltyLeftMs}
             onToggleSound={handleToggleSound}
