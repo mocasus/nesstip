@@ -76,7 +76,7 @@ test('formatDriverOrderAlertForWa includes route, fee, link, and take-order tuto
   const msg = formatDriverOrderAlertForWa(
     {
       service_type: 'jastip',
-      pickup_detail: 'Gacoan Sekaran',
+      pickup_detail: 'Mie Gacoan Banyumanik',
       dropoff_detail: 'FMIPA (D6)',
       customer_name: 'Sari',
       total_price: 8000
@@ -85,7 +85,7 @@ test('formatDriverOrderAlertForWa includes route, fee, link, and take-order tuto
   );
   assert.match(msg, /\*Order Jastip Baru · Nesstip\*/);
   assert.match(msg, /Ini adalah pesan otomatis via bot Nesstip/);
-  assert.match(msg, /\*A · Beli:\* Gacoan Sekaran/);
+  assert.match(msg, /\*A · Beli:\* Mie Gacoan Banyumanik/);
   assert.match(msg, /\*B · Tujuan:\* FMIPA \(D6\)/);
   assert.match(msg, /\*Ambil order:\* https:\/\/nesstip\.my\.id/);
   assert.match(msg, /1\. Buka tab \*Driver\* lalu klik \*Ambil\*/);

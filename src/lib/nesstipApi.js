@@ -1112,7 +1112,7 @@ export async function fetchOpenPos() {
   return { pools: list, orders: poolOrders, counts, missingTable: false };
 }
 
-export async function createJastipPool({ host, place_name, delivery_area, note, fee_per_person, max_slots, closes_at }) {
+export async function createJastipPool({ host, place_name, delivery_area, note, fee_per_person, fee_per_item = 0, max_slots, closes_at }) {
   requireSupabase();
   const row = {
     id: makeId('po'),
@@ -1123,15 +1123,18 @@ export async function createJastipPool({ host, place_name, delivery_area, note, 
     delivery_area: String(delivery_area || 'Sekaran / Kampus UNNES').trim().slice(0, 120),
     note: String(note || '').trim().slice(0, 280),
     fee_per_person: Math.max(1000, Math.round(Number(fee_per_person) || 4000)),
+    fee_per_item: Math.max(0, Math.round(Number(fee_per_item) || 0)),
     max_slots: Math.max(1, Math.min(20, Math.round(Number(max_slots) || 5))),
     closes_at,
     status: 'open',
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString()
   };
-  const { data, error } = await supabase.from('jastip_pools').insert(row).select('*').single();
-  if (error) throw error;
-  return data;
+  const res = await runWithMissingColumnRetry(row, (p) =>
+    supabase.from('jastip_pools').insert(p).select('*').single()
+  );
+  if (res.error) throw res.error;
+  return res.data;
 }
 
 export async function updateJastipPool(poolId, patch) {
@@ -1146,14 +1149,16 @@ export async function updateJastipPool(poolId, patch) {
   return data;
 }
 
-export async function joinJastipPool({ poolId, customer, items_text, dropoff_detail, payment_method = 'qris' }) {
+export async function joinJastipPool({ poolId, customer, items_text, items_json = [], item_count = 0, dropoff_detail, payment_method = 'qris' }) {
   requireSupabase();
   const row = {
     id: makeId('poj'),
     pool_id: poolId,
     customer_id: customer.id,
     customer_name: customer.full_name || 'Mahasiswa UNNES',
-    items_text: String(items_text || '').trim().slice(0, 350),
+    items_text: String(items_text || '').trim().slice(0, 600),
+    items_json: Array.isArray(items_json) ? items_json : [],
+    item_count: Math.max(0, Math.round(Number(item_count) || 0)),
     dropoff_detail: String(dropoff_detail || '').trim().slice(0, 160),
     payment_method: payment_method === 'cod' ? 'cod' : 'qris',
     item_total: 0,
@@ -1162,9 +1167,11 @@ export async function joinJastipPool({ poolId, customer, items_text, dropoff_det
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString()
   };
-  const { data, error } = await supabase.from('jastip_pool_orders').insert(row).select('*').single();
-  if (error) throw error;
-  return data;
+  const res = await runWithMissingColumnRetry(row, (p) =>
+    supabase.from('jastip_pool_orders').insert(p).select('*').single()
+  );
+  if (res.error) throw res.error;
+  return res.data;
 }
 
 export async function updateJastipPoolOrder(orderId, patch) {

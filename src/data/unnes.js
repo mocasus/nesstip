@@ -96,13 +96,167 @@ export const PAYMENT_STATUS_META = {
 };
 
 export const POPULAR_JASTIP_SPOTS = [
-  'Mie Gacoan Sekaran',
+  'Mie Gacoan Banyumanik (Sukun Raya)',
+  'Mie Gacoan Setiabudi (Tembalang)',
   'Burjo / Warmindo Sekaran',
   'Indomaret Banaran',
   'Mixue Sekaran',
   'Print Gg. Mangga',
   'Kantin FMIPA'
 ];
+
+export const GACOAN_LEVELS = ['Lv 0', 'Lv 1', 'Lv 2', 'Lv 3', 'Lv 4', 'Lv 6', 'Lv 8'];
+
+// Referensi menu & kisaran harga dine-in Mie Gacoan (hanya estimasi — total akhir tetap ikut struk asli)
+export const GACOAN_MENU_PRESETS = [
+  { id: 'mie-gacoan', name: 'Mie Gacoan', category: 'Mie', est_price: 10000, hasLevel: true, defaultLevel: 'Lv 2' },
+  { id: 'mie-hompimpa', name: 'Mie Hompimpa', category: 'Mie', est_price: 10000, hasLevel: true, defaultLevel: 'Lv 2' },
+  { id: 'mie-suit', name: 'Mie Suit', category: 'Mie', est_price: 10000, hasLevel: false },
+  { id: 'udang-keju', name: 'Udang Keju', category: 'Dimsum', est_price: 9000, hasLevel: false },
+  { id: 'udang-rambutan', name: 'Udang Rambutan', category: 'Dimsum', est_price: 9000, hasLevel: false },
+  { id: 'lumpia-udang', name: 'Lumpia Udang', category: 'Dimsum', est_price: 9000, hasLevel: false },
+  { id: 'siomay-ayam', name: 'Siomay Ayam', category: 'Dimsum', est_price: 9000, hasLevel: false },
+  { id: 'pangsit-goreng', name: 'Pangsit Goreng', category: 'Dimsum', est_price: 9500, hasLevel: false },
+  { id: 'ceker-ayam', name: 'Ceker Ayam', category: 'Dimsum', est_price: 9500, hasLevel: false },
+  { id: 'es-gobak-sodor', name: 'Es Gobak Sodor', category: 'Minuman', est_price: 9000, hasLevel: false },
+  { id: 'es-petak-umpet', name: 'Es Petak Umpet', category: 'Minuman', est_price: 9000, hasLevel: false },
+  { id: 'es-sluku-bathok', name: 'Es Sluku Bathok', category: 'Minuman', est_price: 6000, hasLevel: false },
+  { id: 'es-teklek', name: 'Es Teklek', category: 'Minuman', est_price: 6000, hasLevel: false },
+  { id: 'es-teh', name: 'Es Teh', category: 'Minuman', est_price: 4500, hasLevel: false },
+  { id: 'lemon-tea', name: 'Lemon Tea', category: 'Minuman', est_price: 6000, hasLevel: false },
+  { id: 'teh-tarik', name: 'Teh Tarik', category: 'Minuman', est_price: 6500, hasLevel: false },
+  { id: 'milo', name: 'Milo', category: 'Minuman', est_price: 8500, hasLevel: false },
+  { id: 'air-mineral', name: 'Air Mineral', category: 'Minuman', est_price: 4500, hasLevel: false }
+];
+
+export function isGacoanPlace(placeName) {
+  return /\bgacoan\b/i.test(String(placeName || ''));
+}
+
+export function normalizePoItem(raw) {
+  const name = String(raw?.name || '').trim().slice(0, 80);
+  if (!name) return null;
+  const qty = Math.max(1, Math.min(50, Math.round(Number(raw?.qty) || 1)));
+  const variant = String(raw?.variant || '').trim().slice(0, 24);
+  const note = String(raw?.note || '').trim().slice(0, 80);
+  const est_price = Math.max(0, Math.round(Number(raw?.est_price) || 0));
+  return { name, qty, variant, note, est_price };
+}
+
+export function formatPoItemsText(items) {
+  return (Array.isArray(items) ? items : [])
+    .map(normalizePoItem)
+    .filter(Boolean)
+    .map((it) => {
+      const v = it.variant ? ` (${it.variant})` : '';
+      const n = it.note ? ` [${it.note}]` : '';
+      return `${it.qty}× ${it.name}${v}${n}`;
+    })
+    .join(', ');
+}
+
+export function calcPoItemsEstimate(items) {
+  let totalQty = 0;
+  let estSubtotal = 0;
+  for (const raw of Array.isArray(items) ? items : []) {
+    const it = normalizePoItem(raw);
+    if (!it) continue;
+    totalQty += it.qty;
+    estSubtotal += it.qty * it.est_price;
+  }
+  return { totalQty, estSubtotal };
+}
+
+export function calcPoServiceFee(pool, totalQty) {
+  const base = Math.max(0, Number(pool?.fee_per_person) || 0);
+  const perExtra = Math.max(0, Number(pool?.fee_per_item) || 0);
+  const qty = Math.max(0, Math.round(Number(totalQty) || 0));
+  if (perExtra <= 0 || qty <= 1) return base;
+  return base + (qty - 1) * perExtra;
+}
+
+export function parsePoItemsFromEntry(entry) {
+  if (Array.isArray(entry?.items_json) && entry.items_json.length > 0) {
+    const normalized = entry.items_json.map(normalizePoItem).filter(Boolean);
+    if (normalized.length > 0) return normalized;
+  }
+  const text = String(entry?.items_text || '').trim();
+  if (!text) return [];
+  return text
+    .split(/[\n,;]+/)
+    .map((chunk) => chunk.trim())
+    .filter(Boolean)
+    .map((chunk) => {
+      let qty = 1;
+      let rest = chunk;
+      const prefix = rest.match(/^(\d{1,2})\s*[x×]\s*(.+)$/i);
+      const suffix = !prefix ? rest.match(/^(.+?)\s*\((\d{1,2})\)\s*$/) : null;
+      if (prefix) {
+        qty = Math.max(1, parseInt(prefix[1], 10));
+        rest = prefix[2].trim();
+      } else if (suffix) {
+        rest = suffix[1].trim();
+        qty = Math.max(1, parseInt(suffix[2], 10));
+      }
+      let note = '';
+      const noteMatch = rest.match(/\[([^\]]+)\]\s*$/);
+      if (noteMatch) {
+        note = noteMatch[1].trim();
+        rest = rest.slice(0, noteMatch.index).trim();
+      }
+      let variant = '';
+      const varMatch = rest.match(/\((Lv\s*\d+|[^)]{1,20})\)\s*$/i);
+      if (varMatch) {
+        variant = varMatch[1].trim();
+        rest = rest.slice(0, varMatch.index).trim();
+      }
+      const preset = GACOAN_MENU_PRESETS.find((m) => m.name.toLowerCase() === rest.toLowerCase());
+      return normalizePoItem({
+        name: rest,
+        qty,
+        variant,
+        note,
+        est_price: preset?.est_price || 0
+      });
+    })
+    .filter(Boolean);
+}
+
+export function aggregatePoShoppingList(poolOrders) {
+  const map = new Map();
+  let totalQty = 0;
+  for (const entry of Array.isArray(poolOrders) ? poolOrders : []) {
+    if (!entry || entry.status === 'cancelled') continue;
+    const customer = formatDisplayName(entry.customer_name || 'Mahasiswa');
+    const items = parsePoItemsFromEntry(entry);
+    for (const it of items) {
+      totalQty += it.qty;
+      const key = `${it.name.toLowerCase()}|${(it.variant || '').toLowerCase()}|${(it.note || '').toLowerCase()}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          name: it.name,
+          variant: it.variant || '',
+          note: it.note || '',
+          est_price: it.est_price || 0,
+          qty: 0,
+          buyers: []
+        });
+      }
+      const bucket = map.get(key);
+      bucket.qty += it.qty;
+      if (!bucket.est_price && it.est_price) bucket.est_price = it.est_price;
+      const existingBuyer = bucket.buyers.find((b) => b.orderId === entry.id);
+      if (existingBuyer) {
+        existingBuyer.qty += it.qty;
+      } else {
+        bucket.buyers.push({ orderId: entry.id, name: customer.split(/\s+/)[0], qty: it.qty });
+      }
+    }
+  }
+  const items = [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'id') || a.variant.localeCompare(b.variant, 'id'));
+  return { items, totalQty };
+}
 
 export function calcDistanceKm(a, b) {
   const aLat = Number(a?.lat);
@@ -156,13 +310,13 @@ export function estimateEtaMinutes(distanceKm, serviceType = 'anjem', extraStops
 
 const ZONE_KEYWORD_RULES = [
   { id: 'stasiun', re: /\b(stasiun|tawang|poncol|kai)\b/i },
-  { id: 'tembalang', re: /\b(tembalang|banyumanik|undip|simpang\s*lima|tugu\s*muda|kota\s*lama|pandanaran|pleburan)\b/i },
+  { id: 'tembalang', re: /\b(tembalang|banyumanik|setiabudi|sukun\s*raya|gacoan|undip|simpang\s*lima|tugu\s*muda|kota\s*lama|pandanaran|pleburan)\b/i },
   { id: 'ungaran', re: /\b(ungaran|gunungpati\s*kota|alun-?alun\s*ungaran|pudak\s*payung)\b/i },
   { id: 'nowosari', re: /\b(nowosari|sukorejo|sampangan|kalipancur|trangkil|jatibarang)\b/i },
   { id: 'kalisegoro', re: /\b(kalisegoro|ngijo|nongkosawit|mangunsari)\b/i },
   { id: 'patemon', re: /\b(patemon|kedungmundu|atas\s*kota|akhtara)\b/i },
   { id: 'banaran', re: /\b(banaran|gg\.?\s*pete|gang\s*pete|gg\.?\s*waru|gang\s*waru)\b/i },
-  { id: 'sekaran', re: /\b(sekaran|gg\.?\s*mangga|gang\s*mangga|gg\.?\s*pisang|gang\s*pisang|gacoan|mixue|pasar\s*sekaran|spbu\s*sekaran|taman\s*siswa|cempaka)\b/i },
+  { id: 'sekaran', re: /\b(sekaran|gg\.?\s*mangga|gang\s*mangga|gg\.?\s*pisang|gang\s*pisang|mixue|pasar\s*sekaran|spbu\s*sekaran|taman\s*siswa|cempaka)\b/i },
   { id: 'kampus', re: /\b(unnes|rektorat|fmipa|fbs|fis|fh|ft|feb|fik|fip|fpp|kampus|auditorium|perpustakaan|ulul\s*albab)\b/i }
 ];
 
@@ -370,7 +524,7 @@ export const LOCAL_PLACE_SUGGESTIONS = [
   { id: 'akhtara-coffee', label: 'Akhtara Coffee and Eatery', area: 'Gunungpati', lat: -7.0628, lng: 110.3902 },
   { id: 'kopi-sumbing', label: 'Kedai Kopi Sumbing', area: 'Sekaran', lat: -7.0456, lng: 110.3912 },
   { id: 'tritikan-omah', label: 'Tritikan Omah', area: 'Gunungpati', lat: -7.0619, lng: 110.3879 },
-  { id: 'gacoan-sekaran', label: 'Mie Gacoan Sekaran', area: 'Sekaran', lat: -7.0466, lng: 110.3917 },
+  { id: 'gacoan-banyumanik', label: 'Mie Gacoan Banyumanik (Jl. Sukun Raya)', area: 'Banyumanik', lat: -7.0650, lng: 110.4154 },
   { id: 'mixue-sekaran', label: 'Mixue Sekaran', area: 'Sekaran', lat: -7.0458, lng: 110.3921 },
   // Fasilitas umum & pusat ramai Sekaran
   { id: 'pasar-sekaran', label: 'Pasar Sekaran', area: 'Sekaran', lat: -7.0449, lng: 110.3926 },

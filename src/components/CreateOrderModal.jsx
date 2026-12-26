@@ -622,7 +622,7 @@ export function CreateOrderModal({
                                 }}
                                 placeholder={
                                   isJastip
-                                    ? 'cth: Mie Gacoan Sekaran'
+                                    ? 'cth: Mie Gacoan Banyumanik'
                                     : 'cth: FMIPA / Kos Gg. Mangga'
                                 }
                                 className="h-7 w-full bg-transparent text-sm font-semibold text-[#022638] outline-none placeholder:font-normal placeholder:text-slate-400"
