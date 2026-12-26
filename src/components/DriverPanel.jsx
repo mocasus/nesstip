@@ -185,7 +185,7 @@ export function DriverPanel({
   };
 
   return (
-    <div className="anim-dialog space-y-5">
+    <div className="anim-dialog min-w-0 max-w-full space-y-5 overflow-x-clip">
       {/* WA Missing Warning */}
       {!hasWa && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#25D366]/35 bg-[#f0fdf4] px-4 py-3 text-xs font-semibold text-[#14532d]">
@@ -312,24 +312,24 @@ export function DriverPanel({
         </div>
       </section>
 
-      {/* Crisp KPI Row */}
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-        <div className="surface-card rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-4">
-          <p className="text-[11px] font-semibold text-slate-500">Terbuka</p>
+      {/* Crisp KPI Row (responsive so Rp never clips on small phones) */}
+      <div className="grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+        <div className="surface-card min-w-0 rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-4">
+          <p className="text-[11px] font-semibold text-slate-500">Order terbuka</p>
           <p className="num mt-1 text-2xl font-extrabold tracking-tight text-[#b78900]">{openOrders.length}</p>
         </div>
-        <div className="surface-card rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-4">
-          <p className="text-[11px] font-semibold text-slate-500">Aktif</p>
+        <div className="surface-card min-w-0 rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-4">
+          <p className="text-[11px] font-semibold text-slate-500">Sedang jalan</p>
           <p className="num mt-1 text-2xl font-extrabold tracking-tight text-[#0a3566]">{myJobs.length}</p>
         </div>
-        <div className="surface-card rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-4">
-          <div className="flex items-center justify-between gap-1">
-            <p className="truncate text-[11px] font-semibold text-slate-500">Total Jasa</p>
-            <span className="num hidden rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 sm:inline">
+        <div className="surface-card col-span-2 min-w-0 rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:col-span-1 sm:p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="truncate text-[11px] font-semibold text-slate-500">Total jasa</p>
+            <span className="num shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
               {myDone.length} selesai
             </span>
           </div>
-          <p className="num mt-1 truncate text-lg font-extrabold tracking-tight text-[#022638] sm:text-2xl">
+          <p className="num mt-1 text-2xl font-extrabold tracking-tight text-[#022638]">
             {fmtRp(earnings)}
           </p>
         </div>
@@ -343,7 +343,7 @@ export function DriverPanel({
               Order aktif kamu ({myJobs.length})
             </h2>
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
             {myJobs.map((o) => {
               const st = ORDER_STATUS_META[o.status] || ORDER_STATUS_META.accepted;
               return (
@@ -422,7 +422,7 @@ export function DriverPanel({
         ) : (
           <div className="space-y-4">
             {openOrders.length > 0 && (
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
                 {openOrders.map((o) => (
                   <div
                     key={o.id}
@@ -527,52 +527,61 @@ export function DriverPanel({
               </div>
             )}
 
-            {/* 15-Minute Recently Taken by Other Drivers Notice */}
+            {/* 15-Minute Recently Taken by Other Drivers Notice (strictly contained, zero overflow) */}
             {takenByOthers.length > 0 && (
-              <div className="space-y-2.5 rounded-2xl border border-amber-200/80 bg-[#fffdf5] p-3.5 sm:p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-extrabold text-[#6b5000]">
+              <div className="min-w-0 overflow-hidden rounded-2xl border border-amber-200/80 bg-[#fffdf5] p-3.5 sm:p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2 text-xs font-extrabold text-[#6b5000]">
                     <Clock className="h-4 w-4 shrink-0 text-amber-600" />
-                    <span>Baru diambil driver lain</span>
+                    <span className="truncate">Baru diambil driver lain</span>
                   </div>
-                  <span className="rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[10px] font-bold text-[#755800]">
-                    Tampil 15 menit · {takenByOthers.length} order
+                  <span className="num shrink-0 rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[10px] font-bold text-[#755800]">
+                    {takenByOthers.length} order · 15 mnt
                   </span>
                 </div>
 
-                <div className="grid gap-2.5 md:grid-cols-2">
+                <div className="grid min-w-0 grid-cols-1 gap-2.5 md:grid-cols-2">
                   {takenByOthers.map((o) => {
                     const minsAgo = Math.max(0, Math.floor((nowTick - o.taken_at) / 60_000));
                     const minsLeft = Math.max(1, Math.ceil((TAKEN_NOTICE_TTL_MS - (nowTick - o.taken_at)) / 60_000));
                     return (
                       <div
                         key={o.id}
-                        className="flex items-start justify-between gap-3 rounded-xl border border-amber-200/70 bg-white/90 px-3.5 py-3 text-xs"
+                        className="flex min-w-0 w-full flex-col gap-2 overflow-hidden rounded-xl border border-amber-200/75 bg-white p-3 text-xs shadow-2xs"
                       >
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                              {o.service_type === 'jastip' ? <ShoppingBag className="h-3 w-3 text-[#d4a400]" /> : <Bike className="h-3 w-3" />}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                              {o.service_type === 'jastip' ? (
+                                <ShoppingBag className="h-3 w-3 shrink-0 text-[#d4a400]" />
+                              ) : (
+                                <Bike className="h-3 w-3 shrink-0" />
+                              )}
                               {o.service_type === 'jastip' ? 'Jastip' : 'Anjem'}
                             </span>
-                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                            <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
                               Sudah diambil
                             </span>
                           </div>
-                          <p className="truncate font-extrabold text-[#022638]/80 line-through decoration-slate-300">
-                            {o.pickup_detail} → {o.dropoff_detail}
-                          </p>
-                          <p className="text-[11px] text-slate-500">
+                          <span className="num shrink-0 text-[11px] font-bold text-slate-400">
+                            ~{fmtRp(o.service_fee)}
+                          </span>
+                        </div>
+
+                        <p className="break-words text-xs font-bold leading-snug text-[#022638]/75 line-through decoration-slate-300">
+                          {o.pickup_detail} → {o.dropoff_detail}
+                        </p>
+
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+                          <span className="min-w-0 break-words">
                             Oleh <strong className="text-[#022638]">{formatDisplayName(o.driver_name)}</strong>
                             {' · '}
                             {minsAgo < 1 ? 'baru saja' : `${minsAgo} mnt lalu`}
-                            {' · '}
-                            <span className="num text-slate-400">hilang {minsLeft} mnt lagi</span>
-                          </p>
+                          </span>
+                          <span className="num shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+                            {minsLeft} mnt lagi
+                          </span>
                         </div>
-                        <span className="num shrink-0 text-xs font-extrabold text-slate-400">
-                          {fmtRp(o.service_fee)}
-                        </span>
                       </div>
                     );
                   })}
@@ -584,7 +593,7 @@ export function DriverPanel({
       </section>
 
       {/* 7-Day Earnings Chart */}
-      <section className="surface-card space-y-3 rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-5">
+      <section className="surface-card min-w-0 space-y-3 overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-extrabold text-[#022638]">
             <BarChart3 className="h-4 w-4 text-[#0a3566]" />
@@ -601,7 +610,7 @@ export function DriverPanel({
             )}
           </div>
         </div>
-        <div className="grid h-28 grid-cols-7 items-end gap-2 pt-4">
+        <div className="grid h-28 min-w-0 grid-cols-7 items-end gap-1 pt-4 sm:gap-2">
           {weeklyStats.days.map((d) => {
             const pct = d.amount > 0 ? Math.max(16, Math.round((d.amount / weeklyStats.maxAmount) * 100)) : 6;
             return (
