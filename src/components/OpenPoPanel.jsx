@@ -7,9 +7,11 @@ import {
   Clock,
   Coffee,
   Copy,
+  Download,
   ExternalLink,
   Flag,
   Flame,
+  FlaskConical,
   ListChecks,
   Loader2,
   LocateFixed,
@@ -23,9 +25,11 @@ import {
   ShoppingBag,
   Tag,
   Trash2,
+  UploadCloud,
   Users,
   Wallet,
-  X
+  X,
+  ZoomIn
 } from 'lucide-react';
 import {
   aggregatePoShoppingList,
@@ -59,12 +63,73 @@ import {
   fetchOpenPos,
   joinJastipPool,
   updateJastipPool,
-  updateJastipPoolOrder
+  updateJastipPoolOrder,
+  uploadImage
 } from '../lib/nesstipApi';
+import {
+  buildDynamicQris,
+  getEnvDefaultQrisPayload,
+  isValidQrisPayload,
+  renderQrDataUrl
+} from '../lib/qris';
 import { supabase } from '../lib/supabase';
-import { formatPhonePretty, parseCoordsFromText, PoMapZoomModal } from './PoBuyerTools';
+import { formatPhonePretty, parseCoordsFromText, PoMapZoomModal, ReceiptZoomModal } from './PoBuyerTools';
 import { SlidingSegmented } from './SlidingSegmented';
 import { WhatsAppIcon } from './WhatsAppIcon';
+
+const DEMO_POOL_ID = 'demo_po_gacoan_preview';
+
+function canAccessPoDemo(profile) {
+  if (!profile) return false;
+  if (profile.role === 'admin') return true;
+  const hay = `${profile.full_name || ''} ${profile.email || ''}`.toLowerCase();
+  return hay.includes('sponge');
+}
+
+function isDemoId(id) {
+  return String(id || '').startsWith('demo_');
+}
+
+function createDemoSeed(profile) {
+  const now = Date.now();
+  const closesAt = new Date(now + 2 * 60 * 60_000).toISOString();
+  const pool = {
+    id: DEMO_POOL_ID,
+    host_id: profile?.id || 'demo_host',
+    host_name: `${profile?.full_name || 'Admin'} (Demo Host)`,
+    host_avatar: profile?.avatar_url || '',
+    place_name: 'Mie Gacoan Banyumanik (Sukun Raya)',
+    delivery_area: 'Sekaran / Banaran / Kampus UNNES',
+    note: 'MODE DEMO — hanya terlihat di akun Admin & Sponge. Aman untuk tes alur order, bayar QRIS, upload bukti & kelola host.',
+    fee_per_person: 0,
+    fee_per_item: 5000,
+    max_slots: 5,
+    closes_at: closesAt,
+    status: 'open',
+    created_at: new Date(now).toISOString(),
+    is_demo: true
+  };
+  const order = {
+    id: 'demo_order_1',
+    pool_id: DEMO_POOL_ID,
+    customer_id: profile?.id || 'demo_cust',
+    customer_name: `${profile?.full_name || 'Pemesan'} (Demo)`,
+    items_text: '2× Mie Gacoan (Lv 2), 1× Udang Keju',
+    items_json: [
+      { name: 'Mie Gacoan', qty: 2, variant: 'Lv 2', note: 'pangsit dipisah', est_price: 10000 },
+      { name: 'Udang Keju', qty: 1, variant: '', note: '', est_price: 9000 }
+    ],
+    item_count: 3,
+    dropoff_detail: 'FMIPA (D6), Sekaran (-7.05220, 110.39010)',
+    payment_method: 'qris',
+    item_total: 29000,
+    receipt_url: '',
+    status: 'joined',
+    created_at: new Date(now).toISOString(),
+    is_demo: true
+  };
+  return { pool, order };
+}
 
 const PO_REPORT_REASONS = [
   'Host tidak merespons / terlalu lama',
@@ -175,12 +240,18 @@ export function OpenPoPanel({
   const [buyerFilter, setBuyerFilter] = useState('all'); // 'all' | 'joined' | 'bought' | 'delivered'
   const [buyerProfiles, setBuyerProfiles] = useState({});
   const [zoomMap, setZoomMap] = useState(null); // { lat, lng, label, buyerName }
+  const [zoomProof, setZoomProof] = useState(null); // { url, title }
+  const [payTarget, setPayTarget] = useState(null); // { entry, pool }
+  const [hostQrisInfo, setHostQrisInfo] = useState(null); // { qris_payload, qris_url, name }
+  const [payUploadBusy, setPayUploadBusy] = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(false);
   const [checkedItems, setCheckedItems] = useState(() => new Set());
   const [copiedId, setCopiedId] = useState('');
   const [manualTotals, setManualTotals] = useState({});
   const [savingTotalId, setSavingTotalId] = useState('');
 
   const isDriver = profile?.driver_status === 'approved' || profile?.role === 'admin';
+  const showDemoToggle = canAccessPoDemo(profile);
 
   const loadData = useCallback(async (manual = false) => {
     if (manual) setRefreshing(true);
@@ -264,11 +335,12 @@ export function OpenPoPanel({
   }, [managePoolId]);
 
   useEffect(() => {
-    if (!createOpen && !joinTarget && !managePoolId && !confirmJoinOpen && !reportTarget && !detailPool && !shareModalPool) return undefined;
+    if (!createOpen && !joinTarget && !managePoolId && !confirmJoinOpen && !reportTarget && !detailPool && !shareModalPool && !payTarget) return undefined;
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
-      if (zoomMap) return;
-      if (confirmJoinOpen && !joinBusy) setConfirmJoinOpen(false);
+      if (zoomMap || zoomProof) return;
+      if (payTarget && !payUploadBusy) setPayTarget(null);
+      else if (confirmJoinOpen && !joinBusy) setConfirmJoinOpen(false);
       else if (reportTarget && !reportBusy) setReportTarget(null);
       else if (shareModalPool) setShareModalPool(null);
       else if (detailPool) setDetailPool(null);
@@ -278,7 +350,7 @@ export function OpenPoPanel({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [createOpen, createBusy, joinTarget, joinBusy, managePoolId, zoomMap, confirmJoinOpen, reportTarget, reportBusy, detailPool, shareModalPool]);
+  }, [createOpen, createBusy, joinTarget, joinBusy, managePoolId, zoomMap, zoomProof, payTarget, payUploadBusy, confirmJoinOpen, reportTarget, reportBusy, detailPool, shareModalPool]);
 
   // Buka dialog otomatis jika user masuk lewat link share /po/<poolId>
   useEffect(() => {
@@ -432,7 +504,7 @@ export function OpenPoPanel({
   }, [joinItems, joinTarget]);
 
   const openPoolsCount = useMemo(
-    () => pools.filter((p) => p.status === 'open' && new Date(p.closes_at).getTime() > nowTick).length,
+    () => pools.filter((p) => !isDemoId(p.id) && p.status === 'open' && new Date(p.closes_at).getTime() > nowTick).length,
     [pools, nowTick]
   );
 
@@ -671,7 +743,99 @@ export function OpenPoPanel({
     setConfirmJoinOpen(true);
   };
 
-  // Lapis 2 -> kirim titipan final ke Supabase
+  const handleToggleDemo = () => {
+    if (!showDemoToggle) return;
+    if (demoEnabled) {
+      setDemoEnabled(false);
+      setPools((prev) => prev.filter((p) => !isDemoId(p.id)));
+      setPoolOrders((prev) => prev.filter((o) => !isDemoId(o.id) && !isDemoId(o.pool_id)));
+      setCounts((prev) => {
+        const next = { ...prev };
+        delete next[DEMO_POOL_ID];
+        return next;
+      });
+      if (isDemoId(managePoolId)) setManagePoolId('');
+      if (isDemoId(detailPool?.id)) setDetailPool(null);
+      if (isDemoId(payTarget?.pool?.id)) setPayTarget(null);
+      onToast?.('Mode Demo dimatikan.', 'info');
+      return;
+    }
+    const { pool, order } = createDemoSeed(profile);
+    setDemoEnabled(true);
+    setPools((prev) => [pool, ...prev.filter((p) => !isDemoId(p.id))]);
+    setPoolOrders((prev) => [order, ...prev.filter((o) => !isDemoId(o.id))]);
+    setCounts((prev) => ({ ...prev, [DEMO_POOL_ID]: 1 }));
+    setTab('all');
+    playSfx('pop');
+    onToast?.('Mode Demo aktif! Hanya terlihat di akun Admin & Sponge.', 'success');
+  };
+
+  // Ambil QRIS host saat customer membuka dialog Bayar QRIS Open PO
+  useEffect(() => {
+    if (!payTarget?.pool) {
+      setHostQrisInfo(null);
+      return undefined;
+    }
+    const { pool } = payTarget;
+    if (isDemoId(pool.id)) {
+      setHostQrisInfo({
+        qris_payload: profile?.qris_payload || getEnvDefaultQrisPayload() || '',
+        qris_url: profile?.qris_url || '',
+        name: pool.host_name
+      });
+      return undefined;
+    }
+    if (!supabase || !pool.host_id) return undefined;
+    let active = true;
+    supabase
+      .from('profiles')
+      .select('id,full_name,qris_payload,qris_url')
+      .eq('id', pool.host_id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!active) return;
+        setHostQrisInfo({
+          qris_payload: data?.qris_payload || getEnvDefaultQrisPayload() || '',
+          qris_url: data?.qris_url || '',
+          name: data?.full_name || pool.host_name
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, [payTarget, profile?.qris_payload, profile?.qris_url]);
+
+  const handleUploadPaymentProof = async (entry, pool, file) => {
+    if (!file) return;
+    setPayUploadBusy(true);
+    try {
+      let proofUrl = '';
+      if (isDemoId(pool.id) || isDemoId(entry.id)) {
+        proofUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Gagal membaca gambar bukti bayar.'));
+          reader.readAsDataURL(file);
+        });
+        setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? { ...x, receipt_url: proofUrl } : x)));
+        setPayTarget((cur) => (cur ? { ...cur, entry: { ...cur.entry, receipt_url: proofUrl } } : cur));
+      } else {
+        proofUrl = await uploadImage('payment-proofs', file, `po-pay-${entry.id}`);
+        const up = await updateJastipPoolOrder(entry.id, { receipt_url: proofUrl });
+        setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
+        setPayTarget((cur) => (cur ? { ...cur, entry: up } : cur));
+      }
+      playSfx('success');
+      onToast?.('Bukti pembayaran berhasil dikirim! Host bisa langsung cek & zoom.', 'success');
+    } catch (err) {
+      playSfx('alert');
+      onToast?.(err?.message || 'Gagal mengunggah bukti bayar.', 'error');
+    } finally {
+      setPayUploadBusy(false);
+    }
+  };
+
+  // Lapis 2 -> kirim titipan final ke Supabase (atau lokal bila demo)
   const executeJoinSubmit = async () => {
     if (!joinTarget || joinItems.length === 0 || !joinDropoff.trim()) return;
     setJoinBusy(true);
@@ -685,22 +849,42 @@ export function OpenPoPanel({
       }));
       const itemsText = formatPoItemsText(cleanItems);
       const { totalQty } = calcPoItemsEstimate(cleanItems);
-      const created = await joinJastipPool({
-        poolId: joinTarget.id,
-        customer: profile,
-        items_text: itemsText,
-        items_json: cleanItems,
-        item_count: totalQty,
-        dropoff_detail: joinDropoff,
-        payment_method: joinPay
-      });
+      let created;
+      if (isDemoId(joinTarget.id)) {
+        created = {
+          id: `demo_order_${Date.now()}`,
+          pool_id: joinTarget.id,
+          customer_id: profile?.id || 'demo_cust',
+          customer_name: profile?.full_name || 'Pemesan Demo',
+          items_text: itemsText,
+          items_json: cleanItems,
+          item_count: totalQty,
+          dropoff_detail: joinDropoff,
+          payment_method: joinPay,
+          item_total: 0,
+          receipt_url: '',
+          status: 'joined',
+          created_at: new Date().toISOString(),
+          is_demo: true
+        };
+      } else {
+        created = await joinJastipPool({
+          poolId: joinTarget.id,
+          customer: profile,
+          items_text: itemsText,
+          items_json: cleanItems,
+          item_count: totalQty,
+          dropoff_detail: joinDropoff,
+          payment_method: joinPay
+        });
+      }
       setPoolOrders((prev) => [...prev.filter((o) => o.id !== created.id), created]);
       setCounts((prev) => ({ ...prev, [joinTarget.id]: (prev[joinTarget.id] || 0) + 1 }));
       setConfirmJoinOpen(false);
       setJoinTarget(null);
       setTab('joined');
       playSfx('success');
-      onToast?.(`Titipan (${totalQty} item) masuk ke Open PO!`, 'success');
+      onToast?.(`Titipan (${totalQty} item) masuk ke Open PO!${joinPay === 'qris' ? ' Klik Bayar QRIS untuk upload bukti.' : ''}`, 'success');
     } catch (err) {
       playSfx('alert');
       onToast?.(err?.message || 'Gagal bergabung ke PO.', 'error');
@@ -753,8 +937,12 @@ export function OpenPoPanel({
 
   const handleHostCancelBuyer = async (entry, pool) => {
     try {
-      const up = await updateJastipPoolOrder(entry.id, { status: 'cancelled' });
-      setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
+      if (isDemoId(pool.id) || isDemoId(entry.id)) {
+        setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? { ...x, status: 'cancelled' } : x)));
+      } else {
+        const up = await updateJastipPoolOrder(entry.id, { status: 'cancelled' });
+        setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
+      }
       setCounts((prev) => ({ ...prev, [pool.id]: Math.max(0, (prev[pool.id] || 1) - 1) }));
       playSfx('alert');
       onToast?.('Pesanan peserta ditutup karena stok habis.', 'info');
@@ -863,7 +1051,22 @@ export function OpenPoPanel({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {showDemoToggle && (
+              <button
+                type="button"
+                onClick={handleToggleDemo}
+                title="Mode Demo khusus akun Admin & Sponge"
+                className={`anim-press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-2xl border px-3.5 text-xs font-extrabold ${
+                  demoEnabled
+                    ? 'border-violet-400 bg-violet-600 text-white'
+                    : 'border-violet-200 bg-violet-50 text-violet-800 hover:bg-violet-100'
+                }`}
+              >
+                <FlaskConical className="h-4 w-4" />
+                <span>{demoEnabled ? 'Demo Aktif' : 'Demo PO'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void loadData(true)}
@@ -1003,6 +1206,11 @@ export function OpenPoPanel({
                       <h3 className="break-words text-base font-extrabold leading-snug text-[#022638]">
                         {pool.place_name}
                       </h3>
+                      {isDemoId(pool.id) && (
+                        <span className="inline-flex items-center gap-0.5 rounded-md border border-violet-300 bg-violet-100 px-1.5 py-0.5 text-[9px] font-extrabold text-violet-800">
+                          <FlaskConical className="h-2.5 w-2.5" /> DEMO
+                        </span>
+                      )}
                       {gacoanTag && (
                         <span className="inline-flex items-center gap-0.5 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[9px] font-extrabold text-rose-700">
                           <Flame className="h-2.5 w-2.5" /> Gacoan
@@ -1091,21 +1299,41 @@ export function OpenPoPanel({
                           Est. barang ~{fmtRp(myEst.estSubtotal)} + {isPoPerItemMode(pool) ? `Biaya ${myEst.totalQty || 1}×${fmtRp(pool.fee_per_item)}` : 'Jasa'} {fmtRp(myFee)} = ~{fmtRp(myEst.estSubtotal + myFee)} (tunggu struk)
                         </p>
                       ) : null}
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <span className="text-[10px] font-medium text-emerald-800/80">
-                          Tidak dapat dibatalkan sendiri
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setReportReason(PO_REPORT_REASONS[0]);
-                            setReportDetails('');
-                            setReportTarget({ entry: myJoin, pool });
-                          }}
-                          className="ml-auto inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-1 text-[10px] font-bold text-rose-600 hover:bg-rose-50"
-                        >
-                          <Flag className="h-3 w-3" /> Laporkan kendala
-                        </button>
+                      <div className="space-y-1.5 pt-1">
+                        {myJoin.payment_method === 'qris' ? (
+                          <button
+                            type="button"
+                            onClick={() => setPayTarget({ entry: myJoin, pool })}
+                            className={`anim-press inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-[11px] font-extrabold ${
+                              myJoin.receipt_url
+                                ? 'border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50'
+                                : 'bg-[#0a3566] text-[#f7ca14] hover:bg-[#022638]'
+                            }`}
+                          >
+                            <QrCode className="h-3.5 w-3.5" />
+                            <span>{myJoin.receipt_url ? 'Bukti terkirim · Lihat / Ganti' : 'Bayar QRIS & Upload Bukti'}</span>
+                          </button>
+                        ) : (
+                          <div className="rounded-lg bg-white/80 px-2.5 py-1.5 text-[10px] font-semibold text-emerald-900">
+                            Bayar Tunai (COD) — siapkan uang pas saat host mengantar.
+                          </div>
+                        )}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[10px] font-medium text-emerald-800/80">
+                            Tidak dapat dibatalkan sendiri
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReportReason(PO_REPORT_REASONS[0]);
+                              setReportDetails('');
+                              setReportTarget({ entry: myJoin, pool });
+                            }}
+                            className="ml-auto inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-1 text-[10px] font-bold text-rose-600 hover:bg-rose-50"
+                          >
+                            <Flag className="h-3 w-3" /> Laporkan kendala
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -2153,7 +2381,51 @@ export function OpenPoPanel({
                                 </ul>
                               </div>
 
-                              {/* Total Editor (tanpa upload struk agar cepat & ringan) */}
+                              {/* Bukti Transfer Pembayaran Customer (bila sudah diupload — klik untuk zoom) */}
+                              {entry.receipt_url && (
+                                <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/55 p-2.5">
+                                  <div className="flex min-w-0 items-center gap-2.5">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setZoomProof({
+                                          url: entry.receipt_url,
+                                          title: `Bukti Bayar · ${buyerName}`
+                                        })
+                                      }
+                                      className="group relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-emerald-200 bg-white"
+                                      title="Zoom bukti pembayaran"
+                                    >
+                                      <img
+                                        src={entry.receipt_url}
+                                        alt={`Bukti bayar ${buyerName}`}
+                                        className="h-full w-full object-cover"
+                                      />
+                                      <span className="absolute inset-0 flex items-center justify-center bg-[#022638]/40 text-white">
+                                        <ZoomIn className="h-3.5 w-3.5" />
+                                      </span>
+                                    </button>
+                                    <div className="min-w-0">
+                                      <div className="text-[11px] font-extrabold text-emerald-900">Bukti transfer masuk</div>
+                                      <div className="text-[10px] text-emerald-700">Ketuk foto untuk memperbesar &amp; cek nominal.</div>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setZoomProof({
+                                        url: entry.receipt_url,
+                                        title: `Bukti Bayar · ${buyerName}`
+                                      })
+                                    }
+                                    className="anim-press h-8 shrink-0 rounded-lg bg-emerald-600 px-2.5 text-[10px] font-extrabold text-white hover:bg-emerald-700"
+                                  >
+                                    Zoom
+                                  </button>
+                                </div>
+                              )}
+
+                              {/* Total Editor */}
                               <div className="space-y-2 rounded-xl border border-slate-200 bg-[#f8fafc] p-3">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   <label className="flex min-w-[140px] flex-1 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
@@ -2176,8 +2448,12 @@ export function OpenPoPanel({
                                       const amt = Math.max(0, parseInt(raw || '0', 10) || 0);
                                       setSavingTotalId(entry.id);
                                       try {
-                                        const up = await updateJastipPoolOrder(entry.id, { item_total: amt });
-                                        setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
+                                        if (isDemoId(managedPool.id) || isDemoId(entry.id)) {
+                                          setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? { ...x, item_total: amt } : x)));
+                                        } else {
+                                          const up = await updateJastipPoolOrder(entry.id, { item_total: amt });
+                                          setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
+                                        }
                                         playSfx('success');
                                         onToast?.(`Tagihan ${buyerName}: ${fmtRp(amt)} + ${fmtRp(fee)} = ${fmtRp(amt + fee)}.`, 'success');
                                       } catch (err) {
@@ -2222,8 +2498,12 @@ export function OpenPoPanel({
                                     <button
                                       type="button"
                                       onClick={async () => {
-                                        const up = await updateJastipPoolOrder(entry.id, { status: 'bought' });
-                                        setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
+                                        if (isDemoId(managedPool.id) || isDemoId(entry.id)) {
+                                          setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? { ...x, status: 'bought' } : x)));
+                                        } else {
+                                          const up = await updateJastipPoolOrder(entry.id, { status: 'bought' });
+                                          setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
+                                        }
                                         playSfx('success');
                                         onToast?.(`Pesanan ${buyerName} ditandai sudah dibeli.`, 'success');
                                       }}
@@ -2236,8 +2516,12 @@ export function OpenPoPanel({
                                   <button
                                     type="button"
                                     onClick={async () => {
-                                      const up = await updateJastipPoolOrder(entry.id, { status: 'delivered' });
-                                      setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
+                                      if (isDemoId(managedPool.id) || isDemoId(entry.id)) {
+                                        setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? { ...x, status: 'delivered' } : x)));
+                                      } else {
+                                        const up = await updateJastipPoolOrder(entry.id, { status: 'delivered' });
+                                        setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
+                                      }
                                       onToast?.(`Pesanan ${buyerName} selesai diterima!`, 'success');
                                     }}
                                     className="anim-press ml-auto inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white hover:bg-emerald-700"
@@ -2588,6 +2872,156 @@ export function OpenPoPanel({
           </div>
         );
       })()}
+
+      {/* Dialog Pembayaran QRIS & Upload Bukti Transfer Open PO */}
+      {payTarget && (() => {
+        const { entry, pool } = payTarget;
+        const items = parsePoItemsFromEntry(entry);
+        const est = calcPoItemsEstimate(items);
+        const qtyCount = est.totalQty || entry.item_count || 1;
+        const fee = calcPoServiceFee(pool, qtyCount);
+        const finalGoods = Number(entry.item_total || 0);
+        const totalToPay = (finalGoods > 0 ? finalGoods : est.estSubtotal) + fee;
+        const isFinal = finalGoods > 0;
+        const staticPayload = hostQrisInfo?.qris_payload || '';
+        let qrDataUrl = '';
+        let merchantName = hostQrisInfo?.name || formatDisplayName(pool.host_name);
+        if (staticPayload && isValidQrisPayload(staticPayload) && totalToPay > 0) {
+          try {
+            const dyn = buildDynamicQris(staticPayload, totalToPay);
+            const payloadStr = typeof dyn === 'string' ? dyn : dyn.payload;
+            if (typeof dyn === 'object' && dyn.merchantName) merchantName = dyn.merchantName;
+            qrDataUrl = renderQrDataUrl(payloadStr, 6, 3);
+          } catch {
+            qrDataUrl = '';
+          }
+        }
+        return (
+          <div
+            onClick={(e) => e.target === e.currentTarget && !payUploadBusy && setPayTarget(null)}
+            className="anim-fade fixed inset-0 z-[132] flex items-end justify-center bg-[#022638]/70 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="anim-dialog flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white text-[#022638] shadow-2xl sm:rounded-3xl"
+            >
+              <div className="flex items-start justify-between gap-2 border-b border-slate-100 px-5 py-4">
+                <div className="min-w-0">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#eef3f8] px-2.5 py-0.5 text-[10px] font-extrabold text-[#0a3566]">
+                    <QrCode className="h-3 w-3" /> Pembayaran Open PO
+                  </span>
+                  <h4 className="mt-1 truncate text-base font-extrabold">{pool.place_name}</h4>
+                  <p className="text-[11px] text-slate-500">Host: {formatDisplayName(pool.host_name)}</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={payUploadBusy}
+                  onClick={() => setPayTarget(null)}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 space-y-3.5 overflow-y-auto px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-xs">
+                {/* Total tagihan */}
+                <div className="rounded-2xl border border-[#f7ca14] bg-[#fffdf2] p-3.5 text-center">
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-[#755800]">
+                    {isFinal ? 'Total akhir (terkonfirmasi host)' : 'Perkiraan sementara'}
+                  </div>
+                  <div className="num mt-0.5 text-2xl font-extrabold text-[#022638]">
+                    {fmtRp(totalToPay)}
+                  </div>
+                  <div className="num mt-0.5 text-[11px] text-[#6b5000]">
+                    Barang {isFinal ? fmtRp(finalGoods) : `~${fmtRp(est.estSubtotal)}`} + Biaya {fmtRp(fee)}
+                  </div>
+                </div>
+
+                {/* QRIS Display */}
+                {qrDataUrl ? (
+                  <div className="flex flex-col items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4">
+                    <img src={qrDataUrl} alt="QRIS Dinamis Open PO" className="h-52 w-52 rounded-xl border border-slate-100 object-contain" />
+                    <div className="text-center">
+                      <div className="text-[11px] font-extrabold text-[#022638]">{merchantName}</div>
+                      <div className="text-[10px] text-slate-500">QRIS dinamis — nominal otomatis terkunci {fmtRp(totalToPay)}</div>
+                    </div>
+                    <a
+                      href={qrDataUrl}
+                      download={`qris-po-${pool.id}.png`}
+                      className="anim-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-[#f8fafc] px-3 text-[11px] font-bold text-[#0a3566] hover:bg-[#eef3f8]"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Simpan QRIS
+                    </a>
+                  </div>
+                ) : hostQrisInfo?.qris_url ? (
+                  <div className="flex flex-col items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4">
+                    <img src={hostQrisInfo.qris_url} alt="QRIS Host Open PO" className="h-52 w-52 rounded-xl border border-slate-100 object-contain" />
+                    <span className="text-[10px] text-slate-500">Scan QRIS host lalu masukkan nominal {fmtRp(totalToPay)}</span>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-[#f8fafc] p-4 text-center text-[11px] text-slate-500">
+                    Host belum mengunggah QRIS di Profil. Hubungi host via WA atau bayar tunai saat titipan tiba.
+                  </div>
+                )}
+
+                {/* Upload Bukti Transfer */}
+                <div className="space-y-2 rounded-2xl border border-slate-200 bg-[#f8fafc] p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-[#022638]">Bukti transfer</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${entry.receipt_url ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                      {entry.receipt_url ? 'Sudah diupload' : 'Belum diupload'}
+                    </span>
+                  </div>
+
+                  {entry.receipt_url && (
+                    <button
+                      type="button"
+                      onClick={() => setZoomProof({ url: entry.receipt_url, title: 'Bukti Transfer Saya' })}
+                      className="relative block h-36 w-full overflow-hidden rounded-xl border border-slate-200 bg-white"
+                    >
+                      <img src={entry.receipt_url} alt="Bukti transfer" className="h-full w-full object-contain" />
+                      <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-lg bg-[#022638]/80 px-2 py-1 text-[10px] font-bold text-white">
+                        <ZoomIn className="h-3 w-3" /> Zoom
+                      </span>
+                    </button>
+                  )}
+
+                  <label className="anim-press flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638]">
+                    <UploadCloud className="h-4 w-4" />
+                    <span>
+                      {payUploadBusy
+                        ? 'Mengunggah bukti...'
+                        : entry.receipt_url
+                          ? 'Ganti foto bukti bayar'
+                          : 'Upload foto bukti bayar'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      disabled={payUploadBusy}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleUploadPaymentProof(entry, pool, f);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {zoomProof && (
+        <ReceiptZoomModal
+          url={zoomProof.url}
+          title={zoomProof.title}
+          onClose={() => setZoomProof(null)}
+        />
+      )}
 
       {zoomMap && (
         <PoMapZoomModal
