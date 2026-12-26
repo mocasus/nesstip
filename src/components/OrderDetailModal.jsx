@@ -179,6 +179,7 @@ export function OrderDetailModal({
   const isActingDriver = isAssignedDriver || (isAdmin && !isCustomer);
   const canDrive = (profile?.driver_status === 'approved' || isAdmin) && order?.status === 'open' && !isCustomer;
   const canChat = isCustomer || isAssignedDriver || isAdmin;
+  const chatClosed = order?.status === 'completed' || order?.status === 'cancelled';
 
   useEffect(() => {
     const prev = prevStatusRef.current;
@@ -498,7 +499,7 @@ export function OrderDetailModal({
 
   const sendChatText = async (rawText) => {
     const clean = String(rawText || '').trim();
-    if (!clean || sending) return;
+    if (!clean || sending || chatClosed) return;
     setSending(true);
     try {
       const sent = await sendOrderMessage({ orderId: order.id, sender: profile, body: clean });
@@ -974,37 +975,45 @@ export function OrderDetailModal({
             </div>
 
             {canChat && (
-              <div className="shrink-0 border-t border-slate-100 bg-[#fafbfd] pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-                <div className="flex gap-1.5 overflow-x-auto px-3 pb-1 pt-2 [scrollbar-width:none]">
-                  {quickTemplates.map((tpl) => (
-                    <button
-                      key={tpl}
-                      type="button"
-                      disabled={sending}
-                      onClick={() => handleTemplateTap(tpl)}
-                      className="anim-press shrink-0 rounded-full border border-[#0a3566]/15 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0a3566] hover:border-[#0a3566] hover:bg-[#e9eff6] disabled:opacity-50"
-                    >
-                      {tpl}
-                    </button>
-                  ))}
+              chatClosed ? (
+                <div className="shrink-0 border-t border-slate-100 bg-slate-50 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-xs font-semibold text-slate-500">
+                  {order.status === 'cancelled'
+                    ? 'Pesanan dibatalkan — ruang chat ditutup.'
+                    : 'Pesanan selesai — ruang chat sudah ditutup.'}
                 </div>
-                <form onSubmit={handleSend} className="flex gap-2 px-3 pb-1.5 pt-1.5">
-                  <input
-                    ref={msgInputRef}
-                    value={msgText}
-                    onChange={(e) => setMsgText(e.target.value)}
-                    placeholder="Tulis pesan atau ketuk template di atas..."
-                    className="h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
-                  />
-                  <button
-                    type="submit"
-                    disabled={sending || !msgText.trim()}
-                    className="anim-press inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14] disabled:opacity-50"
-                  >
-                    <Send className="h-4 w-4" />
-                  </button>
-                </form>
-              </div>
+              ) : (
+                <div className="shrink-0 border-t border-slate-100 bg-[#fafbfd] pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+                  <div className="flex gap-1.5 overflow-x-auto px-3 pb-1 pt-2 [scrollbar-width:none]">
+                    {quickTemplates.map((tpl) => (
+                      <button
+                        key={tpl}
+                        type="button"
+                        disabled={sending}
+                        onClick={() => handleTemplateTap(tpl)}
+                        className="anim-press shrink-0 rounded-full border border-[#0a3566]/15 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0a3566] hover:border-[#0a3566] hover:bg-[#e9eff6] disabled:opacity-50"
+                      >
+                        {tpl}
+                      </button>
+                    ))}
+                  </div>
+                  <form onSubmit={handleSend} className="flex gap-2 px-3 pb-1.5 pt-1.5">
+                    <input
+                      ref={msgInputRef}
+                      value={msgText}
+                      onChange={(e) => setMsgText(e.target.value)}
+                      placeholder="Tulis pesan atau ketuk template di atas..."
+                      className="h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={sending || !msgText.trim()}
+                      className="anim-press inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14] disabled:opacity-50"
+                    >
+                      <Send className="h-4 w-4" />
+                    </button>
+                  </form>
+                </div>
+              )
             )}
           </div>
         ) : (

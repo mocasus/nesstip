@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Award, BadgeCheck, Bike, BookOpen, Camera, CheckCircle2, FileCheck2, QrCode, RotateCcw, ShieldAlert, Upload } from 'lucide-react';
 import { CS_WA_PHONE, getDriverBadges, validateWaPhone } from '../data/unnes';
 import {
@@ -29,6 +29,35 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
   const [ktmPath, setKtmPath] = useState(profile.admin_verify_doc_url || '');
   const [verifyNote, setVerifyNote] = useState(profile.admin_verify_note || '');
   const [saving, setSaving] = useState(false);
+
+  // Sinkronkan field QRIS & profil jika berubah dari perangkat lain (Realtime / refresh tab)
+  useEffect(() => {
+    setQrisUrl(profile.qris_url || '');
+  }, [profile.qris_url]);
+
+  useEffect(() => {
+    setQrisPayload(profile.qris_payload || '');
+  }, [profile.qris_payload]);
+
+  useEffect(() => {
+    setAvatarUrl(profile.avatar_url || '');
+  }, [profile.avatar_url]);
+
+  useEffect(() => {
+    setPhone(profile.phone || '');
+  }, [profile.phone]);
+
+  useEffect(() => {
+    setFullName(profile.full_name || '');
+  }, [profile.full_name]);
+
+  useEffect(() => {
+    setVehicle(profile.vehicle_info || '');
+  }, [profile.vehicle_info]);
+
+  useEffect(() => {
+    setBio(profile.bio || '');
+  }, [profile.bio]);
 
   const validDynamic = isValidQrisPayload(qrisPayload);
   const badges = getDriverBadges(profile);
@@ -219,13 +248,23 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
         uploadImage('driver-qris', file, `qris-${profile.id}`),
         decodeQrisFromImageFile(file).catch(() => '')
       ]);
+      const nextPayload = decodedPayload || '';
       setQrisUrl(url);
-      if (decodedPayload) {
-        setQrisPayload(decodedPayload);
-        onToast?.('QRIS terdeteksi otomatis! Siap dipakai sebagai QRIS Dinamis.');
-      } else {
-        onToast?.('Gambar QRIS terunggah (kode EMVCo tidak terbaca otomatis — bisa tempel manual).');
+      if (nextPayload) {
+        setQrisPayload(nextPayload);
       }
+      // Langsung simpan ke Supabase agar otomatis aktif di Arisan & tersinkron di semua perangkat
+      const patch = nextPayload
+        ? { qris_url: url, qris_payload: nextPayload }
+        : { qris_url: url };
+      await onUpdateProfile(profile.id, patch);
+      if (nextPayload) {
+        onToast?.('QRIS terdeteksi & tersimpan otomatis ke akunmu (sinkron di semua perangkat).', 'success');
+      } else {
+        onToast?.('Gambar QRIS tersimpan otomatis (kode EMVCo tidak terbaca otomatis — bisa tempel manual jika ingin nominal terkunci).', 'info');
+      }
+    } catch (err) {
+      onToast?.(err?.message || 'Gagal mengunggah atau menyimpan QRIS.', 'error');
     } finally {
       setUploading(false);
       e.target.value = '';

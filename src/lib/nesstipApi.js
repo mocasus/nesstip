@@ -1312,6 +1312,13 @@ export async function updateArisanGroup(groupId, patch) {
   return data;
 }
 
+export async function deleteArisanGroup(groupId) {
+  requireSupabase();
+  const { error } = await supabase.from('arisan_groups').delete().eq('id', groupId);
+  if (error) throw error;
+  return true;
+}
+
 export async function sendArisanGroupInvites({ groupId, groupLink, title = '', testOnly = false }) {
   requireSupabase();
   const { data: sessionData } = await supabase.auth.getSession();

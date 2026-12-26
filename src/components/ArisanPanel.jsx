@@ -16,6 +16,7 @@ import {
   Search,
   Send,
   Share2,
+  Trash2,
   Trophy,
   UploadCloud,
   Users,
@@ -25,6 +26,7 @@ import {
 import { fmtRp, formatDisplayName, formatWaLocal, hasValidWaPhone, isValidWaPhone, playSfx } from '../data/unnes';
 import {
   createArisanGroup,
+  deleteArisanGroup,
   fetchArisanData,
   joinArisanGroup,
   recordArisanDraw,
@@ -196,6 +198,8 @@ export function ArisanPanel({
   const [verifyBusyId, setVerifyBusyId] = useState('');
   const [zoomProof, setZoomProof] = useState(null);
   const [shareModalGroup, setShareModalGroup] = useState(null);
+  const [confirmDeleteGroup, setConfirmDeleteGroup] = useState(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [memberPhones, setMemberPhones] = useState({});
   const [waGroupLinkInput, setWaGroupLinkInput] = useState('');
   const [savingWaLink, setSavingWaLink] = useState(false);
@@ -249,17 +253,18 @@ export function ArisanPanel({
 
   // Escape closes topmost modal first
   useEffect(() => {
-    if (!createOpen && !activeGroupId && !confirmJoinOpen && !shareModalGroup) return undefined;
+    if (!createOpen && !activeGroupId && !confirmJoinOpen && !shareModalGroup && !confirmDeleteGroup) return undefined;
     const onKey = (e) => {
       if (e.key !== 'Escape' || zoomProof) return;
-      if (confirmJoinOpen && !joinBusy) setConfirmJoinOpen(false);
+      if (confirmDeleteGroup && !deleteBusy) setConfirmDeleteGroup(null);
+      else if (confirmJoinOpen && !joinBusy) setConfirmJoinOpen(false);
       else if (shareModalGroup) setShareModalGroup(null);
       else if (createOpen && !createBusy) setCreateOpen(false);
       else if (activeGroupId && !spinning) setActiveGroupId('');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [createOpen, createBusy, activeGroupId, confirmJoinOpen, joinBusy, shareModalGroup, zoomProof, spinning]);
+  }, [createOpen, createBusy, activeGroupId, confirmJoinOpen, joinBusy, shareModalGroup, confirmDeleteGroup, deleteBusy, zoomProof, spinning]);
 
   // Sinkronkan input link grup WA hanya saat berpindah grup (jangan hapus ketikan saat realtime refresh)
   useEffect(() => {
@@ -542,6 +547,33 @@ export function ArisanPanel({
       onToast?.(err?.message || 'Gagal mengirim undangan grup WA.', 'error');
     } finally {
       setSendingInvites(false);
+    }
+  };
+
+  const handleDeleteGroup = async () => {
+    if (!confirmDeleteGroup || !isAdmin || deleteBusy) return;
+    const target = confirmDeleteGroup;
+    setDeleteBusy(true);
+    try {
+      if (!isDemoArisan(target.id)) {
+        await deleteArisanGroup(target.id);
+      } else {
+        setDemoEnabled(false);
+      }
+      setGroups((prev) => prev.filter((g) => g.id !== target.id));
+      setMembers((prev) => prev.filter((m) => m.group_id !== target.id));
+      setPayments((prev) => prev.filter((p) => p.group_id !== target.id));
+      setDraws((prev) => prev.filter((d) => d.group_id !== target.id));
+      if (activeGroupId === target.id) setActiveGroupId('');
+      if (shareModalGroup?.id === target.id) setShareModalGroup(null);
+      setConfirmDeleteGroup(null);
+      playSfx('pop');
+      onToast?.(`Grup "${target.title}" dihapus.`, 'success');
+    } catch (err) {
+      playSfx('alert');
+      onToast?.(err?.message || 'Gagal menghapus grup arisan.', 'error');
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -1240,6 +1272,16 @@ export function ArisanPanel({
                 <button
                   type="button"
                   disabled={spinning}
+                  onClick={() => setConfirmDeleteGroup(activeGroup)}
+                  aria-label="Hapus grup arisan"
+                  title="Hapus grup"
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-40 ${FOCUS_RING}`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={spinning}
                   onClick={() => setActiveGroupId('')}
                   aria-label="Tutup detail arisan"
                   className={`flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 ${FOCUS_RING}`}
@@ -1896,6 +1938,50 @@ export function ArisanPanel({
                 <WhatsAppIcon className="h-4 w-4" />
                 Kirim ke WA
               </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmDeleteGroup && (
+        <div
+          onClick={(e) => e.target === e.currentTarget && !deleteBusy && setConfirmDeleteGroup(null)}
+          className="anim-fade fixed inset-0 z-[130] flex items-end justify-center bg-[#022638]/70 p-3 backdrop-blur-[2px] sm:items-center sm:p-4"
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="Hapus grup arisan"
+            className="anim-dialog w-full max-w-sm space-y-4 rounded-2xl bg-white p-5 text-[#022638] shadow-2xl"
+          >
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
+                <Trash2 className="h-5 w-5" />
+              </span>
+              <div className="space-y-1">
+                <h4 className="text-base font-extrabold">Hapus grup arisan?</h4>
+                <p className="text-xs leading-relaxed text-slate-600">
+                  Grup <strong>{confirmDeleteGroup.title}</strong> beserta data anggota, pembayaran, dan riwayat kocokan akan dihapus permanen.
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={() => setConfirmDeleteGroup(null)}
+                className={`h-10 rounded-xl border border-slate-200 px-4 text-xs font-bold text-slate-700 hover:bg-slate-50 ${FOCUS_RING}`}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={() => void handleDeleteGroup()}
+                className={`h-10 flex-1 rounded-xl bg-rose-600 text-xs font-extrabold text-white hover:bg-rose-700 disabled:opacity-60 ${FOCUS_RING}`}
+              >
+                {deleteBusy ? 'Menghapus...' : 'Ya, hapus permanen'}
+              </button>
             </div>
           </div>
         </div>

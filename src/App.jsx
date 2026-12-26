@@ -217,18 +217,29 @@ export function App() {
 
   const refreshData = useCallback(async () => {
     try {
-      const data = await fetchInitialData();
+      const activeId = profileRef.current?.id;
+      const [data, selfRes] = await Promise.all([
+        fetchInitialData(),
+        activeId && isSupabaseConfigured && supabase
+          ? supabase.from('profiles').select('*').eq('id', activeId).maybeSingle()
+          : Promise.resolve({ data: null })
+      ]);
       if (data.zones?.length) setZones(data.zones);
       setOrders(data.orders || []);
-      setProfiles(data.profiles || []);
+      const freshSelf = selfRes?.data || (activeId ? (data.profiles || []).find((p) => p.id === activeId) : null);
+      const mergedProfiles = data.profiles || [];
+      if (freshSelf && !mergedProfiles.some((p) => p.id === freshSelf.id)) {
+        setProfiles([freshSelf, ...mergedProfiles]);
+      } else {
+        setProfiles(freshSelf ? mergedProfiles.map((p) => (p.id === freshSelf.id ? freshSelf : p)) : mergedProfiles);
+      }
       setTotalOrdersCount(Number(data.totalOrdersCount || (data.orders || []).length));
-      setTotalProfilesCount(Number(data.totalProfilesCount || (data.profiles || []).length));
+      setTotalProfilesCount(Number(data.totalProfilesCount || mergedProfiles.length));
       setAnnouncements(data.announcements || []);
-      setProfile((prev) => {
-        if (!prev) return prev;
-        const fresh = (data.profiles || []).find((p) => p.id === prev.id);
-        return fresh || prev;
-      });
+      if (freshSelf) {
+        profileRef.current = freshSelf;
+        setProfile((prev) => (prev && prev.id === freshSelf.id ? freshSelf : prev));
+      }
     } catch {
       // ignore transient network error
     }
@@ -449,7 +460,11 @@ export function App() {
             return exists ? prev.map((p) => (p.id === row.id ? row : p)) : [row, ...prev];
           });
         }
-        setProfile((cur) => (cur && cur.id === row.id ? row : cur));
+        setProfile((cur) => {
+          if (!cur || cur.id !== row.id) return cur;
+          profileRef.current = row;
+          return row;
+        });
       })
       .subscribe();
 
@@ -581,7 +596,11 @@ export function App() {
       }
     };
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
   }, [profile?.id, refreshData]);
 
   useEffect(() => {
