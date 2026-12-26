@@ -110,6 +110,25 @@ export function UnnesMapPicker({
       markerZoomAnimation: true
     });
 
+    const primaryTiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19
+    }).addTo(map);
+
+    // Automatic fallback to CARTO Voyager if OSM tiles fail/throttle on user's network
+    let tileErrorCount = 0;
+    let fallbackAdded = false;
+    primaryTiles.on('tileerror', () => {
+      tileErrorCount += 1;
+      if (!fallbackAdded && tileErrorCount >= 2 && mapRef.current) {
+        fallbackAdded = true;
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+          maxZoom: 19,
+          subdomains: 'abcd'
+        }).addTo(map);
+        primaryTiles.remove();
+      }
+    });
+
     if (!readOnly) {
       L.control.zoom({ position: 'bottomright' }).addTo(map);
       map.on('dragend', () => {

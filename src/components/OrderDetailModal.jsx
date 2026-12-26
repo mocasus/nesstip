@@ -140,7 +140,11 @@ export function OrderDetailModal({
   const [avatarErr, setAvatarErr] = useState(false);
   const [copiedPlate, setCopiedPlate] = useState(false);
   const [qrisPulse, setQrisPulse] = useState(false);
+  const [activeTab, setActiveTab] = useState('overview');
+  const [unreadChat, setUnreadChat] = useState(0);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
   const prevStatusRef = useRef(order?.status);
   const liveWatchRef = useRef(null);
   const lastLivePushRef = useRef(0);
@@ -185,7 +189,13 @@ export function OrderDetailModal({
         { event: 'INSERT', schema: 'public', table: 'order_messages', filter: `order_id=eq.${order.id}` },
         (payload) => {
           if (!payload.new) return;
-          setMessages((prev) => (prev.some((m) => m.id === payload.new.id) ? prev : [...prev, payload.new]));
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === payload.new.id)) return prev;
+            if (payload.new.sender_id !== profile?.id && activeTabRef.current !== 'chat') {
+              setUnreadChat((c) => c + 1);
+            }
+            return [...prev, payload.new];
+          });
         }
       )
       .subscribe();
@@ -245,9 +255,28 @@ export function OrderDetailModal({
     setAvatarErr(false);
     setCopiedPlate(false);
     setQrisPulse(false);
+    setUnreadChat(0);
+    if (order.driver_id && order.payment_method === 'qris' && order.payment_status === 'rejected' && order.customer_id === profile?.id) {
+      setActiveTab('payment');
+    } else {
+      setActiveTab('overview');
+    }
     initialChatLoadedRef.current = false;
     if (bodyScrollRef.current) bodyScrollRef.current.scrollTop = 0;
   }, [order?.id]);
+
+  // Keep chat scrolled to bottom and clear unread badge when switching to Chat tab
+  useEffect(() => {
+    if (activeTab === 'chat') {
+      setUnreadChat(0);
+      requestAnimationFrame(() => {
+        const el = chatScrollRef.current;
+        if (el) el.scrollTop = el.scrollHeight;
+      });
+    } else if (bodyScrollRef.current) {
+      bodyScrollRef.current.scrollTop = 0;
+    }
+  }, [activeTab]);
 
   // Keep relative GPS freshness label accurate while modal stays open
   useEffect(() => {
@@ -413,7 +442,17 @@ export function OrderDetailModal({
       ? ' Perhatian: status pembayaran masih Belum bayar — pastikan dana sudah diterima sebelum menutup pesanan.'
       : '';
 
+  const showPostAcceptTabs = Boolean(order.driver_id) || (isAdmin && !isCustomer && order.status !== 'open') || messages.length > 0;
+  const effectiveTab = showPostAcceptTabs ? activeTab : 'overview';
+
   const jumpToQris = () => {
+    if (showPostAcceptTabs) {
+      setActiveTab('payment');
+      setQrisPulse(false);
+      requestAnimationFrame(() => setQrisPulse(true));
+      setTimeout(() => setQrisPulse(false), 1600);
+      return;
+    }
     if (!qrisSectionRef.current) return;
     qrisSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
     setQrisPulse(false);
@@ -791,13 +830,308 @@ export function OrderDetailModal({
               <X className="h-4 w-4" />
             </button>
           </div>
+
+          {/* Dedicated Segmented Tabs (Ringkasan | Bayar | Chat) once an order is taken */}
+          {showPostAcceptTabs && (
+            <div className="mt-3 grid grid-cols-3 gap-1 rounded-2xl bg-[#f1f4f8] p-1" role="tablist" aria-label="Bagian pesanan">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === 'overview'}
+                onClick={() => setActiveTab('overview')}
+                className={`anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold ${
+                  effectiveTab === 'overview'
+                    ? 'bg-[#0a3566] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-[#022638]'
+                }`}
+              >
+                <Navigation className={`h-3.5 w-3.5 shrink-0 ${effectiveTab === 'overview' ? 'text-[#f7ca14]' : ''}`} />
+                <span>Ringkasan</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === 'payment'}
+                onClick={() => setActiveTab('payment')}
+                className={`anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold ${
+                  effectiveTab === 'payment'
+                    ? 'bg-[#0a3566] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-[#022638]'
+                }`}
+              >
+                {order.payment_method === 'qris' ? (
+                  <QrCode className={`h-3.5 w-3.5 shrink-0 ${effectiveTab === 'payment' ? 'text-[#f7ca14]' : ''}`} />
+                ) : (
+                  <CreditCard className={`h-3.5 w-3.5 shrink-0 ${effectiveTab === 'payment' ? 'text-[#f7ca14]' : ''}`} />
+                )}
+                <span>Bayar</span>
+                {order.payment_status === 'paid' ? (
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" title="Lunas" />
+                ) : order.status !== 'cancelled' ? (
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      order.payment_status === 'rejected'
+                        ? 'bg-rose-500'
+                        : order.payment_status === 'pending_verification'
+                          ? 'bg-amber-400'
+                          : 'bg-[#f7ca14]'
+                    }`}
+                    title={payMeta.label}
+                  />
+                ) : null}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === 'chat'}
+                onClick={() => setActiveTab('chat')}
+                className={`anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold ${
+                  effectiveTab === 'chat'
+                    ? 'bg-[#0a3566] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-[#022638]'
+                }`}
+              >
+                <MessageCircle className={`h-3.5 w-3.5 shrink-0 ${effectiveTab === 'chat' ? 'text-[#f7ca14]' : ''}`} />
+                <span>Chat</span>
+                {unreadChat > 0 ? (
+                  <span className="num flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-extrabold text-white">
+                    {unreadChat}
+                  </span>
+                ) : messages.length > 0 ? (
+                  <span
+                    className={`num flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-extrabold ${
+                      effectiveTab === 'chat' ? 'bg-white/20 text-[#f7ca14]' : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {messages.length}
+                  </span>
+                ) : null}
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Scrollable body */}
-        <div
-          ref={bodyScrollRef}
-          className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-5"
-        >
+        {/* Scrollable body — Chat tab uses dedicated full-height layout */}
+        {effectiveTab === 'chat' ? (
+          <div className="flex min-h-[340px] flex-1 flex-col overflow-hidden bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-[#f5f7fa] px-4 py-2.5 text-xs font-extrabold text-[#022638]">
+              <span className="inline-flex items-center gap-2">
+                <MessageCircle className="h-4 w-4 text-[#0a3566]" />
+                Chat dengan {isCustomer ? (order.driver_name || 'driver') : (order.customer_name || 'pemesan')}
+              </span>
+              <div className="flex items-center gap-1.5">
+                {isAdmin && !isCustomer && !isAssignedDriver && (
+                  <span className="rounded-full bg-[#0a3566] px-2 py-0.5 text-[10px] font-bold text-[#f7ca14]">
+                    Mode pantau Admin
+                  </span>
+                )}
+                {waUrl && (
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="anim-press inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-extrabold text-white hover:bg-emerald-700"
+                  >
+                    <Phone className="h-3 w-3" /> WA
+                  </a>
+                )}
+              </div>
+            </div>
+
+            <div ref={chatScrollRef} className="flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-4">
+              {messages.length === 0 ? (
+                <div className="flex h-full min-h-[180px] flex-col items-center justify-center gap-2 text-center text-xs text-slate-400">
+                  <MessageCircle className="h-8 w-8 text-slate-200" />
+                  <p>Belum ada pesan. Sapa {isCustomer ? 'driver' : 'pemesan'} atau pilih template cepat di bawah.</p>
+                </div>
+              ) : (
+                messages.map((m) => {
+                  const mine = m.sender_id === profile?.id;
+                  return (
+                    <div key={m.id} className={`anim-msg flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                      <span className="mb-0.5 text-[10px] font-semibold text-slate-400">
+                        {mine ? 'Kamu' : m.sender_name} · {fmtTime(m.created_at)}
+                      </span>
+                      <div
+                        className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed ${
+                          mine
+                            ? 'rounded-tr-sm bg-[#0a3566] text-white'
+                            : 'rounded-tl-sm bg-[#eef2f6] text-[#022638]'
+                        }`}
+                      >
+                        {m.body}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {canChat && (
+              <div className="shrink-0 border-t border-slate-100 bg-[#fafbfd] pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+                <div className="flex gap-1.5 overflow-x-auto px-3 pb-1 pt-2 [scrollbar-width:none]">
+                  {quickTemplates.map((tpl) => (
+                    <button
+                      key={tpl}
+                      type="button"
+                      disabled={sending}
+                      onClick={() => handleTemplateTap(tpl)}
+                      className="anim-press shrink-0 rounded-full border border-[#0a3566]/15 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0a3566] hover:border-[#0a3566] hover:bg-[#e9eff6] disabled:opacity-50"
+                    >
+                      {tpl}
+                    </button>
+                  ))}
+                </div>
+                <form onSubmit={handleSend} className="flex gap-2 px-3 pb-1.5 pt-1.5">
+                  <input
+                    ref={msgInputRef}
+                    value={msgText}
+                    onChange={(e) => setMsgText(e.target.value)}
+                    placeholder="Tulis pesan atau ketuk template di atas..."
+                    className="h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sending || !msgText.trim()}
+                    className="anim-press inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14] disabled:opacity-50"
+                  >
+                    <Send className="h-4 w-4" />
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div
+            ref={bodyScrollRef}
+            className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-5"
+          >
+          {effectiveTab === 'payment' ? (
+            <>
+              {/* Dedicated Payment Breakdown Header */}
+              <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400">
+                      Total tagihan ({order.payment_method === 'qris' ? 'QRIS Dinamis' : 'Tunai / COD'})
+                    </span>
+                    <div className="num text-2xl font-extrabold text-[#0a3566]">{fmtRp(order.total_price)}</div>
+                  </div>
+                  <span className={`rounded-full border px-2.5 py-1 text-[11px] font-extrabold ${payMeta.color}`}>
+                    {payMeta.label}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5 text-xs">
+                  <div className="rounded-xl bg-[#f5f7fa] px-3 py-2">
+                    <span className="block text-[10px] font-bold text-slate-500">Jasa / Ongkir</span>
+                    <strong className="num text-[#022638]">{fmtRp(order.service_fee)}</strong>
+                  </div>
+                  <div className="rounded-xl bg-[#f5f7fa] px-3 py-2">
+                    <span className="block text-[10px] font-bold text-slate-500">
+                      {order.service_type === 'jastip' ? 'Belanja barang' : 'Tambahan'}
+                    </span>
+                    <strong className="num text-[#022638]">{fmtRp(order.item_budget || 0)}</strong>
+                  </div>
+                </div>
+
+                {isActingDriver && order.payment_status !== 'paid' && order.status !== 'cancelled' && (
+                  <div className="space-y-2 border-t border-slate-100 pt-2.5 text-xs">
+                    {order.service_type === 'jastip' && (
+                      <p className="text-[11px] font-semibold text-[#755800]">
+                        Jastiper: isi total belanja &amp; ongkir akhir — QRIS dinamis di bawah langsung ikut nominal baru.
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-end gap-2">
+                      <label className="space-y-0.5">
+                        <span className="block text-[10px] font-bold text-slate-500">Jasa / ongkir akhir (Rp)</span>
+                        <input
+                          inputMode="numeric"
+                          value={editFee}
+                          onChange={(e) => setEditFee(e.target.value.replace(/\D/g, '').slice(0, 7))}
+                          className="num h-9 w-28 rounded-lg border border-slate-300 bg-white px-2.5 font-bold outline-none focus:border-[#0a3566]"
+                        />
+                      </label>
+                      {order.service_type === 'jastip' && (
+                        <label className="space-y-0.5">
+                          <span className="block text-[10px] font-bold text-slate-500">Total belanja barang (Rp)</span>
+                          <input
+                            inputMode="numeric"
+                            value={editBudget}
+                            onChange={(e) => setEditBudget(e.target.value.replace(/\D/g, '').slice(0, 7))}
+                            className="num h-9 w-32 rounded-lg border border-slate-300 bg-white px-2.5 font-bold outline-none focus:border-[#0a3566]"
+                          />
+                        </label>
+                      )}
+                      <button
+                        type="button"
+                        disabled={savingFee}
+                        onClick={async () => {
+                          const fee = Math.max(0, parseInt(editFee || '0', 10));
+                          const bdg = order.service_type === 'jastip' ? Math.max(0, parseInt(editBudget || '0', 10)) : 0;
+                          setSavingFee(true);
+                          try {
+                            await onUpdateOrder(order.id, {
+                              service_fee: fee,
+                              item_budget: bdg,
+                              total_price: fee + bdg
+                            });
+                            onToast?.('Total akhir diperbarui — QRIS dinamis otomatis ikut nominal baru.', 'success');
+                          } finally {
+                            setSavingFee(false);
+                          }
+                        }}
+                        className="anim-press h-9 rounded-lg bg-[#0a3566] px-3.5 text-xs font-extrabold text-[#f7ca14] disabled:opacity-60"
+                      >
+                        {savingFee ? 'Menyimpan...' : 'Simpan total'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {order.payment_method === 'qris' ? qrisCard : (
+                <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-950">
+                  <div className="flex items-center gap-2 font-extrabold">
+                    <CreditCard className="h-4 w-4 text-emerald-700" />
+                    Pembayaran Tunai (COD)
+                  </div>
+                  <p className="leading-relaxed text-emerald-900">
+                    Bayar uang pas sebesar <strong className="num">{fmtRp(order.total_price)}</strong> langsung ke driver saat bertemu / pesanan diterima.
+                  </p>
+                  {isActingDriver && order.payment_status !== 'paid' && order.status !== 'cancelled' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openConfirm({
+                          title: 'Konfirmasi tunai sudah diterima?',
+                          description: `Pastikan uang tunai sebesar ${fmtRp(order.total_price)} sudah kamu terima.`,
+                          confirmLabel: 'Ya, lunas',
+                          tone: 'emerald',
+                          run: () =>
+                            onUpdateOrder(order.id, { payment_status: 'paid' }).then(() =>
+                              onToast?.('Pembayaran tunai dikonfirmasi lunas.', 'success')
+                            )
+                        })
+                      }
+                      className="anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-extrabold text-white"
+                    >
+                      <CheckCircle2 className="h-4 w-4" /> Konfirmasi tunai diterima
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('chat')}
+                className="anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#0a3566]/20 bg-white px-4 text-xs font-extrabold text-[#0a3566] hover:bg-[#e9eff6]"
+              >
+                <MessageCircle className="h-4 w-4" />
+                {isCustomer ? 'Kirim info transfer lewat Chat' : 'Buka Chat pesanan'}
+              </button>
+            </>
+          ) : (
+            <>
           {/* Alert banners when driver lost the race or order was cancelled */}
           {!isCustomer && !isAssignedDriver && !isAdmin && order.driver_id && (
             <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-[#fff9db] px-3.5 py-2.5 text-xs font-semibold text-[#6b5000]">
@@ -1103,82 +1437,48 @@ export function OrderDetailModal({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 <div className="text-[11px] font-semibold text-slate-500">
                   {order.payment_method === 'qris' ? 'QRIS Dinamis' : 'Bayar di tempat'}
                   {order.item_budget > 0 && ` · Barang ${fmtRp(order.item_budget)}`}
                   {` · Jasa ${fmtRp(order.service_fee)}`}
                 </div>
-                {needsQrisPayment && (
-                  <button
-                    type="button"
-                    onClick={jumpToQris}
-                    className="anim-press inline-flex items-center gap-1 rounded-full bg-[#0a3566]/8 px-2 py-0.5 text-[10px] font-extrabold text-[#0a3566] hover:bg-[#0a3566]/14"
-                  >
-                    <CreditCard className="h-3 w-3" /> Bayar QRIS sekarang ↓
-                  </button>
+                {!showPostAcceptTabs && order.status === 'open' ? (
+                  <p className="text-[10px] font-semibold text-slate-400">
+                    Pembayaran {order.payment_method === 'qris' ? 'QRIS' : 'tunai'} &amp; chat aktif setelah driver mengambil pesanan.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('payment')}
+                      className={`anim-press inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                        order.payment_status === 'paid'
+                          ? 'bg-emerald-50 text-emerald-800'
+                          : 'bg-[#0a3566]/8 text-[#0a3566] hover:bg-[#0a3566]/14'
+                      }`}
+                    >
+                      {order.payment_method === 'qris' ? <QrCode className="h-3 w-3" /> : <CreditCard className="h-3 w-3" />}
+                      {order.payment_status === 'paid'
+                        ? 'Lihat bukti lunas →'
+                        : isActingDriver && order.payment_status === 'pending_verification'
+                          ? 'Cek bukti bayar →'
+                          : `Buka pembayaran ${order.payment_method === 'qris' ? 'QRIS' : 'Tunai'} →`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('chat')}
+                      className="anim-press inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-extrabold text-slate-700 hover:bg-[#e9eff6] hover:text-[#0a3566]"
+                    >
+                      <MessageCircle className="h-3 w-3" />
+                      Chat{unreadChat > 0 ? ` (${unreadChat} baru)` : messages.length > 0 ? ` (${messages.length})` : ''} →
+                    </button>
+                  </div>
                 )}
               </div>
               <span className="num text-lg font-extrabold text-[#0a3566]">{fmtRp(order.total_price)}</span>
             </div>
-
-            {isActingDriver && order.payment_status !== 'paid' && order.status !== 'cancelled' && (
-              <div className="space-y-2 border-t border-slate-100 pt-2.5 text-xs">
-                {order.service_type === 'jastip' && (
-                  <p className="text-[11px] font-semibold text-[#755800]">
-                    Jastiper: isi total harga barang belanjaan &amp; jasa akhir di bawah — QRIS dinamis otomatis menyesuaikan.
-                  </p>
-                )}
-                <div className="flex flex-wrap items-end gap-2">
-                  <label className="space-y-0.5">
-                    <span className="block text-[10px] font-bold text-slate-500">Jasa / ongkir akhir (Rp)</span>
-                    <input
-                      inputMode="numeric"
-                      value={editFee}
-                      onChange={(e) => setEditFee(e.target.value.replace(/\D/g, '').slice(0, 7))}
-                      className="num h-8 w-28 rounded-lg border border-slate-300 bg-white px-2 font-bold outline-none focus:border-[#0a3566]"
-                    />
-                  </label>
-                  {order.service_type === 'jastip' && (
-                    <label className="space-y-0.5">
-                      <span className="block text-[10px] font-bold text-slate-500">Total belanja barang (Rp)</span>
-                      <input
-                        inputMode="numeric"
-                        value={editBudget}
-                        onChange={(e) => setEditBudget(e.target.value.replace(/\D/g, '').slice(0, 7))}
-                        className="num h-8 w-32 rounded-lg border border-slate-300 bg-white px-2 font-bold outline-none focus:border-[#0a3566]"
-                      />
-                    </label>
-                  )}
-                  <button
-                    type="button"
-                    disabled={savingFee}
-                    onClick={async () => {
-                      const fee = Math.max(0, parseInt(editFee || '0', 10));
-                      const bdg = order.service_type === 'jastip' ? Math.max(0, parseInt(editBudget || '0', 10)) : 0;
-                      setSavingFee(true);
-                      try {
-                        await onUpdateOrder(order.id, {
-                          service_fee: fee,
-                          item_budget: bdg,
-                          total_price: fee + bdg
-                        });
-                        onToast?.('Total akhir diperbarui — QRIS dinamis otomatis ikut nominal baru.');
-                      } finally {
-                        setSavingFee(false);
-                      }
-                    }}
-                    className="anim-press h-8 rounded-lg bg-[#0a3566] px-3 text-[11px] font-extrabold text-[#f7ca14] disabled:opacity-60"
-                  >
-                    {savingFee ? 'Menyimpan...' : 'Simpan total akhir'}
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
-
-          {/* Priority QRIS Card right after price summary while unpaid */}
-          {needsQrisPayment && qrisCard}
 
           {/* Celebratory Completed Banner with GPU-only Confetti */}
           {showCompletedHero && (
@@ -1417,8 +1717,7 @@ export function OrderDetailModal({
             </div>
           )}
 
-          {/* Render QRIS card below actions once already paid */}
-          {!needsQrisPayment && qrisCard}
+          {/* Matched Payment / Chat Shortcut replaces inline QRIS block */}
 
           {/* Quick Actions: WhatsApp + Templates, Repeat Order & Report */}
           {(waUrl || (isCustomer && onRepeatOrder && (order.status === 'completed' || order.status === 'cancelled')) || (counterpartyId && counterpartyId !== profile?.id && (isCustomer || isAssignedDriver))) && (
@@ -1538,86 +1837,51 @@ export function OrderDetailModal({
             </div>
           )}
 
-          {/* Live Internal Chat */}
-          <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-[#f5f7fa] px-4 py-2.5 text-xs font-extrabold text-[#022638]">
-              <span className="inline-flex items-center gap-2">
-                <MessageCircle className="h-4 w-4 text-[#0a3566]" /> Chat pesanan
-                {messages.length > 0 && (
-                  <span className="num rounded-full bg-[#e9eff6] px-1.5 py-0.5 text-[10px] font-extrabold text-[#0a3566]">
-                    {messages.length}
-                  </span>
-                )}
+            </>
+          )}
+          </div>
+        )}
+
+        {/* Persistent Slim Bottom Quick-Switch Bar on Ringkasan tab (after driver matched) */}
+        {showPostAcceptTabs && effectiveTab === 'overview' && order.status !== 'cancelled' && (
+          <div className="flex shrink-0 items-center gap-2 border-t border-slate-200 bg-white px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+            <button
+              type="button"
+              onClick={() => setActiveTab('payment')}
+              className={`anim-press inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold ${
+                isActingDriver && order.payment_status === 'pending_verification'
+                  ? 'bg-amber-500 text-white'
+                  : order.payment_status === 'paid'
+                    ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'bg-[#0a3566] text-[#f7ca14] hover:bg-[#022638]'
+              }`}
+            >
+              {order.payment_method === 'qris' ? <QrCode className="h-4 w-4 shrink-0" /> : <CreditCard className="h-4 w-4 shrink-0" />}
+              <span className="truncate">
+                {order.payment_status === 'paid'
+                  ? 'Lunas · Lihat bukti'
+                  : isActingDriver && order.payment_status === 'pending_verification'
+                    ? 'Cek bukti bayar'
+                    : order.payment_method === 'qris'
+                      ? `Bayar QRIS · ${fmtRp(order.total_price)}`
+                      : `Tunai · ${fmtRp(order.total_price)}`}
               </span>
-              {isAdmin && !isCustomer && !isAssignedDriver && (
-                <span className="rounded-full bg-[#0a3566] px-2 py-0.5 text-[10px] font-bold text-[#f7ca14]">
-                  Mode pantau Admin
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('chat')}
+              className="anim-press relative inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#0a3566]/20 bg-[#f4f7fb] px-4 text-xs font-extrabold text-[#0a3566] hover:bg-[#e9eff6]"
+            >
+              <MessageCircle className="h-4 w-4 shrink-0" />
+              <span>Chat</span>
+              {unreadChat > 0 && (
+                <span className="num flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-extrabold text-white">
+                  {unreadChat}
                 </span>
               )}
-            </div>
-            <div ref={chatScrollRef} className="max-h-56 space-y-2 overflow-y-auto overscroll-contain p-3.5">
-              {messages.length === 0 ? (
-                <p className="py-4 text-center text-xs text-slate-400">
-                  Belum ada pesan. Sapa pemesan atau driver di sini.
-                </p>
-              ) : (
-                messages.map((m) => {
-                  const mine = m.sender_id === profile?.id;
-                  return (
-                    <div key={m.id} className={`anim-msg flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
-                      <span className="mb-0.5 text-[10px] font-semibold text-slate-400">
-                        {mine ? 'Kamu' : m.sender_name} · {fmtTime(m.created_at)}
-                      </span>
-                      <div
-                        className={`max-w-[82%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
-                          mine
-                            ? 'rounded-tr-sm bg-[#0a3566] text-white'
-                            : 'rounded-tl-sm bg-[#eef2f6] text-[#022638]'
-                        }`}
-                      >
-                        {m.body}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {canChat && (
-              <div className="border-t border-slate-100 bg-[#fafbfd]">
-                <div className="flex gap-1.5 overflow-x-auto px-2.5 pb-1 pt-2 [scrollbar-width:none]">
-                  {quickTemplates.map((tpl) => (
-                    <button
-                      key={tpl}
-                      type="button"
-                      disabled={sending}
-                      onClick={() => handleTemplateTap(tpl)}
-                      className="anim-press shrink-0 rounded-full border border-[#0a3566]/15 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0a3566] hover:border-[#0a3566] hover:bg-[#e9eff6] disabled:opacity-50"
-                    >
-                      {tpl}
-                    </button>
-                  ))}
-                </div>
-                <form onSubmit={handleSend} className="flex gap-2 p-2.5 pt-1.5">
-                  <input
-                    ref={msgInputRef}
-                    value={msgText}
-                    onChange={(e) => setMsgText(e.target.value)}
-                    placeholder="Tulis pesan atau ketuk template di atas..."
-                    className="h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
-                  />
-                  <button
-                    type="submit"
-                    disabled={sending || !msgText.trim()}
-                    className="anim-press inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14] disabled:opacity-50"
-                  >
-                    <Send className="h-4 w-4" />
-                  </button>
-                </form>
-              </div>
-            )}
+            </button>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Fullscreen Proof Card to Show Directly to Driver */}
