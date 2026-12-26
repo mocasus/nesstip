@@ -6,7 +6,7 @@ import { sendNotification, setVapidDetails } from 'web-push';
  * Aktivasi env vars di Vercel Dashboard:
  *   RESEND_API_KEY            (opsional — email notif, gratis 3.000/bulan di resend.com)
  *   NOTIFY_FROM_EMAIL         (opsional — default: Nesstip UNNES <onboarding@resend.dev>)
- *   WA_RELAY_URL              (opsional — URL Nesstip WA Relay Hub sendiri, lihat folder relay-hub/)
+ *   WA_RELAY_URL              (opsional — URL Relay Hub mocasus/relay-hub, endpoint /api/wa/send-text)
  *   WA_RELAY_KEY              (opsional — X-Relay-Key untuk autentikasi Relay Hub)
  *   WA_PROVIDER_ORDER         (opsional — default: jadibotwa,wacatalyst,fonnte,relay)
  *   JADIBOTWA_API_KEY         (opsional — WA notif via jadibotwa.xyz, format jb_live_...)
@@ -438,7 +438,7 @@ export default async function handler(req, res) {
 
       const trySendWaVia = async (provider, phone) => {
         if (provider === 'relay') {
-          const waRes = await fetch(`${relayUrl}/api/send-text`, {
+          const waRes = await fetch(`${relayUrl}/api/wa/send-text`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
