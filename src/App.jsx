@@ -4,6 +4,7 @@ import {
   Bike,
   CheckCircle2,
   ClipboardList,
+  LogOut,
   MessageCircle,
   RotateCcw,
   ShoppingBag,
@@ -106,6 +107,33 @@ export function App() {
   selectedOrderIdRef.current = selectedOrderId;
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('nesstip_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('nesstip_sidebar_collapsed', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!logoutOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !logoutBusy) setLogoutOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [logoutOpen, logoutBusy]);
   const [onlineCount, setOnlineCount] = useState(1);
   const [livePresenceIds, setLivePresenceIds] = useState(() => new Set());
   const [presenceTick, setPresenceTick] = useState(() => Date.now());
@@ -947,9 +975,11 @@ export function App() {
         onSignOut={() => setLogoutOpen(true)}
         openCount={openOrderCount}
         onlineCount={onlineCount}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={toggleSidebar}
       />
 
-      <main className="lg:pl-64">
+      <main className={`transition-[padding-left] duration-[280ms] ease-[cubic-bezier(0.77,0,0.175,1)] ${sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-64'}`}>
         <div className={`mx-auto px-4 pt-5 sm:px-6 ${activeTab === 'admin' ? 'max-w-7xl' : 'max-w-6xl'}`}>
         {!hasValidWaPhone(profile) && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#25D366]/35 bg-[#f0fdf4] px-4 py-3 text-xs font-semibold text-[#14532d]">
@@ -1440,7 +1470,7 @@ export function App() {
 
       {logoutOpen && (
         <div
-          className="anim-fade fixed inset-0 z-[100] flex items-center justify-center bg-[#022638]/60 p-4 backdrop-blur-xs"
+          className="anim-fade fixed inset-0 z-[100] flex items-end justify-center bg-[#022638]/55 p-3 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-[3px] sm:items-center sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget && !logoutBusy) setLogoutOpen(false);
           }}
@@ -1449,30 +1479,57 @@ export function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="logout-title"
-            className="anim-dialog w-full max-w-sm space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl"
+            className="anim-dialog w-full max-w-sm space-y-4 overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 text-[#022638] shadow-2xl sm:p-6"
           >
-            <div className="space-y-1">
-              <h2 id="logout-title" className="text-base font-extrabold">
-                Keluar dari akun Nesstip?
-              </h2>
-              <p className="text-xs leading-relaxed text-slate-600">
-                Kamu akan keluar dari <strong>{profile.email}</strong>. Riwayat pesanan dan profilmu tetap tersimpan aman.
-              </p>
+            <div className="flex items-start gap-3.5">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 ring-1 ring-rose-200/80">
+                <LogOut className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <h2 id="logout-title" className="text-base font-extrabold leading-snug text-[#022638]">
+                  Keluar dari Nesstip?
+                </h2>
+                <p className="text-xs leading-relaxed text-slate-500">
+                  Sesi perangkat ini akan diakhiri. Pesanan, riwayat, dan pengaturan profilmu tetap aman.
+                </p>
+              </div>
             </div>
-            <div className="flex gap-2.5">
+
+            <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-[#f8fafc] px-3.5 py-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]">
+                {profile.avatar_url ? (
+                  <img
+                    src={profile.avatar_url}
+                    alt={formatDisplayName(profile.full_name)}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  formatDisplayName(profile.full_name).charAt(0).toUpperCase()
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-extrabold text-[#022638]">
+                  {formatDisplayName(profile.full_name)}
+                </div>
+                <div className="truncate text-[11px] text-slate-500">{profile.email}</div>
+              </div>
+            </div>
+
+            <div className="flex gap-2.5 pt-0.5">
               <button
                 type="button"
                 disabled={logoutBusy}
                 onClick={() => setLogoutOpen(false)}
-                className="anim-press h-10 flex-1 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
+                className="anim-press h-11 flex-1 rounded-2xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
               >
-                Batal
+                Tetap masuk
               </button>
               <button
                 type="button"
                 disabled={logoutBusy}
                 onClick={handleSignOut}
-                className="anim-press h-10 flex-1 rounded-xl bg-rose-600 text-xs font-extrabold text-white hover:bg-rose-700 disabled:opacity-60"
+                className="anim-press h-11 flex-1 rounded-2xl bg-rose-600 text-xs font-extrabold text-white shadow-sm shadow-rose-600/20 hover:bg-rose-700 disabled:opacity-60"
               >
                 {logoutBusy ? 'Keluar...' : 'Ya, keluar'}
               </button>

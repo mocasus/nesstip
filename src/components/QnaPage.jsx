@@ -20,8 +20,9 @@ import { CsSupportButton } from './CsSupportButton';
 const CATEGORIES = [
   { id: 'all', label: 'Semua' },
   { id: 'pemesan', label: 'Pemesan' },
+  { id: 'open_po', label: 'Open PO' },
   { id: 'driver', label: 'Driver' },
-  { id: 'bayar', label: 'Bayar & QRIS' },
+  { id: 'bayar', label: 'Bayar & Struk' },
   { id: 'akun', label: 'Akun & WA' },
   { id: 'keamanan', label: 'Aturan & Sanksi' }
 ];
@@ -118,6 +119,51 @@ const FAQ_ITEMS = [
     cat: 'keamanan',
     q: 'Bagaimana cara melaporkan driver/customer bermasalah?',
     a: 'Buka detail pesanan, masuk tab Ringkasan, lalu tekan tombol Laporkan. Laporan hanya dilihat Admin bersama riwayat chat pesanan. Admin dapat menindak akun bermasalah dengan Suspend (1 jam – 30 hari), Cabut mode driver, atau Banned permanen.'
+  },
+  {
+    cat: 'open_po',
+    q: 'Apa itu fitur Open PO Jastip Bareng dan di mana menunya?',
+    a: 'Open PO memungkinkan driver yang sedang menuju tempat makan ramai (misalnya Mie Gacoan Banyumanik / Setiabudi) membuka slot titip bareng supaya ongkir lebih hemat. Menu Open PO berada di Sidebar kiri (desktop) atau tekan tombol Menu di pojok kiri atas (HP).'
+  },
+  {
+    cat: 'open_po',
+    q: 'Kenapa tidak ada Mie Gacoan Sekaran di pilihan lokasi?',
+    a: 'Karena di sekitar Sekaran belum ada cabang resmi Mie Gacoan. Cabang terdekat dari UNNES Sekaran adalah Mie Gacoan Banyumanik (Jl. Sukun Raya) dan Mie Gacoan Setiabudi (Tembalang), sehingga estimasi tarif & jarak otomatis menyesuaikan cabang asli Semarang Atas.'
+  },
+  {
+    cat: 'open_po',
+    q: 'Bagaimana cara ikut nitip per item (termasuk pilih level Gacoan) di Open PO?',
+    a: 'Buka menu Open PO → pilih PO yang masih aktif → tekan Ikut Nitip. Untuk PO Mie Gacoan, tersedia tombol cepat per kategori (Mie, Dimsum, Minuman) dengan pilihan level pedas (Lv 0–Lv 8). Kamu juga bisa menambahkan catatan item dan membatalkan titipan selama status masih Menunggu.'
+  },
+  {
+    cat: 'open_po',
+    q: 'Bagaimana cara host PO merekap pesanan peserta di kasir?',
+    a: 'Host menekan Kelola peserta lalu memilih tab Rekap Item — semua pesanan yang sama otomatis digabung (mis. 3× Mie Gacoan Lv 2) lengkap dengan nama pemesan. Item bisa dicentang saat memesan dan disalin sekali klik dengan tombol Salin Rekap Item.'
+  },
+  {
+    cat: 'bayar',
+    q: 'Bagaimana cara kerja Scan Struk / Nota Belanja otomatis (OCR)?',
+    a: 'Khusus pesanan Jastip (dan peserta Open PO), driver dapat mengunggah foto struk/nota asli. Nesstip otomatis membaca total belanja (mengabaikan baris tunai, kembalian, dan pajak) lalu menghitung Total Akhir = Belanja Barang + Jasa Driver dan langsung memperbarui nominal QRIS Dinamis.'
+  },
+  {
+    cat: 'pemesan',
+    q: 'Di mana saya bisa melihat estimasi waktu (ETA) dan ulasan driver?',
+    a: 'Estimasi waktu (~X mnt) tampil di samping jarak saat membuat pesanan, di papan order driver, dan di header detail pesanan. Di Beranda, ketuk kartu driver mana pun untuk melihat rating, jumlah order selesai, kendaraan (bisa disalin), jam aktif, dan ulasan pelanggan.'
+  },
+  {
+    cat: 'driver',
+    q: 'Kenapa ada pesan WA bertuliskan "Ini adalah pesan otomatis via bot Nesstip"?',
+    a: 'Pesan notifikasi order baru dikirim otomatis oleh bot Nesstip, bukan dari nomor pribadi pemesan. Jangan membalas ke nomor bot tersebut — buka web Nesstip, klik Ambil order, lalu gunakan tombol WA pemesan yang baru muncul di dalam detail order.'
+  },
+  {
+    cat: 'keamanan',
+    q: 'Kenapa tombol "Hubungi pemesan via WhatsApp" tidak muncul sebelum order diambil?',
+    a: 'Demi privasi dan keamanan kedua pihak, nomor WA serta tombol WhatsApp & Template WA hanya aktif setelah order resmi diambil (status Diterima / Otw / Jalan / Selesai) dan hanya terlihat oleh pemesan, driver yang mengambil, serta admin.'
+  },
+  {
+    cat: 'keamanan',
+    q: 'Kenapa muncul jeda / cooldown saat saya membatalkan lalu pesan lagi?',
+    a: 'Pembatalan berulang memboroskan notifikasi WA/email ke driver serta merugikan driver yang sudah bersiap. Sistem menerapkan jeda minimum 90 detik antar order, maks. 2 order aktif bersamaan, serta cooldown otomatis (5 menit untuk 2× batal/jam, 15 menit untuk 3× batal/jam, dan 2 jam untuk 5× batal/24 jam).'
   },
   {
     cat: 'akun',
@@ -281,26 +327,38 @@ export function QnaPage({ onBack, onNavigate }) {
             <div className="divide-y divide-slate-200/80 overflow-hidden rounded-3xl border border-slate-200/80 bg-white">
               {filtered.map((item, idx) => {
                 const isOpen = openIdx === idx;
+                const catLabel = CATEGORIES.find((c) => c.id === item.cat)?.label || item.cat;
                 return (
                   <div key={item.q}>
                     <button
                       type="button"
                       onClick={() => setOpenIdx(isOpen ? -1 : idx)}
                       aria-expanded={isOpen}
-                      className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[#f8fafc]"
+                      className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-[#f8fafc]"
                     >
-                      <span className="text-sm font-extrabold text-[#022638]">{item.q}</span>
+                      <div className="min-w-0 space-y-1">
+                        <span className="inline-flex rounded-md bg-[#eef3f8] px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-[#0a3566]">
+                          {catLabel}
+                        </span>
+                        <span className="block text-sm font-extrabold leading-snug text-[#022638]">{item.q}</span>
+                      </div>
                       <ChevronDown
-                        className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+                        className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
                           isOpen ? 'rotate-180 text-[#0a3566]' : ''
                         }`}
                       />
                     </button>
-                    {isOpen && (
-                      <div className="anim-fade border-t border-slate-100 bg-[#f8fafc] px-5 py-4 text-xs leading-relaxed text-slate-700 sm:text-sm">
-                        {item.a}
+                    <div
+                      className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.215,0.61,0.355,1)] ${
+                        isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                      }`}
+                    >
+                      <div className="overflow-hidden">
+                        <div className="border-t border-slate-100 bg-[#f8fafc] px-5 py-3.5 text-xs leading-relaxed text-slate-700 sm:text-sm">
+                          {item.a}
+                        </div>
                       </div>
-                    )}
+                    </div>
                   </div>
                 );
               })}

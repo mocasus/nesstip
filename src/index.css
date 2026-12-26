@@ -145,6 +145,17 @@
   }
 }
 
+@keyframes drawerInLeft {
+  from {
+    opacity: 0.88;
+    transform: translateX(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 @keyframes panelIn {
   from {
     opacity: 0;
@@ -195,6 +206,10 @@
 
 .anim-slide-drawer {
   animation: drawerInRight 360ms var(--ease-drawer) both;
+}
+
+.anim-slide-drawer-left {
+  animation: drawerInLeft 360ms var(--ease-drawer) both;
 }
 
 .anim-badge-pop {
@@ -479,6 +494,7 @@
   .anim-dialog,
   .anim-panel,
   .anim-slide-drawer,
+  .anim-slide-drawer-left,
   .anim-badge-pop,
   .anim-fade,
   .nesstip-toast,

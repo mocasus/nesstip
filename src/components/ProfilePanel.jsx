@@ -208,41 +208,32 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
   };
 
   return (
-    <div className="anim-dialog mx-auto max-w-4xl space-y-5 pb-8">
-      {/* Spacious Profile Hero Card */}
-      <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6">
-        <div className="flex flex-wrap items-start gap-4">
-          <div className="flex flex-col items-center gap-1.5">
-            <label
-              title="Ganti foto profil (opsional)"
-              className="group relative h-16 w-16 cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-[#0a3566]"
-            >
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt={profile.full_name}
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center text-2xl font-extrabold text-[#f7ca14]">
-                  {(profile.full_name || 'N').charAt(0).toUpperCase()}
-                </div>
-              )}
-              <span className="absolute inset-0 flex items-center justify-center bg-[#022638]/55 text-white opacity-0 transition-opacity group-hover:opacity-100">
-                <Camera className="h-5 w-5" />
-              </span>
-              <input
-                type="file"
-                accept="image/*"
-                hidden
-                disabled={avatarUploading}
-                onChange={handleUploadAvatar}
-              />
-            </label>
-            <div className="flex items-center gap-1">
-              <label className="cursor-pointer rounded-md bg-[#e9eff6] px-2 py-0.5 text-[10px] font-bold text-[#0a3566] hover:bg-[#dce6f2]">
-                {avatarUploading ? 'Upload...' : 'Ganti foto'}
+    <div className="anim-panel mx-auto max-w-6xl space-y-4 pb-8">
+      {/* Compact Profile Hero + Readiness Strip */}
+      <section className="surface-card relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#022638_0%,#0a3566_65%,#f7ca14_100%)]" aria-hidden="true" />
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-4">
+            <div className="flex flex-col items-center gap-1.5">
+              <label
+                title="Ganti foto profil (opsional)"
+                className="group relative h-16 w-16 cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-[#0a3566] shadow-xs sm:h-[72px] sm:w-[72px]"
+              >
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={profile.full_name}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center text-2xl font-extrabold text-[#f7ca14]">
+                    {(profile.full_name || 'N').charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <span className="absolute inset-0 flex items-center justify-center bg-[#022638]/55 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                  <Camera className="h-5 w-5" />
+                </span>
                 <input
                   type="file"
                   accept="image/*"
@@ -251,67 +242,106 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
                   onChange={handleUploadAvatar}
                 />
               </label>
-              {isCustomAvatar && (
-                <button
-                  type="button"
-                  disabled={avatarUploading}
-                  onClick={handleResetAvatar}
-                  title="Kembalikan ke avatar Google"
-                  className="flex h-5 w-5 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-100"
-                >
-                  <RotateCcw className="h-2.5 w-2.5" />
-                </button>
-              )}
+              <div className="flex items-center gap-1">
+                <label className="cursor-pointer rounded-md bg-[#e9eff6] px-2 py-0.5 text-[10px] font-bold text-[#0a3566] hover:bg-[#dce6f2]">
+                  {avatarUploading ? 'Upload...' : 'Ganti'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    disabled={avatarUploading}
+                    onChange={handleUploadAvatar}
+                  />
+                </label>
+                {isCustomAvatar && (
+                  <button
+                    type="button"
+                    disabled={avatarUploading}
+                    onClick={handleResetAvatar}
+                    title="Kembalikan ke avatar Google"
+                    className="flex h-5 w-5 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-100"
+                  >
+                    <RotateCcw className="h-2.5 w-2.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              <h2 className="truncate text-lg font-extrabold tracking-tight text-[#022638] sm:text-xl">
+                {profile.full_name}
+              </h2>
+              <p className="truncate text-xs text-slate-500">{profile.email}</p>
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                <span className="rounded-md bg-[#e9eff6] px-2 py-0.5 text-[10px] font-extrabold uppercase text-[#0a3566]">
+                  {profile.role}
+                </span>
+                {profile.driver_status === 'approved' && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                    <CheckCircle2 className="h-3 w-3" /> Driver aktif
+                  </span>
+                )}
+                {profile.driver_status === 'pending' && (
+                  <span className="rounded-md bg-[#fff6cf] px-2 py-0.5 text-[10px] font-bold text-[#755800]">
+                    Menunggu approval admin
+                  </span>
+                )}
+              </div>
+              <VerificationBadges profile={profile} compact className="pt-0.5" />
             </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-extrabold text-[#022638]">{profile.full_name}</h2>
-            <p className="text-xs text-slate-500">{profile.email}</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              <span className="rounded-md bg-[#e9eff6] px-2 py-0.5 text-[10px] font-extrabold uppercase text-[#0a3566]">
-                {profile.role}
-              </span>
-              {profile.driver_status === 'approved' && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                  <CheckCircle2 className="h-3 w-3" /> Driver aktif
+
+          {/* 3-Chip Account Readiness Indicator */}
+          <div className="grid grid-cols-3 gap-2 sm:shrink-0">
+            {[
+              { ok: isValidWaPhone(phone), label: 'WhatsApp' },
+              { ok: Boolean(vehicle.trim()), label: 'Kendaraan' },
+              { ok: Boolean(qrisUrl || validDynamic), label: 'QRIS' }
+            ].map((item) => (
+              <div
+                key={item.label}
+                className={`rounded-xl border px-3 py-2 text-center text-[10px] font-extrabold ${
+                  item.ok
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    : 'border-amber-200 bg-[#fffdf2] text-[#755800]'
+                }`}
+              >
+                <div className="flex items-center justify-center gap-1">
+                  <span className={`h-1.5 w-1.5 rounded-full ${item.ok ? 'bg-emerald-500' : 'bg-amber-400'}`} />
+                  <span>{item.label}</span>
+                </div>
+                <span className="mt-0.5 block text-[9px] font-bold opacity-80">
+                  {item.ok ? 'Siap' : 'Lengkapi'}
                 </span>
-              )}
-              {profile.driver_status === 'pending' && (
-                <span className="rounded-md bg-[#fff6cf] px-2 py-0.5 text-[10px] font-bold text-[#755800]">
-                  Menunggu approval admin
-                </span>
-              )}
-            </div>
-            <VerificationBadges profile={profile} compact className="mt-2" />
-            <p className="mt-1.5 text-[11px] text-slate-500">
-              Foto profil opsional — otomatis mengikuti avatar Google, atau upload fotomu sendiri (otomatis dikompres ringan).
-            </p>
+              </div>
+            ))}
           </div>
         </div>
+      </section>
 
-        {/* 2-Tier Verification Info */}
-        <div className="grid gap-2.5 rounded-2xl border border-[#0a3566]/10 bg-[#f5f7fa] p-3.5 sm:grid-cols-2">
-          <div className="flex items-start gap-2">
-            <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
-            <div className="text-[11px] leading-relaxed text-[#333333]">
-              <strong className="text-[#0a3566]">Terverifikasi UNNES</strong>{' '}
-              {badges.isUnnesVerified
-                ? '(Aktif) — Email kampus terverifikasi. Upload QRIS di bawah untuk mengaktifkan mode driver.'
-                : '— Login pakai @students.unnes.ac.id untuk mendapat badge kampus. Untuk jadi driver, wajib upload QRIS.'}
+      {/* Spacious 2-Column Desktop Grid (less scrolling!) */}
+      <div className="grid items-start gap-4 lg:grid-cols-[1.18fr_0.82fr]">
+        {/* Left Column: Main Profile Form + QRIS */}
+        <div className="space-y-4">
+          <div className="surface-card space-y-4 rounded-3xl border border-slate-200/80 bg-white p-5">
+            {/* 2-Tier Verification Info */}
+            <div className="grid gap-2 rounded-2xl border border-[#0a3566]/10 bg-[#f5f7fa] p-3 sm:grid-cols-2">
+              <div className="flex items-start gap-2">
+                <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
+                <div className="text-[11px] leading-relaxed text-[#333333]">
+                  <strong className="text-[#0a3566]">Terverifikasi UNNES</strong>{' '}
+                  {badges.isUnnesVerified ? '(Aktif)' : '— pakai @students.unnes.ac.id.'}
+                </div>
+              </div>
+              <div className="flex items-start gap-2">
+                <Award className="mt-0.5 h-4 w-4 shrink-0 text-[#b78900]" />
+                <div className="text-[11px] leading-relaxed text-[#333333]">
+                  <strong className="text-[#022638]">Rekomendasi Admin</strong>{' '}
+                  {badges.isAdminRecommended ? '(Aktif)' : '— badge prioritas opsional.'}
+                </div>
+              </div>
             </div>
-          </div>
-          <div className="flex items-start gap-2">
-            <Award className="mt-0.5 h-4 w-4 shrink-0 text-[#b78900]" />
-            <div className="text-[11px] leading-relaxed text-[#333333]">
-              <strong className="text-[#022638]">Rekomendasi Admin</strong>{' '}
-              {badges.isAdminRecommended
-                ? '(Aktif) — Akunmu masuk prioritas driver pilihan admin.'
-                : '— Badge lanjutan opsional yang diberikan langsung oleh admin Nesstip.'}
-            </div>
-          </div>
-        </div>
 
-        <form onSubmit={handleSaveProfile} className="space-y-3 border-t border-slate-100 pt-4">
+            <form onSubmit={handleSaveProfile} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block space-y-1">
               <span className="text-xs font-bold text-[#333333]">Nama lengkap</span>
@@ -421,7 +451,10 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
           </div>
         </form>
       </div>
+      </div>
 
+      {/* Right Column: Badge Rekomendasi Admin + Push + Saved Places + Help */}
+      <div className="space-y-4">
       {/* Tier 2 Rekomendasi Admin Request & Progress Tracker */}
       <div className="space-y-4 rounded-3xl border border-[#f7ca14]/80 bg-[#fffdf4] p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -559,6 +592,8 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
           )}
           <CsSupportButton label="Chat CS WA" />
         </div>
+      </div>
+      </div>
       </div>
     </div>
   );
