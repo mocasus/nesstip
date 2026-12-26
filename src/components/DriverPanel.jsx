@@ -624,7 +624,7 @@ export function DriverPanel({
                   {formatCompactRp(d.amount)}
                 </span>
                 <div
-                  className={`w-full max-w-[36px] rounded-t-xl transition-all ${
+                  className={`w-full max-w-[36px] rounded-t-xl transition-[height,background-color] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] ${
                     d.amount > 0
                       ? d.isToday
                         ? 'bg-[#f7ca14]'

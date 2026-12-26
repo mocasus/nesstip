@@ -988,7 +988,7 @@ export function App() {
           </div>
         )}
         {activeTab === 'home' && (
-          <div className="anim-dialog space-y-6">
+          <div className="anim-panel space-y-6">
             {/* Bold UNNES Navy + Gold Command Hero */}
             <section className="surface-card relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#022638_0%,#0a3566_68%,#0d417d_100%)] p-6 text-white sm:p-8">
               <div
@@ -1187,7 +1187,7 @@ export function App() {
                   Belum ada driver terverifikasi. Daftar lewat tab <strong>Profil</strong>.
                 </div>
               ) : (
-                <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="anim-stagger grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {activeDrivers.slice(0, 6).map((d) => {
                     const badges = getDriverBadges(d);
                     const isOnline = Boolean(d.is_effectively_online);
@@ -1196,7 +1196,7 @@ export function App() {
                         key={d.id}
                         type="button"
                         onClick={() => setSelectedDriver(d)}
-                        className={`surface-card card-hover flex min-w-0 flex-col justify-between gap-3 rounded-2xl border bg-white p-4 text-left ${
+                        className={`surface-card anim-card-press flex min-w-0 flex-col justify-between gap-3 rounded-2xl border bg-white p-4 text-left ${
                           badges.isAdminRecommended ? 'border-[#f7ca14]' : 'border-slate-200/80'
                         }`}
                       >
@@ -1251,7 +1251,7 @@ export function App() {
         )}
 
         {activeTab === 'orders' && (
-          <div className="anim-dialog space-y-4">
+          <div className="anim-panel space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-extrabold text-[#022638]">Pesanan saya ({myOrders.length})</h2>
               <button

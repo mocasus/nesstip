@@ -111,7 +111,7 @@ export function Navbar({ profile, activeTab, onTabChange, onOpenQna, onSignOut, 
                     <span>{item.label}</span>
                   </span>
                   {item.badge > 0 && (
-                    <span className="num rounded-full bg-[#f7ca14] px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-[#022638]">
+                    <span className="anim-badge-pop num rounded-full bg-[#f7ca14] px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-[#022638]">
                       {item.badge}
                     </span>
                   )}
@@ -311,7 +311,7 @@ export function Navbar({ profile, activeTab, onTabChange, onOpenQna, onSignOut, 
             role="dialog"
             aria-modal="true"
             aria-label="Menu navigasi Nesstip"
-            className="flex h-full w-72 max-w-[85vw] flex-col bg-white shadow-2xl pb-[env(safe-area-inset-bottom)]"
+            className="anim-slide-drawer flex h-full w-72 max-w-[85vw] flex-col bg-white shadow-2xl pb-[env(safe-area-inset-bottom)]"
           >
             <div className="flex h-14 shrink-0 items-center justify-between border-b border-slate-100 px-4">
               <span className="text-sm font-extrabold text-[#022638]">Menu Nesstip</span>
@@ -483,7 +483,7 @@ export function Navbar({ profile, activeTab, onTabChange, onOpenQna, onSignOut, 
                 </span>
                 <span>{item.label}</span>
                 {item.badge > 0 && (
-                  <span className="absolute right-[22%] top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f7ca14] px-1 text-[9px] font-extrabold text-[#022638]">
+                  <span className="anim-badge-pop absolute right-[22%] top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f7ca14] px-1 text-[9px] font-extrabold text-[#022638]">
                     {item.badge}
                   </span>
                 )}

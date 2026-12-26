@@ -12,9 +12,15 @@
 }
 
 :root {
+  /* Animate UI motion tokens (tokens.md) */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-soft: cubic-bezier(0.215, 0.61, 0.355, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-drawer: cubic-bezier(0.34, 1.2, 0.64, 1);
+  --ease-color: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-away: cubic-bezier(0.33, 0.17, 0.67, 0.5);
+  --scale-press: 0.97;
+  --scale-choice: 0.985;
 }
 
 @layer base {
@@ -103,14 +109,16 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Purposeful GPU-only UI transitions (transform & opacity) */
+/* Purposeful GPU-only UI transitions (transform, opacity & light blur — Animate UI rules) */
 @keyframes dialogIn {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.96);
+    filter: blur(4px);
+    transform: translateY(10px) scale(0.95);
   }
   to {
     opacity: 1;
+    filter: blur(0px);
     transform: translateY(0) scale(1);
   }
 }
@@ -118,11 +126,48 @@
 @keyframes sheetIn {
   from {
     opacity: 0;
-    transform: translateY(28px);
+    transform: translateY(24px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes drawerInRight {
+  from {
+    opacity: 0.85;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes panelIn {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateY(0);
+  }
+}
+
+@keyframes badgePop {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    transform: scale(0.82);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: scale(1);
   }
 }
 
@@ -137,34 +182,83 @@
 }
 
 .anim-fade {
-  animation: fadeIn 180ms var(--ease-out) both;
+  animation: fadeIn 190ms var(--ease-soft) both;
 }
 
 .anim-dialog {
-  animation: dialogIn 240ms var(--ease-out) backwards;
+  animation: dialogIn 280ms var(--ease-out) backwards;
 }
+
+.anim-panel {
+  animation: panelIn 280ms var(--ease-soft) backwards;
+}
+
+.anim-slide-drawer {
+  animation: drawerInRight 360ms var(--ease-drawer) both;
+}
+
+.anim-badge-pop {
+  animation: badgePop 260ms var(--ease-drawer) both;
+}
+
+/* Gentle stagger for card grids (capped at 6 children so lists never lag) */
+.anim-stagger > * {
+  animation: panelIn 300ms var(--ease-out) backwards;
+}
+.anim-stagger > *:nth-child(2) { animation-delay: 40ms; }
+.anim-stagger > *:nth-child(3) { animation-delay: 80ms; }
+.anim-stagger > *:nth-child(4) { animation-delay: 120ms; }
+.anim-stagger > *:nth-child(5) { animation-delay: 160ms; }
+.anim-stagger > *:nth-child(n+6) { animation-delay: 200ms; }
 
 @media (max-width: 639px) {
   .anim-dialog {
-    animation: sheetIn 280ms var(--ease-drawer) backwards;
+    animation: sheetIn 300ms var(--ease-drawer) backwards;
   }
 }
 
 .anim-press {
-  transition: transform 120ms var(--ease-out), background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+  transition:
+    transform 120ms var(--ease-out),
+    background-color 160ms var(--ease-color),
+    border-color 160ms var(--ease-color),
+    box-shadow 180ms var(--ease-color),
+    color 150ms var(--ease-color);
 }
 
 .anim-press:active {
-  transform: scale(0.97);
+  transform: scale(var(--scale-press));
+}
+
+.anim-card-press {
+  transition:
+    transform 180ms var(--ease-out),
+    background-color 160ms var(--ease-color),
+    border-color 160ms var(--ease-color),
+    box-shadow 200ms var(--ease-color);
+}
+
+.anim-card-press:active {
+  transform: scale(var(--scale-choice));
 }
 
 @media (hover: hover) and (pointer: fine) {
   .card-hover {
-    transition: transform 180ms var(--ease-out), border-color 160ms var(--ease-out), box-shadow 180ms var(--ease-out);
+    transition:
+      transform 200ms var(--ease-out),
+      border-color 180ms var(--ease-color),
+      box-shadow 220ms var(--ease-color);
   }
   .card-hover:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 10px 26px -16px rgba(2, 38, 56, 0.28);
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px -16px rgba(2, 38, 56, 0.28);
+  }
+  .anim-card-press:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px -16px rgba(2, 38, 56, 0.26);
+  }
+  .anim-card-press:active {
+    transform: scale(var(--scale-choice));
   }
 }
 
@@ -249,10 +343,12 @@
 @keyframes toastIn {
   from {
     opacity: 0;
-    transform: translateY(-14px) scale(0.96);
+    filter: blur(4px);
+    transform: translateY(-12px) scale(0.96);
   }
   to {
     opacity: 1;
+    filter: blur(0px);
     transform: translateY(0) scale(1);
   }
 }
@@ -381,12 +477,18 @@
 
 @media (prefers-reduced-motion: reduce) {
   .anim-dialog,
+  .anim-panel,
+  .anim-slide-drawer,
+  .anim-badge-pop,
   .anim-fade,
   .nesstip-toast,
   .anim-pop-check,
-  .anim-msg {
+  .anim-msg,
+  .anim-stagger > * {
     animation-name: fadeIn !important;
     animation-duration: 150ms !important;
+    animation-delay: 0ms !important;
+    filter: none !important;
   }
   .toast-progress,
   .confetti-piece,
@@ -404,6 +506,7 @@
     transition: none !important;
   }
   .anim-press,
+  .anim-card-press,
   .card-hover {
     transition-property: background-color, border-color, color, opacity !important;
   }

@@ -260,7 +260,7 @@ export function LobbyFeed({
                   type="button"
                   onClick={() => scrollToSlide(idx)}
                   aria-label={`Lihat info ${idx + 1}`}
-                  className={`h-1.5 rounded-full transition-all duration-200 ${
+                  className={`h-1.5 rounded-full transition-[width,background-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
                     idx === activeSlide
                       ? 'w-6 bg-[#0a3566]'
                       : 'w-1.5 bg-slate-300 hover:bg-slate-400'

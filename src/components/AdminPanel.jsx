@@ -383,6 +383,7 @@ export function AdminPanel({
         })}
       </div>
 
+      <div key={tab} className="anim-panel min-w-0">
       {/* DRIVERS TAB (compact toolbar + zero excessive scrolling) */}
       {tab === 'drivers' && (
         <div className="space-y-4">
@@ -860,7 +861,7 @@ export function AdminPanel({
                     </span>
                   </div>
                   {savedZoneId === z.id && (
-                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                    <span className="anim-badge-pop inline-flex shrink-0 items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                       <Check className="h-3 w-3" /> Tersimpan
                     </span>
                   )}
@@ -932,7 +933,7 @@ export function AdminPanel({
                     </td>
                     <td className="px-4 py-2 text-center">
                       {savedZoneId === z.id ? (
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                        <span className="anim-badge-pop inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                           <Check className="h-3 w-3" /> OK
                         </span>
                       ) : (
@@ -1962,6 +1963,7 @@ export function AdminPanel({
           </div>
         </div>
       )}
+      </div>
 
       <ActionConfirmDialog
         open={Boolean(suspendTarget)}
