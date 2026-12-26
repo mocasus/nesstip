@@ -12,7 +12,8 @@ import {
   Clock,
   MapPin,
   Power,
-  ShoppingBag
+  ShoppingBag,
+  X
 } from 'lucide-react';
 import {
   fmtDateRelative,
@@ -43,6 +44,8 @@ export function DriverPanel({
   soundEnabled = true,
   penaltyLeftMs = 0,
   onToggleSound,
+  onDismissTakenOrder,
+  onClearTakenOrders,
   onSelectOrder,
   onAcceptOrder,
   onRequireWa,
@@ -71,44 +74,16 @@ export function DriverPanel({
       (filter === 'all' || o.service_type === filter)
   );
 
-  // Merge orders in state taken by other drivers with persisted 15-min notices
-  const takenByOthers = (() => {
-    const byId = new Map();
-    for (const o of orders) {
-      if (
-        o?.id &&
-        o.driver_id &&
-        o.driver_id !== profile.id &&
-        o.customer_id !== profile.id &&
-        o.status !== 'open' &&
-        o.status !== 'cancelled' &&
-        (filter === 'all' || o.service_type === filter)
-      ) {
-        const ts = new Date(o.updated_at || o.created_at || 0).getTime();
-        if (Number.isFinite(ts) && nowTick - ts <= TAKEN_NOTICE_TTL_MS) {
-          byId.set(o.id, {
-            id: o.id,
-            service_type: o.service_type,
-            pickup_detail: o.pickup_detail,
-            dropoff_detail: o.dropoff_detail,
-            driver_name: o.driver_name || 'Driver lain',
-            service_fee: o.service_fee,
-            taken_at: ts
-          });
-        }
-      }
-    }
-    for (const notice of recentlyTakenOrders) {
-      if (!notice?.id || byId.has(notice.id)) continue;
-      if (notice.driver_id === profile.id || notice.customer_id === profile.id) continue;
-      if (filter !== 'all' && notice.service_type !== filter) continue;
+  // Purely driven by immutable `taken_at` entries in recentlyTakenOrders (never flickers or resets on later order updates)
+  const takenByOthers = recentlyTakenOrders
+    .filter((notice) => {
+      if (!notice?.id) return false;
+      if (notice.driver_id === profile.id || notice.customer_id === profile.id) return false;
+      if (filter !== 'all' && notice.service_type !== filter) return false;
       const ts = Number(notice.taken_at || 0);
-      if (Number.isFinite(ts) && nowTick - ts <= TAKEN_NOTICE_TTL_MS) {
-        byId.set(notice.id, notice);
-      }
-    }
-    return [...byId.values()].sort((a, b) => b.taken_at - a.taken_at);
-  })();
+      return Number.isFinite(ts) && ts > 0 && nowTick - ts <= TAKEN_NOTICE_TTL_MS;
+    })
+    .sort((a, b) => Number(b.taken_at) - Number(a.taken_at));
 
   const myJobs = orders.filter(
     (o) => o.driver_id === profile.id && o.status !== 'completed' && o.status !== 'cancelled'
@@ -279,8 +254,8 @@ export function DriverPanel({
           </button>
         </div>
 
-        {/* Compact Utility Row */}
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3.5">
+        {/* Perfectly Aligned Uniform Utility Row */}
+        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-200/70 pt-3.5 sm:grid-cols-3">
           {onToggleSound && (
             <button
               type="button"
@@ -289,24 +264,25 @@ export function DriverPanel({
                 onToggleSound(next);
                 if (next) playOrderChime();
               }}
-              className={`anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${
+              className={`anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold ${
                 soundEnabled
                   ? 'border-[#0a3566]/20 bg-white text-[#0a3566]'
                   : 'border-slate-200 bg-slate-50 text-slate-500'
               }`}
             >
-              {soundEnabled ? <Bell className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
+              {soundEnabled ? <Bell className="h-3.5 w-3.5 shrink-0" /> : <BellOff className="h-3.5 w-3.5 shrink-0" />}
               <span>{soundEnabled ? 'Suara Aktif' : 'Suara Mati'}</span>
             </button>
           )}
-          <PushToggleButton userId={profile.id} compact onToast={onToast} />
+          <PushToggleButton userId={profile.id} compact className="w-full" onToast={onToast} />
           {onCreateOrder && (
             <button
               type="button"
               onClick={() => onCreateOrder('anjem')}
-              className="anim-press ml-auto inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#f7ca14] px-3.5 text-xs font-extrabold text-[#022638] hover:bg-[#f8ce31]"
+              className="anim-press col-span-2 inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#f7ca14] px-3 text-xs font-extrabold text-[#022638] hover:bg-[#f8ce31] sm:col-span-1"
             >
-              <ShoppingBag className="h-3.5 w-3.5" /> Pesan juga
+              <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+              <span>Pesan juga</span>
             </button>
           )}
         </div>
@@ -535,9 +511,20 @@ export function DriverPanel({
                     <Clock className="h-4 w-4 shrink-0 text-amber-600" />
                     <span className="truncate">Baru diambil driver lain</span>
                   </div>
-                  <span className="num shrink-0 rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[10px] font-bold text-[#755800]">
-                    {takenByOthers.length} order · 15 mnt
-                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="num rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[10px] font-bold text-[#755800]">
+                      {takenByOthers.length} · 15 mnt
+                    </span>
+                    {onClearTakenOrders && (
+                      <button
+                        type="button"
+                        onClick={onClearTakenOrders}
+                        className="rounded-full border border-amber-200 bg-white px-2.5 py-0.5 text-[10px] font-bold text-[#755800] hover:bg-amber-50"
+                      >
+                        Bersihkan
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid min-w-0 grid-cols-1 gap-2.5 md:grid-cols-2">
@@ -563,9 +550,22 @@ export function DriverPanel({
                               Sudah diambil
                             </span>
                           </div>
-                          <span className="num shrink-0 text-[11px] font-bold text-slate-400">
-                            ~{fmtRp(o.service_fee)}
-                          </span>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <span className="num text-[11px] font-bold text-slate-400">
+                              ~{fmtRp(o.service_fee)}
+                            </span>
+                            {onDismissTakenOrder && (
+                              <button
+                                type="button"
+                                onClick={() => onDismissTakenOrder(o.id)}
+                                title="Tutup notifikasi ini"
+                                aria-label="Tutup notifikasi order sudah diambil"
+                                className="flex h-6 w-6 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         <p className="break-words text-xs font-bold leading-snug text-[#022638]/75 line-through decoration-slate-300">

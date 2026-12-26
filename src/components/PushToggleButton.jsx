@@ -11,7 +11,7 @@ import {
   isPushPrefEnabled
 } from '../lib/push';
 
-export function PushToggleButton({ userId, compact = false, onToast }) {
+export function PushToggleButton({ userId, compact = false, className = '', onToast }) {
   const [perm, setPerm] = useState(() => getNotificationPermission());
   const [prefOn, setPrefOn] = useState(() => isPushPrefEnabled());
   const [hasSub, setHasSub] = useState(false);
@@ -65,13 +65,13 @@ export function PushToggleButton({ userId, compact = false, onToast }) {
                 ? 'Matikan notifikasi HP'
                 : 'Aktifkan notifikasi HP (PWA)'
         }
-        className={`anim-press inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold disabled:opacity-55 ${
+        className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold disabled:opacity-55 ${
           isActive
             ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
             : perm === 'denied'
               ? 'border-rose-200 bg-rose-50 text-rose-700'
-              : 'border-[#0a3566]/25 bg-white text-[#0a3566] hover:bg-[#e9eff6]'
-        }`}
+              : 'border-[#0a3566]/20 bg-white text-[#0a3566] hover:bg-[#e9eff6]'
+        } ${className}`}
       >
         {isActive ? (
           <BellRing className="h-3.5 w-3.5 text-emerald-600" />

@@ -121,6 +121,7 @@ export function App() {
     }
   });
   const [waGate, setWaGate] = useState({ open: false, context: 'general' });
+  const dismissedTakenIdsRef = useRef(new Set());
   const waGateActionRef = useRef(null);
   const autoPromptedWaRef = useRef(null);
   const recentSeenRef = useRef({});
@@ -288,27 +289,30 @@ export function App() {
           // Notify driver if an open order they're looking at was just taken by someone else or cancelled
           if (payload.eventType === 'UPDATE' && prevOrder?.status === 'open' && isDriver && row.customer_id !== me.id) {
             if (row.driver_id && row.driver_id !== me.id && (viewingThis || me.is_online !== false)) {
-              const takenNotice = {
-                id: row.id,
-                service_type: row.service_type,
-                pickup_detail: row.pickup_detail,
-                dropoff_detail: row.dropoff_detail,
-                driver_id: row.driver_id,
-                driver_name: row.driver_name || 'Driver lain',
-                customer_id: row.customer_id,
-                service_fee: row.service_fee,
-                taken_at: Date.now()
-              };
-              setRecentlyTakenOrders((prevList) => {
-                const now = Date.now();
-                const next = [takenNotice, ...prevList.filter((x) => x.id !== row.id && now - Number(x.taken_at || 0) <= 15 * 60 * 1000)].slice(0, 12);
-                try {
-                  sessionStorage.setItem('nesstip_recently_taken_orders', JSON.stringify(next));
-                } catch {
-                  // ignore storage errors
-                }
-                return next;
-              });
+              if (!dismissedTakenIdsRef.current.has(row.id)) {
+                const takenNotice = {
+                  id: row.id,
+                  service_type: row.service_type,
+                  pickup_detail: row.pickup_detail,
+                  dropoff_detail: row.dropoff_detail,
+                  driver_id: row.driver_id,
+                  driver_name: row.driver_name || 'Driver lain',
+                  customer_id: row.customer_id,
+                  service_fee: row.service_fee,
+                  taken_at: Date.now()
+                };
+                setRecentlyTakenOrders((prevList) => {
+                  if (prevList.some((x) => x.id === row.id)) return prevList;
+                  const now = Date.now();
+                  const next = [takenNotice, ...prevList.filter((x) => now - Number(x.taken_at || 0) <= 15 * 60 * 1000)].slice(0, 12);
+                  try {
+                    sessionStorage.setItem('nesstip_recently_taken_orders', JSON.stringify(next));
+                  } catch {
+                    // ignore storage errors
+                  }
+                  return next;
+                });
+              }
               showToast(
                 `Yah, kalah cepat! Order "${row.pickup_detail} → ${row.dropoff_detail}" sudah diambil driver lain.`,
                 'warning'
@@ -655,6 +659,53 @@ export function App() {
     return () => clearInterval(t);
   }, [profile?.id, profile?.cancel_cooldown_until, profile?.cancel_penalty_count]);
 
+  // Auto-prune expired 15-min "taken by other driver" notices cleanly
+  useEffect(() => {
+    const prune = () => {
+      const now = Date.now();
+      setRecentlyTakenOrders((prev) => {
+        const next = prev.filter((x) => x?.id && now - Number(x.taken_at || 0) <= 15 * 60 * 1000);
+        if (next.length === prev.length) return prev;
+        try {
+          sessionStorage.setItem('nesstip_recently_taken_orders', JSON.stringify(next));
+        } catch {
+          // ignore storage errors
+        }
+        return next;
+      });
+    };
+    prune();
+    const timer = setInterval(prune, 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const handleDismissTakenOrder = useCallback((orderId) => {
+    dismissedTakenIdsRef.current.add(orderId);
+    setRecentlyTakenOrders((prev) => {
+      const next = prev.filter((x) => x.id !== orderId);
+      try {
+        sessionStorage.setItem('nesstip_recently_taken_orders', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const handleClearTakenOrders = useCallback(() => {
+    setRecentlyTakenOrders((prev) => {
+      for (const x of prev) {
+        if (x?.id) dismissedTakenIdsRef.current.add(x.id);
+      }
+      try {
+        sessionStorage.setItem('nesstip_recently_taken_orders', '[]');
+      } catch {
+        // ignore storage errors
+      }
+      return [];
+    });
+  }, []);
+
   const handleToggleFavoriteDriver = useCallback(async (driverId, driverName) => {
     if (!profile?.id || !driverId) return;
     const isFav = favoriteDriverIds.includes(driverId);
@@ -964,38 +1015,44 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => openCreateWithCheck('anjem')}
-                    className="anim-press inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#f7ca14] px-3.5 text-xs font-extrabold text-[#022638] hover:bg-[#f8ce31] sm:px-4 sm:text-sm"
+                    className="anim-press inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-[#f7ca14] px-5 text-sm font-extrabold text-[#022638] shadow-md shadow-black/15 hover:bg-[#f8ce31]"
                   >
                     <Bike className="h-4 w-4 shrink-0" />
                     <span>Anjem</span>
-                    <span className="num rounded-md bg-[#022638]/12 px-1.5 py-0.5 text-[10px] font-bold">7rb</span>
+                    <span className="num rounded-md bg-[#022638]/12 px-1.5 py-0.5 text-[10px] font-bold">~7rb</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => openCreateWithCheck('jastip')}
-                    className="anim-press inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-white px-3.5 text-xs font-extrabold text-[#022638] hover:bg-blue-50 sm:px-4 sm:text-sm"
+                    className="anim-press inline-flex h-12 items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-white px-5 text-sm font-extrabold text-[#022638] shadow-md shadow-black/10 hover:bg-blue-50"
                   >
                     <ShoppingBag className="h-4 w-4 shrink-0 text-[#b78900]" />
                     <span>Jastip</span>
-                    <span className="num rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">6rb</span>
+                    <span className="num rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">~6rb</span>
                   </button>
                 </div>
               </div>
             </section>
 
-            {/* Campus Map + Active Order / Quick Access */}
+            {/* Campus Events Carousel */}
             {activeAnnouncements.length > 0 && (
               <LobbyFeed announcements={activeAnnouncements} compact />
             )}
 
-            <section className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
-              <div className="surface-card space-y-3 rounded-3xl border border-slate-200/80 bg-white p-4">
-                <div className="flex items-center justify-between px-1">
-                  <h2 className="text-sm font-extrabold text-[#022638]">Peta area UNNES</h2>
+            {/* Balanced 2-Col Bento: Campus Map + Recent Orders */}
+            <section className="grid min-w-0 gap-5 lg:grid-cols-[1.1fr_0.9fr]">
+              <div className="surface-card flex min-w-0 flex-col gap-3 rounded-3xl border border-slate-200/80 bg-white p-4">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div>
+                    <h2 className="text-sm font-extrabold text-[#022638]">Peta area UNNES</h2>
+                    <p className="text-[11px] text-slate-500">
+                      {activeOrder ? 'Rute pesanan aktif kamu' : 'Sekaran, Banaran, Patemon & Kampus'}
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={() => openCreateWithCheck('anjem')}
-                    className="text-xs font-bold text-[#0a3566] hover:underline"
+                    className="anim-press rounded-xl bg-[#eef3f8] px-3 py-1.5 text-xs font-bold text-[#0a3566] hover:bg-[#dce6f2]"
                   >
                     Pilih titik
                   </button>
@@ -1004,144 +1061,186 @@ export function App() {
                   pickup={activeOrder?.pickup_lat ? { lat: Number(activeOrder.pickup_lat), lng: Number(activeOrder.pickup_lng), label: activeOrder.pickup_detail } : UNNES_SPOTS[1]}
                   dropoff={activeOrder?.dropoff_lat ? { lat: Number(activeOrder.dropoff_lat), lng: Number(activeOrder.dropoff_lng), label: activeOrder.dropoff_detail } : UNNES_SPOTS[7]}
                   readOnly
-                  height={230}
+                  height={240}
                 />
               </div>
 
-              <div className="space-y-4">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
+              <div className="surface-card flex min-w-0 flex-col gap-3 rounded-3xl border border-slate-200/80 bg-white p-4">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div>
                     <h2 className="text-sm font-extrabold text-[#022638]">Pesanan terbaru</h2>
+                    <p className="text-[11px] text-slate-500">{myOrders.length} riwayat tersimpan</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('orders')}
+                    className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold text-[#0a3566] hover:bg-[#eef3f8]"
+                  >
+                    Semua <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {myOrders.length === 0 ? (
+                  <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-[#f8fafc] p-6 text-center text-xs text-slate-500">
+                    <ClipboardList className="mb-2 h-7 w-7 text-slate-300" />
+                    <p className="font-bold text-[#022638]">Belum ada pesanan</p>
+                    <p className="mt-0.5 text-[11px]">Mulai pesan anjem atau jastip pertamamu.</p>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('orders')}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[#0a3566]"
+                      onClick={() => openCreateWithCheck('anjem')}
+                      className="anim-press mt-3 inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14]"
                     >
-                      Semua <ArrowRight className="h-3.5 w-3.5" />
+                      + Buat pesanan
                     </button>
                   </div>
-
-                  {myOrders.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
-                      <ClipboardList className="mx-auto mb-1.5 h-6 w-6 text-slate-300" />
-                      Belum ada pesanan. Tekan <strong>Pesan anjem</strong> atau <strong>Pesan jastip</strong> di atas.
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {myOrders.slice(0, 2).map((o) => {
-                        const st = ORDER_STATUS_META[o.status] || ORDER_STATUS_META.open;
-                        const pm = PAYMENT_STATUS_META[o.payment_status] || PAYMENT_STATUS_META.unpaid;
-                        return (
-                          <button
-                            key={o.id}
-                            type="button"
-                            onClick={() => setSelectedOrderId(o.id)}
-                            className="card-hover flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left"
-                          >
-                            <div className="min-w-0 space-y-1">
-                              <div className="flex flex-wrap gap-1.5">
-                                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${st.color}`}>{st.short}</span>
-                                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${pm.color}`}>{pm.label}</span>
-                              </div>
-                              <p className="truncate text-sm font-extrabold text-[#022638]">{o.pickup_detail} → {o.dropoff_detail}</p>
-                              <p className="text-[11px] text-slate-500">{fmtDateRelative(o.created_at)}</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {myOrders.slice(0, 3).map((o) => {
+                      const st = ORDER_STATUS_META[o.status] || ORDER_STATUS_META.open;
+                      const pm = PAYMENT_STATUS_META[o.payment_status] || PAYMENT_STATUS_META.unpaid;
+                      return (
+                        <button
+                          key={o.id}
+                          type="button"
+                          onClick={() => setSelectedOrderId(o.id)}
+                          className="card-hover flex w-full min-w-0 flex-col gap-2 overflow-hidden rounded-2xl border border-slate-200/80 bg-[#f8fafc] p-3.5 text-left hover:bg-white"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${st.color}`}>{st.short}</span>
+                              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${pm.color}`}>{pm.label}</span>
                             </div>
-                            <span className="num shrink-0 text-sm font-extrabold text-[#0a3566]">{fmtRp(o.total_price)}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {/* Favorite Drivers (if saved) */}
-                {favoriteDriverIds.length > 0 && (
-                  <div className="space-y-2">
-                    <h2 className="text-sm font-extrabold text-[#022638]">Driver favorit kamu</h2>
-                    <div className="flex flex-wrap gap-2">
-                      {favoriteDriverIds
-                        .map((id) => activeDrivers.find((d) => d.id === id) || profiles.find((p) => p.id === id))
-                        .filter(Boolean)
-                        .map((d) => (
-                          <button
-                            key={d.id}
-                            type="button"
-                            onClick={() => openCreateWithCheck('anjem')}
-                            className="anim-press inline-flex items-center gap-2 rounded-full border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-bold text-[#022638] hover:bg-rose-100"
-                          >
-                            <span className={`h-2 w-2 rounded-full ${d.is_online !== false ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                            <span>{formatDisplayName(d.full_name)}</span>
-                            <span className="text-[10px] font-extrabold text-[#0a3566]">Pesan</span>
-                          </button>
-                        ))}
-                    </div>
+                            <span className="num shrink-0 text-sm font-extrabold text-[#0a3566]">~{fmtRp(o.total_price)}</span>
+                          </div>
+                          <div className="relative pl-4 text-xs">
+                            <span className="absolute bottom-1.5 left-[4px] top-2 border-l border-dashed border-slate-300" aria-hidden="true" />
+                            <p className="relative truncate font-extrabold text-[#022638]">
+                              <span className="absolute -left-4 top-1 h-2 w-2 rounded-full bg-[#0a3566]" aria-hidden="true" />
+                              {o.pickup_detail}
+                            </p>
+                            <p className="relative mt-0.5 truncate font-semibold text-slate-600">
+                              <span className="absolute -left-4 top-1 h-2 w-2 rounded-full bg-[#f7ca14]" aria-hidden="true" />
+                              {o.dropoff_detail}
+                            </p>
+                          </div>
+                          <div className="text-[10px] font-medium text-slate-400">
+                            {fmtDateRelative(o.created_at)}
+                            {o.driver_name ? ` · ${formatDisplayName(o.driver_name)}` : ''}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
+              </div>
+            </section>
 
-                {/* Verified Drivers */}
-                <div className="space-y-2.5">
-                  <h2 className="text-sm font-extrabold text-[#022638]">Driver aktif</h2>
-                  {activeDrivers.length === 0 ? (
-                    <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-500">
-                      Belum ada driver terverifikasi. Daftar lewat tab <strong>Profil</strong>.
-                    </div>
-                  ) : (
-                    activeDrivers.slice(0, 3).map((d) => {
-                      const badges = getDriverBadges(d);
-                      const isOnline = Boolean(d.is_effectively_online);
-                      return (
-                        <div
-                          key={d.id}
-                          className={`flex items-center justify-between gap-3 rounded-2xl border bg-white p-3 ${
-                            badges.isAdminRecommended ? 'border-[#f7ca14]' : 'border-slate-200'
-                          }`}
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]">
-                              {d.avatar_url ? (
-                                <img
-                                  src={d.avatar_url}
-                                  alt={d.full_name}
-                                  referrerPolicy="no-referrer"
-                                  className="h-full w-full rounded-xl object-cover"
-                                />
-                              ) : (
-                                (d.full_name || 'D').charAt(0).toUpperCase()
-                              )}
-                              <span
-                                title={isOnline ? 'Online' : 'Offline'}
-                                className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white ${
-                                  isOnline ? 'bg-emerald-500' : 'bg-slate-400'
-                                }`}
+            {/* Favorite Drivers Strip */}
+            {favoriteDriverIds.length > 0 && (
+              <section className="space-y-2.5">
+                <h2 className="text-sm font-extrabold text-[#022638]">Driver favorit kamu</h2>
+                <div className="flex flex-wrap gap-2">
+                  {favoriteDriverIds
+                    .map((id) => activeDrivers.find((d) => d.id === id) || profiles.find((p) => p.id === id))
+                    .filter(Boolean)
+                    .map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => openCreateWithCheck('anjem')}
+                        className="anim-press inline-flex items-center gap-2 rounded-full border border-rose-200 bg-rose-50/70 px-3.5 py-1.5 text-xs font-bold text-[#022638] hover:bg-rose-100"
+                      >
+                        <span className={`h-2 w-2 rounded-full ${d.is_online !== false ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                        <span>{formatDisplayName(d.full_name)}</span>
+                        <span className="text-[10px] font-extrabold text-[#0a3566]">Pesan</span>
+                      </button>
+                    ))}
+                </div>
+              </section>
+            )}
+
+            {/* Full-Width Drivers Grid (roomy, balanced cards) */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold tracking-tight text-[#022638]">Driver &amp; jastiper aktif</h2>
+                  <p className="text-xs text-slate-500">
+                    {activeDrivers.filter((d) => d.is_effectively_online).length} sedang online dari {activeDrivers.length} driver terdaftar
+                  </p>
+                </div>
+                {profile.driver_status !== 'approved' && profile.role !== 'admin' && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('profile')}
+                    className="anim-press rounded-xl border border-[#0a3566]/20 bg-white px-3.5 py-1.5 text-xs font-bold text-[#0a3566] hover:bg-[#eef3f8]"
+                  >
+                    Daftar driver
+                  </button>
+                )}
+              </div>
+
+              {activeDrivers.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
+                  Belum ada driver terverifikasi. Daftar lewat tab <strong>Profil</strong>.
+                </div>
+              ) : (
+                <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {activeDrivers.slice(0, 6).map((d) => {
+                    const badges = getDriverBadges(d);
+                    const isOnline = Boolean(d.is_effectively_online);
+                    return (
+                      <div
+                        key={d.id}
+                        className={`surface-card card-hover flex min-w-0 flex-col justify-between gap-3 rounded-2xl border bg-white p-4 ${
+                          badges.isAdminRecommended ? 'border-[#f7ca14]' : 'border-slate-200/80'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-sm font-extrabold text-[#f7ca14]">
+                            {d.avatar_url ? (
+                              <img
+                                src={d.avatar_url}
+                                alt={d.full_name}
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full rounded-xl object-cover"
                               />
-                            </div>
-                            <div className="min-w-0 space-y-0.5">
-                              <div className="flex items-center gap-1 truncate text-xs font-bold text-[#022638]">
-                                {formatDisplayName(d.full_name)}
-                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
-                              </div>
-                              <p className="truncate text-[11px] text-slate-500">{d.vehicle_info || 'Driver UNNES'}</p>
-                              <VerificationBadges profile={d} completedCount={d.completed_count || 0} compact />
-                            </div>
+                            ) : (
+                              (d.full_name || 'D').charAt(0).toUpperCase()
+                            )}
+                            <span
+                              title={isOnline ? 'Online' : 'Offline'}
+                              className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white ${
+                                isOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                              }`}
+                            />
                           </div>
-                          <div className="shrink-0 text-right">
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#fff6cf] px-2 py-0.5 text-[11px] font-bold text-[#755800]">
-                              <Star className="h-3 w-3 fill-[#f7ca14] text-[#d4a400]" />
-                              {Number(d.rating_avg || 5).toFixed(1)}
-                              {Number(d.rating_count || 0) > 0 && (
-                                <span className="font-medium text-[#755800]/75">({d.rating_count})</span>
-                              )}
-                            </span>
-                            <div className="num mt-0.5 text-[10px] font-semibold text-slate-500">
-                              {d.completed_count || 0} selesai
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center gap-1 truncate text-sm font-extrabold text-[#022638]">
+                              <span className="truncate">{formatDisplayName(d.full_name)}</span>
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
                             </div>
+                            <p className="truncate text-[11px] text-slate-500">{d.vehicle_info || 'Driver UNNES'}</p>
+                            <VerificationBadges profile={d} completedCount={d.completed_count || 0} compact />
                           </div>
                         </div>
-                      );
-                    })
-                  )}
+
+                        <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px]">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#fff6cf] px-2 py-0.5 font-bold text-[#755800]">
+                            <Star className="h-3 w-3 fill-[#f7ca14] text-[#d4a400]" />
+                            <span className="num">{Number(d.rating_avg || 5).toFixed(1)}</span>
+                            {Number(d.rating_count || 0) > 0 && (
+                              <span className="font-medium text-[#755800]/75">({d.rating_count})</span>
+                            )}
+                          </span>
+                          <span className="num font-semibold text-slate-500">
+                            {d.completed_count || 0} selesai
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
+              )}
             </section>
           </div>
         )}
@@ -1241,6 +1340,8 @@ export function App() {
             soundEnabled={soundEnabled}
             penaltyLeftMs={penaltyLeftMs}
             onToggleSound={handleToggleSound}
+            onDismissTakenOrder={handleDismissTakenOrder}
+            onClearTakenOrders={handleClearTakenOrders}
             onSelectOrder={(o) => setSelectedOrderId(o.id)}
             onAcceptOrder={handleAcceptOrder}
             onRequireWa={openWaGate}
