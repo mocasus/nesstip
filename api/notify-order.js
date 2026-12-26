@@ -28,6 +28,26 @@ function normalizeIdPhone(raw) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function isOrderStillOpen(supabaseUrl, serviceKey, orderId) {
+  try {
+    const r = await fetch(
+      `${supabaseUrl}/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=id,status,driver_id&limit=1`,
+      {
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`
+        }
+      }
+    );
+    if (!r.ok) return true; // jangan salah batalkan jika check DB transient gagal
+    const [row] = (await r.json()) || [];
+    if (!row) return false;
+    return row.status === 'open' && !row.driver_id;
+  } catch {
+    return true;
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -77,7 +97,7 @@ export default async function handler(req, res) {
   try {
     // Verifikasi order benar-benar ada & masih terbuka di database (cegah spam/spoof payload)
     const orderRes = await fetch(
-      `${supabaseUrl}/rest/v1/orders?id=eq.${encodeURIComponent(order.id)}&status=eq.open&select=id,customer_id,customer_name,service_type,pickup_detail,dropoff_detail,item_notes,distance_km,payment_method,total_price,service_fee&limit=1`,
+      `${supabaseUrl}/rest/v1/orders?id=eq.${encodeURIComponent(order.id)}&status=eq.open&driver_id=is.null&select=id,customer_id,customer_name,service_type,pickup_detail,dropoff_detail,item_notes,distance_km,payment_method,total_price,service_fee,created_at,scheduled_at&limit=1`,
       {
         headers: {
           apikey: serviceKey,
@@ -90,7 +110,13 @@ export default async function handler(req, res) {
     }
     const [verifiedOrder] = (await orderRes.json()) || [];
     if (!verifiedOrder) {
-      return res.status(404).json({ error: 'Order tidak ditemukan atau sudah tidak terbuka.' });
+      return res.status(200).json({ skipped: true, reason: 'Order sudah diambil, dibatalkan, atau tidak ditemukan.' });
+    }
+
+    // Skip order yang sudah kedaluwarsa (> 24 jam tanpa driver)
+    const refTime = new Date(verifiedOrder.scheduled_at || verifiedOrder.created_at || Date.now()).getTime();
+    if (Number.isFinite(refTime) && Date.now() - refTime > 24 * 60 * 60 * 1000) {
+      return res.status(200).json({ skipped: true, reason: 'Order sudah melewati 24 jam dan kedaluwarsa.' });
     }
 
     // Ambil email & nomor WA driver aktif & online (kecuali pembuat order sendiri & driver yang sedang disuspend)
@@ -143,9 +169,9 @@ export default async function handler(req, res) {
     const distLabel = Number(verifiedOrder.distance_km) > 0 ? `${verifiedOrder.distance_km} km` : '';
     const cleanNote = String(verifiedOrder.item_notes || '').trim().slice(0, 180);
     const metaParts = [feeStr, payLabel, distLabel].filter(Boolean);
-    const results = { emailSent: 0, waSent: 0, pushSent: 0, errors: [] };
+    const results = { emailSent: 0, waSent: 0, pushSent: 0, stoppedEarly: false, errors: [] };
 
-    // 1. Kirim email via Resend jika dikonfigurasi
+    // 1. Kirim email individual via Resend Batch API agar daftar email driver TIDAK saling terlihat
     if (resendKey && emailRecipients.length > 0) {
       const subject = `Order ${serviceLabel} baru · ${verifiedOrder.pickup_detail} → ${verifiedOrder.dropoff_detail}`;
       const html = `
@@ -196,24 +222,45 @@ export default async function handler(req, res) {
         </div>
       `;
 
-      const mailRes = await fetch('https://api.resend.com/emails', {
+      const batchPayload = emailRecipients.map((recipient) => ({
+        from: fromEmail,
+        to: [recipient],
+        subject,
+        html
+      }));
+
+      const mailRes = await fetch('https://api.resend.com/emails/batch', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${resendKey}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({
-          from: fromEmail,
-          to: emailRecipients,
-          subject,
-          html
-        })
+        body: JSON.stringify(batchPayload)
       });
 
       if (mailRes.ok) {
         results.emailSent = emailRecipients.length;
       } else {
-        results.errors.push(`Resend: ${await mailRes.text()}`);
+        // Fallback aman bila batch ditolak: kirim dengan BCC agar alamat penerima tetap tersembunyi
+        const bccRes = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            from: fromEmail,
+            to: [fromEmail],
+            bcc: emailRecipients,
+            subject,
+            html
+          })
+        });
+        if (bccRes.ok) {
+          results.emailSent = emailRecipients.length;
+        } else {
+          results.errors.push(`Resend: ${await mailRes.text()}`);
+        }
       }
     }
 
@@ -242,6 +289,12 @@ export default async function handler(req, res) {
       if (wacatalystReady) {
         const targets = waRecipients.slice(0, 15);
         for (let i = 0; i < targets.length; i += 1) {
+          // Berhenti langsung jika order sudah diambil driver lain atau dibatalkan!
+          const stillOpen = await isOrderStillOpen(supabaseUrl, serviceKey, verifiedOrder.id);
+          if (!stillOpen) {
+            results.stoppedEarly = true;
+            break;
+          }
           const phone = targets[i];
           try {
             const waRes = await fetch('https://api.cadinus.com/api/v1/send/text', {
@@ -300,8 +353,8 @@ export default async function handler(req, res) {
       }
     }
 
-    // 3. Kirim background Web Push PWA jika VAPID keys diset di Vercel
-    if (webPushReady && eligibleDrivers.length > 0) {
+    // 3. Kirim background Web Push PWA jika VAPID keys diset di Vercel (lewati jika order sudah diambil)
+    if (webPushReady && !results.stoppedEarly && eligibleDrivers.length > 0) {
       try {
         setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
         const driverIds = eligibleDrivers.map((d) => d.id).filter(Boolean);
@@ -363,6 +416,7 @@ export default async function handler(req, res) {
       emailSent: results.emailSent,
       waSent: results.waSent,
       pushSent: results.pushSent,
+      stoppedEarly: results.stoppedEarly,
       driversOnline: eligibleDrivers.length,
       waTargets: waRecipients.length,
       ...(results.errors.length ? { warnings: results.errors } : {})

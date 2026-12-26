@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, BarChart3, Bell, BellOff, Bike, BookOpen, CalendarClock, CheckCircle2, ChevronDown, MapPin, MessageCircle, Power, ShoppingBag } from 'lucide-react';
 import { fmtDateRelative, fmtRp, fmtSchedule, hasValidWaPhone, ORDER_STATUS_META, playOrderChime } from '../data/unnes';
-import { formatCooldownMmSs } from '../lib/nesstipApi';
+import { formatCooldownMmSs, isOrderExpired } from '../lib/nesstipApi';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { PushToggleButton } from './PushToggleButton';
 
@@ -28,6 +28,7 @@ export function DriverPanel({
   const openOrders = orders.filter(
     (o) =>
       o.status === 'open' &&
+      !isOrderExpired(o) &&
       o.customer_id !== profile.id &&
       (filter === 'all' || o.service_type === filter)
   );

@@ -1,8 +1,9 @@
-import { Bike, ClipboardList, LogOut, MessageSquareHeart, Shield, ShoppingBag, User } from 'lucide-react';
+import { Bike, ClipboardList, HelpCircle, LogOut, MessageSquareHeart, Shield, ShoppingBag, User } from 'lucide-react';
 import { hasValidWaPhone } from '../data/unnes';
+import { CsSupportButton } from './CsSupportButton';
 import { InstallPwaButton } from './InstallPwaButton';
 
-export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount = 0, onlineCount = 1 }) {
+export function Navbar({ profile, activeTab, onTabChange, onOpenQna, onSignOut, openCount = 0, onlineCount = 1 }) {
   const isDriver = profile?.driver_status === 'approved' || profile?.role === 'admin';
   const isAdmin = profile?.role === 'admin';
   const missingWa = Boolean(profile) && !hasValidWaPhone(profile);
@@ -75,7 +76,7 @@ export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount =
             })}
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <span
               title="Pengguna sedang online di Nesstip"
               className="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 sm:inline-flex"
@@ -87,6 +88,18 @@ export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount =
               <span className="num">{Math.max(1, onlineCount)} online</span>
             </span>
             <InstallPwaButton compact />
+            {onOpenQna && (
+              <button
+                type="button"
+                onClick={onOpenQna}
+                title="Panduan & QnA"
+                aria-label="Buka panduan dan tanya jawab"
+                className="anim-press inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#0a3566] hover:bg-[#eef3f8]"
+              >
+                <HelpCircle className="h-4 w-4" />
+              </button>
+            )}
+            <CsSupportButton variant="icon" />
             <button
               type="button"
               onClick={() => onTabChange('profile')}

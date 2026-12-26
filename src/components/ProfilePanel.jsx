@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Award, BadgeCheck, Bike, Camera, CheckCircle2, FileCheck2, QrCode, RotateCcw, ShieldAlert, Upload } from 'lucide-react';
-import { formatWaLocal, getDriverBadges, isValidWaPhone } from '../data/unnes';
+import { Award, BadgeCheck, Bike, BookOpen, Camera, CheckCircle2, FileCheck2, QrCode, RotateCcw, ShieldAlert, Upload } from 'lucide-react';
+import { CS_WA_PHONE, formatWaLocal, getDriverBadges, isValidWaPhone } from '../data/unnes';
 import {
   fetchGoogleAvatarFromSession,
   formatBytes,
@@ -9,11 +9,12 @@ import {
   uploadPrivateKtm
 } from '../lib/nesstipApi';
 import { decodeQrisFromImageFile, isValidQrisPayload } from '../lib/qris';
+import { CsSupportButton } from './CsSupportButton';
 import { PushToggleButton } from './PushToggleButton';
 import { SavedPlacesCard } from './SavedPlacesCard';
 import { VerificationBadges } from './VerificationBadges';
 
-export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, onUpdateProfile, onToast }) {
+export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, onUpdateProfile, onOpenQna, onToast }) {
   const [fullName, setFullName] = useState(profile.full_name || '');
   const [phone, setPhone] = useState(profile.phone || '');
   const [vehicle, setVehicle] = useState(profile.vehicle_info || '');
@@ -537,6 +538,28 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
         onChange={onSavedPlacesChange}
         onToast={onToast}
       />
+
+      {/* Bantuan & Tutorial Inline Card */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 bg-white p-5">
+        <div className="space-y-0.5">
+          <h3 className="text-sm font-extrabold text-[#022638]">Butuh bantuan atau panduan?</h3>
+          <p className="text-xs text-slate-500">
+            Baca tutorial lengkap di halaman QnA atau hubungi CS WA ({CS_WA_PHONE}).
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {onOpenQna && (
+            <button
+              type="button"
+              onClick={onOpenQna}
+              className="anim-press inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#0a3566]/20 bg-[#eef3f8] px-4 text-xs font-extrabold text-[#0a3566] hover:bg-[#dce6f2]"
+            >
+              <BookOpen className="h-4 w-4" /> QnA &amp; Tutorial
+            </button>
+          )}
+          <CsSupportButton label="Chat CS WA" />
+        </div>
+      </div>
     </div>
   );
 }

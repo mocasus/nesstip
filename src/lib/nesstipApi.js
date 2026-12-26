@@ -170,8 +170,31 @@ export async function getOrCreateProfile(user) {
   return createdRes.data;
 }
 
+export const ORDER_EXPIRE_MS = 24 * 60 * 60 * 1000;
+
+export function isOrderExpired(order, nowMs = Date.now()) {
+  if (!order || order.status !== 'open' || order.driver_id) return false;
+  const ref = new Date(order.scheduled_at || order.created_at || 0).getTime();
+  if (!Number.isFinite(ref) || ref <= 0) return false;
+  return nowMs - ref > ORDER_EXPIRE_MS;
+}
+
+export async function expireStaleOpenOrders() {
+  if (!isSupabaseConfigured || !supabase) return 0;
+  try {
+    const { data, error } = await supabase.rpc('expire_stale_open_orders');
+    if (!error) return Number(data || 0);
+  } catch {
+    // fallback if migrate_v17 hasn't run yet
+  }
+  return 0;
+}
+
 export async function fetchInitialData() {
   requireSupabase();
+  // Bersihkan otomatis order terbuka > 24 jam tanpa driver (best-effort)
+  await expireStaleOpenOrders();
+
   const [zonesRes, ordersRes, profilesRes, annRes, ordersCountRes, profilesCountRes] = await Promise.all([
     supabase.from('zones').select('*').order('sort_order', { ascending: true }),
     supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(500),

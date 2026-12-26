@@ -286,10 +286,10 @@ export function LandingView({
               </span>
             </a>
 
-            <nav className="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex" aria-label="Navigasi utama">
+            <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex" aria-label="Navigasi utama">
               <a href="#lobby" className="transition-colors hover:text-[#0a3566]">Driver aktif</a>
               <a href="/menfess" onClick={(e) => goLegal(e, '/menfess')} className="font-bold text-[#0a3566] transition-colors hover:underline">Menfess</a>
-              <a href="#cara-pesan" className="transition-colors hover:text-[#0a3566]">Cara pesan</a>
+              <a href="/qna" onClick={(e) => goLegal(e, '/qna')} className="transition-colors hover:text-[#0a3566]">QnA &amp; Tutorial</a>
               <a href="#tarif" className="transition-colors hover:text-[#0a3566]">Acuan tarif</a>
             </nav>
 
@@ -782,10 +782,13 @@ export function LandingView({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-5 font-medium">
+            <a href="/qna" onClick={(e) => goLegal(e, '/qna')} className="font-bold text-[#0a3566] hover:underline">
+              QnA &amp; Tutorial
+            </a>
             <a href="/menfess" onClick={(e) => goLegal(e, '/menfess')} className="font-bold text-[#0a3566] hover:underline">
               Menfess Anonim
             </a>
-            <CsSupportButton floating={false} label="Bantuan CS WA" />
+            <CsSupportButton variant="link" label="Bantuan CS WA" />
             <a href="/privacy" onClick={(e) => goLegal(e, '/privacy')} className="hover:text-[#0a3566]">
               Kebijakan Privasi
             </a>
@@ -798,7 +801,6 @@ export function LandingView({
           </div>
         </div>
       </footer>
-      <CsSupportButton />
     </div>
   );
 }

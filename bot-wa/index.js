@@ -479,6 +479,16 @@ async function notifyOnlineDriversByWa(activeSock, order) {
     let sentCount = 0;
     for (const d of drivers) {
       if (d.id === order.customer_id) continue;
+      // Berhenti langsung jika order sudah diambil driver lain atau dibatalkan
+      const { data: freshOrder } = await supabase
+        .from('orders')
+        .select('id, status, driver_id')
+        .eq('id', order.id)
+        .maybeSingle();
+      if (!freshOrder || freshOrder.status !== 'open' || freshOrder.driver_id) {
+        log('ORDER-WA', `Berhenti kirim notif order ${order.id} — sudah diambil/ditutup.`);
+        break;
+      }
       let digits = String(d.phone || '').replace(/\D/g, '');
       if (digits.startsWith('0')) digits = `62${digits.slice(1)}`;
       if (digits.length < 10) continue;

@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { CreateOrderModal } from './components/CreateOrderModal';
-import { CsSupportButton } from './components/CsSupportButton';
 import { DriverPanel } from './components/DriverPanel';
 import { LandingView } from './components/LandingView';
 import { LegalPage } from './components/LegalPage';
@@ -21,6 +20,7 @@ import { MOTION_GRID_PULSE_5X5, MotionGrid, MotionGridCells } from './components
 import { Navbar } from './components/Navbar';
 import { OrderDetailModal } from './components/OrderDetailModal';
 import { ProfilePanel } from './components/ProfilePanel';
+import { QnaPage } from './components/QnaPage';
 import { ToastBanner } from './components/ToastBanner';
 import { UnnesMapPicker } from './components/UnnesMapPicker';
 import { VerificationBadges } from './components/VerificationBadges';
@@ -50,6 +50,7 @@ import {
   formatCooldownMmSs,
   getCancelCooldownUntilMs,
   getOrCreateProfile,
+  isOrderExpired,
   isProfileSuspended,
   isRecentlyOnline,
   ONLINE_GRACE_MS,
@@ -256,6 +257,19 @@ export function App() {
               void showLocalNotification(
                 `Order ${row.service_type === 'jastip' ? 'Jastip' : 'Anjem'} Baru · ${fmtRp(row.total_price)}`,
                 `${row.pickup_detail} → ${row.dropoff_detail} (${row.customer_name || 'Mahasiswa UNNES'})`
+              );
+            }
+          }
+
+          // Notify customer in real-time when a driver takes their order
+          if (payload.eventType === 'UPDATE' && prevOrder?.status === 'open' && row.status === 'accepted' && row.driver_id) {
+            if (row.customer_id === me?.id) {
+              if (soundEnabledRef.current) playOrderChime();
+              const drvLabel = row.driver_name || 'Driver UNNES';
+              showToast(`Driver ditemukan! ${drvLabel} sudah mengambil pesananmu.`, 'success');
+              void showLocalNotification(
+                'Pesanan Sudah Diambil Driver!',
+                `${drvLabel} akan segera menuju titik jemput (${row.pickup_detail}).`
               );
             }
           }
@@ -730,7 +744,7 @@ export function App() {
   );
 
   const openOrderCount = useMemo(
-    () => orders.filter((o) => o.status === 'open').length,
+    () => orders.filter((o) => o.status === 'open' && !isOrderExpired(o)).length,
     [orders]
   );
 
@@ -772,13 +786,14 @@ export function App() {
   if (pathname === '/terms') {
     return <LegalPage type="terms" onBack={() => navigatePath('/')} />;
   }
+  if (pathname === '/qna') {
+    return <QnaPage onBack={() => navigatePath('/')} onNavigate={navigatePath} />;
+  }
   if (pathname === '/menfess') {
     return (
       <>
         <MenfessPanel standalone onBack={() => navigatePath('/')} onToast={showToast} />
-        <CsSupportButton />
-
-      <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+        <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
       </>
     );
   }
@@ -853,6 +868,7 @@ export function App() {
         profile={profile}
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        onOpenQna={() => navigatePath('/qna')}
         onSignOut={() => setLogoutOpen(true)}
         openCount={openOrderCount}
         onlineCount={onlineCount}
@@ -1251,6 +1267,7 @@ export function App() {
             savedPlaces={savedPlaces}
             onSavedPlacesChange={setSavedPlaces}
             onUpdateProfile={handleUpdateProfile}
+            onOpenQna={() => navigatePath('/qna')}
             onToast={showToast}
           />
         )}
@@ -1336,8 +1353,6 @@ export function App() {
           setWaGate({ open: false, context: 'general' });
         }}
       />
-
-      <CsSupportButton />
 
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
     </div>
