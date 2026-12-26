@@ -163,6 +163,7 @@ export function App() {
     }
   });
   const [waGate, setWaGate] = useState({ open: false, context: 'general' });
+  const [waModalMounted, setWaModalMounted] = useState(false);
   const dismissedTakenIdsRef = useRef(new Set());
   const waGateActionRef = useRef(null);
   const autoPromptedWaRef = useRef(null);
@@ -637,6 +638,10 @@ export function App() {
       setLogoutBusy(false);
     }
   };
+
+  useEffect(() => {
+    if (waGate.open) setWaModalMounted(true);
+  }, [waGate.open]);
 
   const openWaGate = useCallback((context = 'general', nextAction = null) => {
     waGateActionRef.current = nextAction;
@@ -1645,7 +1650,7 @@ export function App() {
         </Suspense>
       )}
 
-      {waGate.open && (
+      {waModalMounted && (
         <Suspense fallback={null}>
           <WaRequiredModal
             open={waGate.open}
@@ -1656,6 +1661,7 @@ export function App() {
               waGateActionRef.current = null;
               setWaGate({ open: false, context: 'general' });
             }}
+            onExited={() => setWaModalMounted(false)}
           />
         </Suspense>
       )}

@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ShieldCheck, X } from 'lucide-react';
 import { formatWaLocal, isValidWaPhone, normalizeWaPhone } from '../data/unnes';
 import { WhatsAppIcon } from './WhatsAppIcon';
+
+const EXIT_MS = 280;
 
 const CONTEXT_COPY = {
   order: {
@@ -26,38 +28,80 @@ export function WaRequiredModal({
   initialPhone = '',
   context = 'general',
   onSave,
-  onClose
+  onClose,
+  onExited
 }) {
+  const [rendered, setRendered] = useState(Boolean(open));
+  const [closing, setClosing] = useState(false);
+  const [savedOk, setSavedOk] = useState(false);
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [slowHint, setSlowHint] = useState(false);
   const [error, setError] = useState('');
   const inputRef = useRef(null);
   const slowTimerRef = useRef(null);
+  const exitTimerRef = useRef(null);
+  const closingRef = useRef(false);
+
+  const finishClose = useCallback(() => {
+    closingRef.current = false;
+    setRendered(false);
+    setClosing(false);
+    setSavedOk(false);
+    onExited?.();
+  }, [onExited]);
+
+  const startExitAnimation = useCallback((notifyClose = false) => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    clearTimeout(exitTimerRef.current);
+    exitTimerRef.current = setTimeout(() => {
+      if (notifyClose) onClose?.();
+      finishClose();
+    }, EXIT_MS);
+  }, [onClose, finishClose]);
 
   useEffect(() => {
-    if (!open) return undefined;
-    setPhone(initialPhone || '');
-    setError('');
-    setBusy(false);
-    setSlowHint(false);
-    const t = setTimeout(() => inputRef.current?.focus(), 60);
     return () => {
-      clearTimeout(t);
       clearTimeout(slowTimerRef.current);
+      clearTimeout(exitTimerRef.current);
     };
-  }, [open, initialPhone]);
+  }, []);
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (open) {
+      clearTimeout(exitTimerRef.current);
+      closingRef.current = false;
+      setRendered(true);
+      setClosing(false);
+      setSavedOk(false);
+      setPhone(initialPhone || '');
+      setError('');
+      setBusy(false);
+      setSlowHint(false);
+      const t = setTimeout(() => inputRef.current?.focus(), 60);
+      return () => {
+        clearTimeout(t);
+        clearTimeout(slowTimerRef.current);
+      };
+    }
+    if (rendered && !closing) {
+      startExitAnimation(false);
+    }
+    return undefined;
+  }, [open, initialPhone, rendered, closing, startExitAnimation]);
+
+  useEffect(() => {
+    if (!open || closing) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape' && !busy) onClose?.();
+      if (e.key === 'Escape' && !busy) startExitAnimation(true);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, busy, onClose]);
+  }, [open, closing, busy, startExitAnimation]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   const copy = CONTEXT_COPY[context] || CONTEXT_COPY.general;
   const valid = isValidWaPhone(phone);
@@ -65,6 +109,7 @@ export function WaRequiredModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (busy || closing) return;
     if (!valid) {
       setError('Masukkan nomor WhatsApp Indonesia yang valid (contoh: 081234567890).');
       return;
@@ -77,6 +122,8 @@ export function WaRequiredModal({
     try {
       const normalizedLocal = formatWaLocal(phone);
       await onSave(normalizedLocal);
+      setSavedOk(true);
+      startExitAnimation(false);
     } catch (err) {
       setError(err?.message || 'Gagal menyimpan nomor WhatsApp. Coba lagi.');
     } finally {
@@ -89,15 +136,15 @@ export function WaRequiredModal({
   return (
     <div
       onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) onClose?.();
+        if (e.target === e.currentTarget && !busy && !closing) startExitAnimation(true);
       }}
-      className="anim-fade fixed inset-0 z-[110] flex items-end justify-center bg-[#022638]/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className={`${closing ? 'anim-fade-out pointer-events-none' : 'anim-fade'} fixed inset-0 z-[110] flex items-end justify-center bg-[#022638]/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4`}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="wa-required-title"
-        className="anim-dialog w-full max-w-md space-y-4 rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-[#022638] shadow-2xl sm:rounded-3xl sm:p-6"
+        className={`${closing ? 'anim-dialog-out' : 'anim-dialog'} w-full max-w-md space-y-4 rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-[#022638] shadow-2xl sm:rounded-3xl sm:p-6`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1.5">
@@ -112,8 +159,8 @@ export function WaRequiredModal({
           </div>
           <button
             type="button"
-            disabled={busy}
-            onClick={onClose}
+            disabled={busy || closing}
+            onClick={() => startExitAnimation(true)}
             aria-label="Nanti saja"
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-50"
           >
@@ -131,13 +178,14 @@ export function WaRequiredModal({
                 inputMode="tel"
                 autoComplete="tel"
                 required
+                disabled={busy || closing}
                 value={phone}
                 onChange={(e) => {
                   setPhone(e.target.value.replace(/[^\d+\s-]/g, '').slice(0, 18));
                   if (error) setError('');
                 }}
                 placeholder="0812xxxxxxxx"
-                className="num h-12 w-full rounded-xl border border-slate-300 bg-[#f8fafc] px-4 pr-10 text-base font-bold tracking-wide text-[#022638] outline-none placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:border-[#0a3566] focus:bg-white"
+                className="num h-12 w-full rounded-xl border border-slate-300 bg-[#f8fafc] px-4 pr-10 text-base font-bold tracking-wide text-[#022638] outline-none placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:border-[#0a3566] focus:bg-white disabled:opacity-70"
               />
               {valid && (
                 <CheckCircle2 className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-emerald-600" />
@@ -174,18 +222,22 @@ export function WaRequiredModal({
           <div className="flex gap-2.5 pt-1">
             <button
               type="button"
-              disabled={busy}
-              onClick={onClose}
+              disabled={busy || closing}
+              onClick={() => startExitAnimation(true)}
               className="anim-press h-11 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
             >
               Nanti saja
             </button>
             <button
               type="submit"
-              disabled={busy || !valid}
-              className="anim-press flex-1 h-11 rounded-xl bg-[#0a3566] px-5 text-sm font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={busy || closing || !valid}
+              className={`anim-press flex-1 h-11 rounded-xl px-5 text-sm font-extrabold disabled:cursor-not-allowed ${
+                savedOk
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-[#0a3566] text-[#f7ca14] hover:bg-[#022638] disabled:opacity-50'
+              }`}
             >
-              {busy ? 'Menyimpan...' : 'Simpan & lanjut'}
+              {savedOk ? 'Tersimpan!' : busy ? 'Menyimpan...' : 'Simpan & lanjut'}
             </button>
           </div>
         </form>
