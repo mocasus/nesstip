@@ -1114,6 +1114,12 @@ export async function fetchOpenPos() {
 
 export async function createJastipPool({ host, place_name, delivery_area, note, fee_per_person, fee_per_item = 0, max_slots, closes_at }) {
   requireSupabase();
+  const cleanFeePerItem = Math.max(0, Math.round(Number(fee_per_item) || 0));
+  const rawFeePerPerson = Math.round(Number(fee_per_person));
+  const cleanFeePerPerson =
+    cleanFeePerItem > 0 && rawFeePerPerson === 0
+      ? 0
+      : Math.max(1000, Number.isFinite(rawFeePerPerson) && rawFeePerPerson > 0 ? rawFeePerPerson : 4000);
   const row = {
     id: makeId('po'),
     host_id: host.id,
@@ -1122,8 +1128,8 @@ export async function createJastipPool({ host, place_name, delivery_area, note, 
     place_name: String(place_name || '').trim().slice(0, 120),
     delivery_area: String(delivery_area || 'Sekaran / Kampus UNNES').trim().slice(0, 120),
     note: String(note || '').trim().slice(0, 280),
-    fee_per_person: Math.max(1000, Math.round(Number(fee_per_person) || 4000)),
-    fee_per_item: Math.max(0, Math.round(Number(fee_per_item) || 0)),
+    fee_per_person: cleanFeePerPerson,
+    fee_per_item: cleanFeePerItem,
     max_slots: Math.max(1, Math.min(20, Math.round(Number(max_slots) || 5))),
     closes_at,
     status: 'open',

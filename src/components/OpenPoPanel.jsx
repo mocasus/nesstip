@@ -5,7 +5,10 @@ import {
   ClipboardList,
   Clock,
   Copy,
+  ExternalLink,
   ListChecks,
+  Loader2,
+  LocateFixed,
   MapPin,
   Minus,
   Plus,
@@ -13,6 +16,7 @@ import {
   ReceiptText,
   RefreshCw,
   ShoppingBag,
+  Tag,
   Trash2,
   Users,
   Wallet,
@@ -24,13 +28,16 @@ import {
   calcPoServiceFee,
   fmtRp,
   formatDisplayName,
+  formatPoFeeLabel,
   formatPoItemsText,
   GACOAN_LEVELS,
   GACOAN_MENU_PRESETS,
   hasValidWaPhone,
   isGacoanPlace,
+  isPoPerItemMode,
   parsePoItemsFromEntry,
-  POPULAR_JASTIP_SPOTS
+  POPULAR_JASTIP_SPOTS,
+  UNNES_SPOTS
 } from '../data/unnes';
 import {
   createJastipPool,
@@ -93,8 +100,9 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [placeName, setPlaceName] = useState('');
   const [deliveryArea, setDeliveryArea] = useState('Sekaran / Banaran / Kampus UNNES');
+  const [feeMode, setFeeMode] = useState('per_item'); // 'per_item' | 'flat'
   const [feePerPerson, setFeePerPerson] = useState(5000);
-  const [feePerItem, setFeePerItem] = useState(0);
+  const [feePerItem, setFeePerItem] = useState(5000);
   const [maxSlots, setMaxSlots] = useState(5);
   const [durationMins, setDurationMins] = useState(60);
   const [note, setNote] = useState('');
@@ -109,6 +117,8 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
   const [customItemNote, setCustomItemNote] = useState('');
   const [customItemPrice, setCustomItemPrice] = useState('');
   const [joinDropoff, setJoinDropoff] = useState('');
+  const [locLoading, setLocLoading] = useState(false);
+  const [locNote, setLocNote] = useState({ tone: '', text: '' });
   const [joinPay, setJoinPay] = useState('qris');
   const [joinBusy, setJoinBusy] = useState(false);
 
@@ -203,6 +213,18 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
     }
   }, [managePoolId]);
 
+  useEffect(() => {
+    if (!createOpen && !joinTarget && !managePoolId) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      if (createOpen && !createBusy) setCreateOpen(false);
+      else if (joinTarget && !joinBusy) setJoinTarget(null);
+      else if (managePoolId) setManagePoolId('');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [createOpen, createBusy, joinTarget, joinBusy, managePoolId]);
+
   const ordersByPool = useMemo(() => {
     const map = {};
     for (const o of poolOrders) {
@@ -243,8 +265,14 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
   const joinSummary = useMemo(() => {
     const { totalQty, estSubtotal } = calcPoItemsEstimate(joinItems);
     const serviceFee = joinTarget ? calcPoServiceFee(joinTarget, totalQty) : 0;
-    return { totalQty, estSubtotal, serviceFee, estTotal: estSubtotal + serviceFee };
+    const perItemMode = isPoPerItemMode(joinTarget);
+    return { totalQty, estSubtotal, serviceFee, estTotal: estSubtotal + serviceFee, perItemMode };
   }, [joinItems, joinTarget]);
+
+  const openPoolsCount = useMemo(
+    () => pools.filter((p) => p.status === 'open' && new Date(p.closes_at).getTime() > nowTick).length,
+    [pools, nowTick]
+  );
 
   const isJoinGacoan = isGacoanPlace(joinTarget?.place_name);
 
@@ -253,6 +281,9 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
       onRequireWa?.('driver', () => setCreateOpen(true));
       return;
     }
+    setFeeMode('per_item');
+    setFeePerItem(5000);
+    setFeePerPerson(5000);
     setCreateOpen(true);
   };
 
@@ -262,25 +293,33 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
     setCreateBusy(true);
     try {
       const closesAt = new Date(Date.now() + durationMins * 60_000).toISOString();
+      const sendFeePerPerson = feeMode === 'per_item' ? 0 : Math.max(1000, Number(feePerPerson) || 5000);
+      const sendFeePerItem = feeMode === 'per_item'
+        ? Math.max(500, Number(feePerItem) || 5000)
+        : Math.max(0, Number(feePerItem) || 0);
       const created = await createJastipPool({
         host: profile,
         place_name: placeName,
         delivery_area: deliveryArea,
         note,
-        fee_per_person: feePerPerson,
-        fee_per_item: feePerItem,
+        fee_per_person: sendFeePerPerson,
+        fee_per_item: sendFeePerItem,
         max_slots: maxSlots,
         closes_at: closesAt
       });
       setPools((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
       setPlaceName('');
       setNote('');
-      setFeePerItem(0);
+      setFeeMode('per_item');
+      setFeePerItem(5000);
       setCreateOpen(false);
       setTab('hosted');
-      onToast?.(`Open PO "${created.place_name}" berhasil dibuka!`, 'success');
+      onToast?.(
+        `Open PO "${created.place_name}" aktif (${formatPoFeeLabel(created)}).`,
+        'success'
+      );
     } catch (err) {
-      onToast?.(err?.message || 'Gagal membuka PO. Pastikan migrate_v18 & v20 sudah dijalankan.', 'error');
+      onToast?.(err?.message || 'Gagal membuka PO. Coba ulangi beberapa saat lagi.', 'error');
     } finally {
       setCreateBusy(false);
     }
@@ -298,8 +337,62 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
     setCustomItemNote('');
     setCustomItemPrice('');
     setJoinDropoff('');
+    setLocNote({ tone: '', text: '' });
+    setLocLoading(false);
     setJoinPay('qris');
     setJoinTarget(pool);
+  };
+
+  const handleUseCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      setLocNote({ tone: 'err', text: 'Perangkat ini belum mendukung GPS. Ketik alamat manual atau pilih chip lokasi.' });
+      return;
+    }
+    setLocLoading(true);
+    setLocNote({ tone: '', text: '' });
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const coordLabel = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        let resolvedLabel = `Lokasi terkini (${coordLabel})`;
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&accept-language=id`,
+            { headers: { Accept: 'application/json' } }
+          );
+          if (res.ok) {
+            const json = await res.json();
+            const addr = json?.address || {};
+            const shortParts = [
+              addr.amenity || addr.building || addr.shop || addr.road,
+              addr.neighbourhood || addr.suburb || addr.village
+            ].filter(Boolean);
+            const clean = shortParts.length > 0
+              ? shortParts.join(', ')
+              : String(json?.display_name || '').split(',').slice(0, 2).join(', ').trim();
+            if (clean) resolvedLabel = `${clean} (${coordLabel})`;
+          }
+        } catch {
+          // fallback cleanly to GPS coordinates
+        }
+        setJoinDropoff(resolvedLabel);
+        setLocNote({ tone: 'ok', text: 'Lokasi terkini berhasil terisi. Kamu bisa tambah patokan kamar/gang bila perlu.' });
+        setLocLoading(false);
+        onToast?.('Lokasi terkini dipakai untuk titik antar.', 'success');
+      },
+      (err) => {
+        setLocLoading(false);
+        const denied = err?.code === 1;
+        setLocNote({
+          tone: 'err',
+          text: denied
+            ? 'Izin lokasi ditolak browser. Aktifkan izin GPS atau ketik titik antar manual.'
+            : 'Lokasi belum terbaca. Pastikan GPS aktif lalu coba lagi.'
+        });
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 }
+    );
   };
 
   const addPresetItem = (preset) => {
@@ -496,60 +589,71 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
   return (
     <div className="anim-panel min-w-0 max-w-full space-y-5 overflow-x-clip">
       {/* Header Banner */}
-      <section className="surface-card flex flex-col justify-between gap-4 rounded-3xl border border-slate-200/80 bg-white p-5 sm:flex-row sm:items-center sm:p-6">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f7ca14] text-[#022638]">
-              <ShoppingBag className="h-5 w-5" />
-            </span>
-            <h2 className="text-lg font-extrabold tracking-tight text-[#022638] sm:text-xl">
-              Open PO Jastip Bareng
-            </h2>
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                liveStatus === 'live'
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                  : 'border-amber-200 bg-amber-50 text-amber-800'
-              }`}
-            >
-              <span className="relative flex h-1.5 w-1.5">
-                {liveStatus === 'live' && (
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                )}
-                <span className={`relative inline-flex h-1.5 w-1.5 rounded-full ${liveStatus === 'live' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+      <section className="surface-card relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#022638_0%,#0a3566_65%,#f7ca14_100%)]" aria-hidden="true" />
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f7ca14] text-[#022638]">
+                <ShoppingBag className="h-5 w-5" />
               </span>
-              {liveStatus === 'live' ? 'Live' : 'Sinkron...'}
-            </span>
+              <h2 className="text-lg font-extrabold tracking-tight text-[#022638] sm:text-xl">
+                Open PO Jastip Bareng
+              </h2>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                  liveStatus === 'live'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    : 'border-amber-200 bg-amber-50 text-amber-800'
+                }`}
+              >
+                <span className="relative flex h-1.5 w-1.5">
+                  {liveStatus === 'live' && (
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                  )}
+                  <span className={`relative inline-flex h-1.5 w-1.5 rounded-full ${liveStatus === 'live' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                </span>
+                {liveStatus === 'live' ? 'Live' : 'Sinkron...'}
+              </span>
+            </div>
+            <p className="max-w-xl text-xs leading-relaxed text-slate-600 sm:text-sm">
+              Titip bareng biar hemat ongkir — pas untuk <strong>Mie Gacoan Banyumanik / Setiabudi</strong>, Mixue, atau tempat makan favorit. Harga dihitung transparan per item atau flat sesuai pengaturan host.
+            </p>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+              <span className="num rounded-full bg-[#eef3f8] px-2.5 py-1 text-[#0a3566]">
+                {openPoolsCount} PO terbuka
+              </span>
+              <span className="num rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800">
+                {myJoinedPoolIds.size} titipanku
+              </span>
+            </div>
           </div>
-          <p className="max-w-xl text-xs leading-relaxed text-slate-600 sm:text-sm">
-            Titip bareng per item — cocok untuk <strong>Mie Gacoan Banyumanik / Setiabudi</strong> (tidak ada di Sekaran), Mixue, atau tempat makan lain. Host otomatis dapat rekap belanja per item!
-          </p>
-        </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void loadData(true)}
-            title="Muat ulang Open PO"
-            aria-label="Muat ulang daftar Open PO"
-            className="anim-press inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-          >
-            <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-          </button>
-          {isDriver ? (
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={handleOpenCreate}
-              className="anim-press inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#0a3566] px-5 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638]"
+              onClick={() => void loadData(true)}
+              title="Muat ulang Open PO"
+              aria-label="Muat ulang daftar Open PO"
+              className="anim-press inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
             >
-              <Plus className="h-4 w-4" />
-              <span>Buka PO Jastip</span>
+              <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
             </button>
-          ) : (
-            <span className="rounded-xl bg-[#f8fafc] px-3 py-2 text-[11px] font-semibold text-slate-500">
-              Ingin buka PO? Aktifkan driver di <strong>Profil</strong>.
-            </span>
-          )}
+            {isDriver ? (
+              <button
+                type="button"
+                onClick={handleOpenCreate}
+                className="anim-press inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#0a3566] px-5 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638]"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Buka PO Jastip</span>
+              </button>
+            ) : (
+              <span className="rounded-xl border border-slate-200 bg-[#f8fafc] px-3 py-2 text-[11px] font-semibold text-slate-500">
+                Mau buka PO? Aktifkan driver di <strong>Profil</strong>.
+              </span>
+            )}
+          </div>
         </div>
       </section>
 
@@ -638,14 +742,13 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                     </div>
 
                     <div className="flex shrink-0 flex-col items-end gap-0.5">
-                      <span className="num rounded-full bg-[#fff6cf] px-2.5 py-1 text-[11px] font-extrabold text-[#755800]">
-                        Jasa {fmtRp(pool.fee_per_person)}
+                      <span className="num inline-flex items-center gap-1 rounded-full border border-amber-200 bg-[#fff6cf] px-2.5 py-1 text-[11px] font-extrabold text-[#755800]">
+                        <Tag className="h-3 w-3" />
+                        {formatPoFeeLabel(pool)}
                       </span>
-                      {Number(pool.fee_per_item) > 0 && (
-                        <span className="num text-[9px] font-bold text-slate-500">
-                          +{fmtRp(pool.fee_per_item)}/item ekstra
-                        </span>
-                      )}
+                      <span className="text-[9px] font-semibold text-slate-500">
+                        {isPoPerItemMode(pool) ? 'Biaya dihitung per item' : 'Di luar harga barang'}
+                      </span>
                     </div>
                   </div>
 
@@ -711,11 +814,11 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                       </ul>
                       {myJoin.item_total > 0 ? (
                         <p className="num text-[11px] font-bold text-emerald-800">
-                          Barang {fmtRp(myJoin.item_total)} + Jasa {fmtRp(myFee)} = {fmtRp(myJoin.item_total + myFee)}
+                          Barang {fmtRp(myJoin.item_total)} + {isPoPerItemMode(pool) ? `Biaya ${myEst.totalQty || 1}×${fmtRp(pool.fee_per_item)}` : 'Jasa'} {fmtRp(myFee)} = {fmtRp(myJoin.item_total + myFee)}
                         </p>
                       ) : myEst.estSubtotal > 0 ? (
                         <p className="num text-[10px] font-semibold text-emerald-700">
-                          Est. barang ~{fmtRp(myEst.estSubtotal)} + Jasa {fmtRp(myFee)} = ~{fmtRp(myEst.estSubtotal + myFee)} (tunggu struk)
+                          Est. barang ~{fmtRp(myEst.estSubtotal)} + {isPoPerItemMode(pool) ? `Biaya ${myEst.totalQty || 1}×${fmtRp(pool.fee_per_item)}` : 'Jasa'} {fmtRp(myFee)} = ~{fmtRp(myEst.estSubtotal + myFee)} (tunggu struk)
                         </p>
                       ) : null}
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
@@ -829,44 +932,97 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                 />
               </label>
 
-              <div className="grid grid-cols-3 gap-2.5">
-                <label className="block space-y-1">
-                  <span className="font-bold">Jasa dasar (Rp)</span>
-                  <input
-                    type="number"
-                    min={1000}
-                    step={500}
-                    value={feePerPerson}
-                    onChange={(e) => setFeePerPerson(Number(e.target.value) || 5000)}
-                    className="num h-10 w-full rounded-xl border border-slate-300 bg-[#f8fafc] px-2.5 text-xs font-bold outline-none focus:border-[#0a3566]"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="font-bold">+Item ekstra</span>
-                  <input
-                    type="number"
-                    min={0}
-                    step={500}
-                    value={feePerItem}
-                    onChange={(e) => setFeePerItem(Math.max(0, Number(e.target.value) || 0))}
-                    className="num h-10 w-full rounded-xl border border-slate-300 bg-[#f8fafc] px-2.5 text-xs font-bold outline-none focus:border-[#0a3566]"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="font-bold">Maks. slot</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    value={maxSlots}
-                    onChange={(e) => setMaxSlots(Number(e.target.value) || 5)}
-                    className="num h-10 w-full rounded-xl border border-slate-300 bg-[#f8fafc] px-2.5 text-xs font-bold outline-none focus:border-[#0a3566]"
-                  />
-                </label>
+              <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-[#f8fafc] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-[#022638]">Skema Harga Titip</span>
+                  <div className="w-[184px]">
+                    <SlidingSegmented
+                      size="sm"
+                      tone="navy"
+                      ariaLabel="Skema harga Open PO"
+                      value={feeMode}
+                      onChange={setFeeMode}
+                      options={[
+                        { value: 'per_item', label: 'Per item' },
+                        { value: 'flat', label: 'Flat / org' }
+                      ]}
+                    />
+                  </div>
+                </div>
+
+                {feeMode === 'per_item' ? (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <label className="block space-y-1">
+                        <span className="font-bold text-[#022638]">Biaya per item (Rp)</span>
+                        <input
+                          type="number"
+                          min={500}
+                          step={500}
+                          value={feePerItem}
+                          onChange={(e) => setFeePerItem(Math.max(0, Number(e.target.value) || 0))}
+                          className="num h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-extrabold outline-none focus:border-[#0a3566]"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="font-bold text-[#022638]">Maks. slot orang</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={20}
+                          value={maxSlots}
+                          onChange={(e) => setMaxSlots(Number(e.target.value) || 5)}
+                          className="num h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold outline-none focus:border-[#0a3566]"
+                        />
+                      </label>
+                    </div>
+                    <div className="rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-[11px] leading-relaxed text-[#6b5000]">
+                      Contoh: menu <strong>Rp 10.000</strong> + <strong>{fmtRp(feePerItem)}/item</strong> → 1× <strong>{fmtRp(10000 + Number(feePerItem || 0))}</strong> · 3× <strong>{fmtRp(3 * (10000 + Number(feePerItem || 0)))}</strong> total.
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-3 gap-2">
+                      <label className="block space-y-1">
+                        <span className="font-bold">Jasa dasar</span>
+                        <input
+                          type="number"
+                          min={1000}
+                          step={500}
+                          value={feePerPerson}
+                          onChange={(e) => setFeePerPerson(Number(e.target.value) || 5000)}
+                          className="num h-10 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold outline-none focus:border-[#0a3566]"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="font-bold">+Item ekstra</span>
+                        <input
+                          type="number"
+                          min={0}
+                          step={500}
+                          value={feePerItem}
+                          onChange={(e) => setFeePerItem(Math.max(0, Number(e.target.value) || 0))}
+                          className="num h-10 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold outline-none focus:border-[#0a3566]"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="font-bold">Maks. slot</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={20}
+                          value={maxSlots}
+                          onChange={(e) => setMaxSlots(Number(e.target.value) || 5)}
+                          className="num h-10 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold outline-none focus:border-[#0a3566]"
+                        />
+                      </label>
+                    </div>
+                    <p className="text-[10px] text-slate-500">
+                      Isi <strong>+Item ekstra = 0</strong> untuk tarif flat per pemesan di luar harga barang.
+                    </p>
+                  </div>
+                )}
               </div>
-              <p className="text-[10px] text-slate-500">
-                Isi <strong>+Item ekstra = 0</strong> untuk tarif flat per orang, atau mis. <strong>1000</strong> bila tambah biaya per item ke-2 dst.
-              </p>
 
               <div className="space-y-1">
                 <span className="font-bold">Buka sampai</span>
@@ -931,8 +1087,7 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
               <div className="min-w-0">
                 <h3 className="truncate text-base font-extrabold">Ikut Nitip · {joinTarget.place_name}</h3>
                 <p className="text-xs text-slate-500">
-                  Host: {formatDisplayName(joinTarget.host_name)} · Jasa {fmtRp(joinTarget.fee_per_person)}
-                  {Number(joinTarget.fee_per_item) > 0 ? ` (+${fmtRp(joinTarget.fee_per_item)}/item ekstra)` : ''}
+                  Host: {formatDisplayName(joinTarget.host_name)} · {formatPoFeeLabel(joinTarget)}
                 </p>
               </div>
               <button type="button" onClick={() => setJoinTarget(null)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500">
@@ -1082,7 +1237,16 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                             </div>
                             {it.est_price > 0 && (
                               <div className="num text-[10px] text-slate-500">
-                                {fmtRp(it.est_price)} × {it.qty} = ~{fmtRp(it.est_price * it.qty)}
+                                {joinSummary.perItemMode ? (
+                                  <>
+                                    ({fmtRp(it.est_price)} + {fmtRp(joinTarget.fee_per_item)}) × {it.qty} ={' '}
+                                    <strong className="text-[#0a3566]">~{fmtRp((it.est_price + Number(joinTarget.fee_per_item || 0)) * it.qty)}</strong>
+                                  </>
+                                ) : (
+                                  <>
+                                    {fmtRp(it.est_price)} × {it.qty} = ~{fmtRp(it.est_price * it.qty)}
+                                  </>
+                                )}
                               </div>
                             )}
                           </div>
@@ -1118,16 +1282,53 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                 )}
               </div>
 
-              <label className="block space-y-1">
-                <span className="font-bold">Antar ke mana?</span>
+              <div className="space-y-2 rounded-2xl border border-slate-200 bg-[#f8fafc] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="po-dropoff-input" className="font-bold text-[#022638]">
+                    Antar ke mana?
+                  </label>
+                  <button
+                    type="button"
+                    disabled={locLoading}
+                    onClick={handleUseCurrentLocation}
+                    className="anim-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#0a3566]/25 bg-white px-2.5 text-[11px] font-extrabold text-[#0a3566] hover:bg-[#eef3f8] disabled:opacity-60"
+                  >
+                    {locLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LocateFixed className="h-3.5 w-3.5" />}
+                    <span>{locLoading ? 'Mencari GPS...' : 'Pakai lokasi terkini'}</span>
+                  </button>
+                </div>
                 <input
+                  id="po-dropoff-input"
                   required
                   value={joinDropoff}
-                  onChange={(e) => setJoinDropoff(e.target.value)}
-                  placeholder="cth: Kos Gg. Mangga / Kantin FMIPA"
-                  className="h-10 w-full rounded-xl border border-slate-300 bg-[#f8fafc] px-3 text-sm outline-none focus:border-[#0a3566]"
+                  onChange={(e) => {
+                    setJoinDropoff(e.target.value);
+                    if (locNote.text) setLocNote({ tone: '', text: '' });
+                  }}
+                  placeholder="cth: Kos Gg. Mangga No. 12 / Kantin FMIPA"
+                  className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#0a3566]"
                 />
-              </label>
+                {locNote.text && (
+                  <p className={`text-[10px] font-semibold ${locNote.tone === 'ok' ? 'text-emerald-700' : 'text-rose-600'}`}>
+                    {locNote.text}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-1.5">
+                  {UNNES_SPOTS.filter((s) => ['fmipa', 'fbs', 'ft', 'sekaran', 'banaran', 'patemon'].includes(s.id)).map((spot) => (
+                    <button
+                      key={spot.id}
+                      type="button"
+                      onClick={() => {
+                        setJoinDropoff(spot.label);
+                        setLocNote({ tone: '', text: '' });
+                      }}
+                      className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10px] font-bold text-slate-600 hover:border-[#0a3566] hover:text-[#0a3566]"
+                    >
+                      {spot.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <div className="space-y-1">
                 <span className="font-bold">Metode bayar</span>
@@ -1152,19 +1353,26 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
               </div>
 
               {/* Transparent Estimate Breakdown */}
-              <div className="space-y-1 rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2.5 text-[11px] text-[#6b5000]">
+              <div className="space-y-1 rounded-xl border border-amber-200 bg-[#fffdf2] px-3.5 py-2.5 text-[11px] text-[#6b5000]">
                 <div className="flex justify-between">
-                  <span>Estimasi barang ({joinSummary.totalQty} pcs)</span>
+                  <span>Harga barang ({joinSummary.totalQty} pcs)</span>
                   <strong className="num">{joinSummary.estSubtotal > 0 ? `~${fmtRp(joinSummary.estSubtotal)}` : 'Sesuai struk'}</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span>Jasa PO{Number(joinTarget.fee_per_item) > 0 && joinSummary.totalQty > 1 ? ` (termasuk ${joinSummary.totalQty - 1} item ekstra)` : ''}</span>
+                  <span>
+                    {joinSummary.perItemMode
+                      ? `Biaya titip (${joinSummary.totalQty} × ${fmtRp(joinTarget.fee_per_item)}/item)`
+                      : `Jasa PO${Number(joinTarget.fee_per_item) > 0 && joinSummary.totalQty > 1 ? ` (termasuk ${joinSummary.totalQty - 1} item ekstra)` : ''}`}
+                  </span>
                   <strong className="num">{fmtRp(joinSummary.serviceFee)}</strong>
                 </div>
                 <div className="flex justify-between border-t border-amber-200/80 pt-1 text-xs font-extrabold text-[#022638]">
                   <span>Perkiraan total</span>
                   <span className="num">{joinSummary.estSubtotal > 0 ? `~${fmtRp(joinSummary.estTotal)}` : `${fmtRp(joinSummary.serviceFee)} + struk`}</span>
                 </div>
+                <p className="pt-0.5 text-[10px] text-[#7a5d08]">
+                  Total akhir tetap mengikuti foto struk asli dari host.
+                </p>
               </div>
             </div>
 
@@ -1174,7 +1382,11 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                 disabled={joinBusy || joinItems.length === 0}
                 className="anim-press h-11 w-full rounded-2xl bg-[#0a3566] text-sm font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:bg-slate-200 disabled:text-slate-500"
               >
-                {joinBusy ? 'Mengirim...' : `Konfirmasi Titipan (${joinSummary.totalQty} item)`}
+                {joinBusy
+                  ? 'Mengirim...'
+                  : joinSummary.estSubtotal > 0
+                    ? `Kirim Titipan (${joinSummary.totalQty} item · ~${fmtRp(joinSummary.estTotal)})`
+                    : `Kirim Titipan (${joinSummary.totalQty} item)`}
               </button>
             </div>
           </form>
@@ -1192,8 +1404,7 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
               <div className="min-w-0">
                 <h3 className="truncate text-base font-extrabold">{managedPool.place_name}</h3>
                 <p className="text-xs text-slate-500">
-                  {managedActiveOrders.length}/{managedPool.max_slots} slot · {managedAggregate.totalQty} pcs total · Jasa {fmtRp(managedPool.fee_per_person)}
-                  {Number(managedPool.fee_per_item) > 0 ? ` (+${fmtRp(managedPool.fee_per_item)}/eks)` : ''}
+                  {managedActiveOrders.length}/{managedPool.max_slots} slot · {managedAggregate.totalQty} pcs total · {formatPoFeeLabel(managedPool)}
                 </p>
               </div>
               <button type="button" onClick={() => setManagePoolId('')} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500">
@@ -1321,11 +1532,30 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                         return (
                           <div key={entry.id} className="space-y-2 rounded-2xl border border-slate-200 bg-[#f8fafc] p-3.5 text-xs">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div>
+                              <div className="min-w-0">
                                 <span className="font-extrabold text-[#022638]">{formatDisplayName(entry.customer_name)}</span>
-                                <span className="ml-1.5 text-[11px] text-slate-500">· {entry.dropoff_detail} · {est.totalQty} pcs</span>
+                                <span className="ml-1.5 text-[11px] text-slate-500">· {est.totalQty || 1} pcs</span>
                               </div>
-                              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${st.cls}`}>{st.label}</span>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-[#0a3566]">
+                                  {entry.payment_method === 'qris' ? 'QRIS' : 'Tunai'}
+                                </span>
+                                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${st.cls}`}>{st.label}</span>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                              <span className="inline-flex min-w-0 items-center gap-1">
+                                <MapPin className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
+                                <span className="truncate">{entry.dropoff_detail}</span>
+                              </span>
+                              <a
+                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(entry.dropoff_detail)}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex shrink-0 items-center gap-1 font-bold text-[#0a3566] hover:underline"
+                              >
+                                Maps <ExternalLink className="h-3 w-3" />
+                              </a>
                             </div>
                             <ul className="space-y-0.5 rounded-xl bg-white px-3 py-2 text-[11px] text-slate-700">
                               {items.map((it, idx) => (
@@ -1383,7 +1613,7 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                             </div>
                             {entry.item_total > 0 && (
                               <div className="num text-[11px] font-bold text-[#0a3566]">
-                                Belanja {fmtRp(entry.item_total)} + Jasa {fmtRp(fee)} = {fmtRp(entry.item_total + fee)}
+                                Belanja {fmtRp(entry.item_total)} + {isPoPerItemMode(managedPool) ? `Biaya ${est.totalQty || 1}×${fmtRp(managedPool.fee_per_item)}` : 'Jasa'} {fmtRp(fee)} = {fmtRp(entry.item_total + fee)}
                               </div>
                             )}
                             <div className="flex flex-wrap items-center gap-1.5">

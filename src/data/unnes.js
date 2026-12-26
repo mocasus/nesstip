@@ -167,12 +167,27 @@ export function calcPoItemsEstimate(items) {
   return { totalQty, estSubtotal };
 }
 
+export function isPoPerItemMode(pool) {
+  return Number(pool?.fee_per_person || 0) === 0 && Number(pool?.fee_per_item || 0) > 0;
+}
+
+export function formatPoFeeLabel(pool) {
+  const base = Math.max(0, Number(pool?.fee_per_person) || 0);
+  const perItem = Math.max(0, Number(pool?.fee_per_item) || 0);
+  if (base === 0 && perItem > 0) return `${fmtRp(perItem)}/item`;
+  if (perItem > 0) return `${fmtRp(base)} (+${fmtRp(perItem)}/eks)`;
+  return `Jasa ${fmtRp(base)}`;
+}
+
 export function calcPoServiceFee(pool, totalQty) {
   const base = Math.max(0, Number(pool?.fee_per_person) || 0);
-  const perExtra = Math.max(0, Number(pool?.fee_per_item) || 0);
+  const perItem = Math.max(0, Number(pool?.fee_per_item) || 0);
   const qty = Math.max(0, Math.round(Number(totalQty) || 0));
-  if (perExtra <= 0 || qty <= 1) return base;
-  return base + (qty - 1) * perExtra;
+  // Mode harga per item murni: fee_per_person = 0 & fee_per_item > 0
+  // contoh: 5.000/item × 3 item = 15.000 (ditambah barang 3 × 10.000 = 45.000 total)
+  if (base === 0 && perItem > 0) return qty * perItem;
+  if (perItem <= 0 || qty <= 1) return base;
+  return base + (qty - 1) * perItem;
 }
 
 export function parsePoItemsFromEntry(entry) {
