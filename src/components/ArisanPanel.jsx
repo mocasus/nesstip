@@ -217,10 +217,6 @@ export function ArisanPanel({
   const spinTimerRef = useRef(null);
 
   const loadData = useCallback(async (manual = false) => {
-    if (!isAdmin) {
-      setLoading(false);
-      return;
-    }
     if (manual) setRefreshing(true);
     try {
       const res = await fetchArisanData();
@@ -233,11 +229,11 @@ export function ArisanPanel({
       setLoading(false);
       if (manual) setRefreshing(false);
     }
-  }, [isAdmin]);
+  }, []);
 
   useEffect(() => {
     void loadData();
-    if (!isAdmin || !supabase) return undefined;
+    if (!supabase) return undefined;
     const ch = supabase
       .channel('nesstip-arisan-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'arisan_groups' }, () => void loadData())
@@ -249,7 +245,7 @@ export function ArisanPanel({
       clearTimeout(spinTimerRef.current);
       supabase.removeChannel(ch);
     };
-  }, [isAdmin, loadData]);
+  }, [loadData]);
 
   // Escape closes topmost modal first
   useEffect(() => {
@@ -313,7 +309,7 @@ export function ArisanPanel({
 
   useEffect(() => {
     const id = String(initialGroupId || '').trim();
-    if (!id || loading || !isAdmin) return;
+    if (!id || loading) return;
     const found = groups.find((g) => g.id === id);
     if (found) {
       setActiveGroupId(found.id);
@@ -323,7 +319,7 @@ export function ArisanPanel({
       onToast?.('Link grup arisan tidak ditemukan.', 'warning');
     }
     onConsumeInitialGroup?.();
-  }, [initialGroupId, loading, isAdmin, groups, onConsumeInitialGroup, onToast]);
+  }, [initialGroupId, loading, groups, onConsumeInitialGroup, onToast]);
 
   const groupStats = useMemo(() => {
     const real = groups.filter((g) => !isDemoArisan(g.id));
@@ -851,21 +847,9 @@ export function ArisanPanel({
     return { url: '', merchant: '', fallbackUrl: '', source: 'none' };
   }, [activeGroup, isAdmin, profile?.id, profile?.qris_payload, profile?.qris_url]);
 
-  if (!isAdmin) {
-    return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
-        <Lock className="mx-auto mb-2.5 h-7 w-7 text-slate-400" />
-        <h2 className="text-base font-extrabold text-[#022638]">Arisan sedang dalam uji coba</h2>
-        <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-600">
-          Saat ini fitur Arisan hanya tersedia untuk akun Admin selama tahap pengujian.
-        </p>
-      </div>
-    );
-  }
-
   return (
     <div className="anim-panel min-w-0 max-w-full space-y-5 overflow-x-clip">
-      {/* Header (Operate mode: clean single elevation, crisp tabular summary) */}
+      {/* Header (Public Arisan Resmi: clean single elevation, crisp tabular summary) */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="min-w-0 space-y-1.5">
@@ -873,10 +857,6 @@ export function ArisanPanel({
               <h2 className="text-xl font-extrabold tracking-[-0.02em] text-[#022638]">
                 Arisan Resmi
               </h2>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
-                <Lock className="h-3 w-3 text-[#0a3566]" />
-                Testing Admin
-              </span>
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
                   liveStatus === 'live'
@@ -890,7 +870,9 @@ export function ArisanPanel({
             </div>
 
             <p className="max-w-[62ch] text-sm leading-relaxed text-slate-600">
-              Kelola iuran QRIS dinamis, verifikasi bukti transfer, dan kocok pemenang transparan per putaran.
+              {isAdmin
+                ? 'Kelola iuran QRIS dinamis, verifikasi bukti transfer, dan kocok pemenang transparan per putaran.'
+                : 'Ikut arisan resmi kampus Nesstip — bayar pakai QRIS dinamis, pantau status lunas, dan lihat hasil kocokan secara transparan.'}
             </p>
 
             <div className="num flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs font-semibold text-slate-600">
@@ -903,18 +885,20 @@ export function ArisanPanel({
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleToggleDemo}
-              className={`anim-press inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold ${FOCUS_RING} ${
-                demoEnabled
-                  ? 'border-violet-500 bg-violet-600 text-white'
-                  : 'border-violet-200 bg-violet-50 text-violet-800 hover:bg-violet-100'
-              }`}
-            >
-              <FlaskConical className="h-4 w-4" />
-              <span>{demoEnabled ? 'Demo aktif' : 'Mode demo'}</span>
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={handleToggleDemo}
+                className={`anim-press inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold ${FOCUS_RING} ${
+                  demoEnabled
+                    ? 'border-violet-500 bg-violet-600 text-white'
+                    : 'border-violet-200 bg-violet-50 text-violet-800 hover:bg-violet-100'
+                }`}
+              >
+                <FlaskConical className="h-4 w-4" />
+                <span>{demoEnabled ? 'Demo aktif' : 'Mode demo'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void loadData(true)}
@@ -923,14 +907,16 @@ export function ArisanPanel({
             >
               <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
             </button>
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className={`anim-press inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] ${FOCUS_RING}`}
-            >
-              <Plus className="h-4 w-4" />
-              <span>Buat arisan</span>
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className={`anim-press inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] ${FOCUS_RING}`}
+              >
+                <Plus className="h-4 w-4" />
+                <span>Buat arisan</span>
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -939,7 +925,13 @@ export function ArisanPanel({
         <div className="rounded-2xl border border-amber-300 bg-[#fffdf2] p-6 text-center text-sm leading-relaxed text-[#6b5000]">
           <p className="font-bold text-[#022638]">Tabel database Arisan belum aktif.</p>
           <p className="mt-1 text-xs">
-            Jalankan <code className="rounded bg-amber-100/80 px-1.5 py-0.5 font-mono text-[#022638]">supabase/migrate_v23_arisan.sql</code> di Supabase SQL Editor. Untuk mencoba alur sekarang, tekan <strong>Mode demo</strong> di kanan atas.
+            {isAdmin ? (
+              <>
+                Jalankan <code className="rounded bg-amber-100/80 px-1.5 py-0.5 font-mono text-[#022638]">supabase/migrate_v23_arisan.sql</code> di Supabase SQL Editor. Untuk mencoba alur sekarang, tekan <strong>Mode demo</strong> di kanan atas.
+              </>
+            ) : (
+              'Fitur Arisan sedang disiapkan oleh Admin Nesstip. Silakan cek kembali sebentar lagi.'
+            )}
           </p>
         </div>
       ) : loading ? (
@@ -953,24 +945,28 @@ export function ArisanPanel({
           <Dices className="mx-auto mb-2.5 h-8 w-8 text-slate-400" />
           <h3 className="text-sm font-extrabold text-[#022638]">Belum ada grup arisan</h3>
           <p className="mx-auto mt-1 max-w-sm text-xs text-slate-600">
-            Buat batch pertama untuk mulai menerima anggota, atau jalankan Mode demo untuk menguji animasi kocokan.
+            {isAdmin
+              ? 'Buat batch pertama untuk mulai menerima anggota, atau jalankan Mode demo untuk menguji animasi kocokan.'
+              : 'Belum ada batch arisan yang dibuka saat ini. Pantau terus untuk pendaftaran batch berikutnya.'}
           </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            <button
-              type="button"
-              onClick={handleToggleDemo}
-              className={`anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
-            >
-              <FlaskConical className="h-3.5 w-3.5" /> Coba demo
-            </button>
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className={`anim-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] ${FOCUS_RING}`}
-            >
-              <Plus className="h-3.5 w-3.5" /> Buat arisan
-            </button>
-          </div>
+          {isAdmin && (
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={handleToggleDemo}
+                className={`anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
+              >
+                <FlaskConical className="h-3.5 w-3.5" /> Coba demo
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className={`anim-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] ${FOCUS_RING}`}
+              >
+                <Plus className="h-3.5 w-3.5" /> Buat arisan
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="anim-stagger grid items-stretch gap-4 md:grid-cols-2">
@@ -1077,7 +1073,11 @@ export function ArisanPanel({
                     }}
                     className={`anim-press h-10 flex-1 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] ${FOCUS_RING}`}
                   >
-                    Kelola
+                    {isAdmin
+                      ? 'Kelola'
+                      : g.status === 'open' && !gMembers.some((m) => m.user_id === profile?.id)
+                        ? 'Lihat & gabung'
+                        : 'Lihat detail'}
                   </button>
                 </div>
               </article>
@@ -1269,16 +1269,18 @@ export function ArisanPanel({
                   {copiedId === `head-url-${activeGroup.id}` ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
                   {copiedId === `head-url-${activeGroup.id}` ? 'Disalin' : 'Salin link'}
                 </button>
-                <button
-                  type="button"
-                  disabled={spinning}
-                  onClick={() => setConfirmDeleteGroup(activeGroup)}
-                  aria-label="Hapus grup arisan"
-                  title="Hapus grup"
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-40 ${FOCUS_RING}`}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    disabled={spinning}
+                    onClick={() => setConfirmDeleteGroup(activeGroup)}
+                    aria-label="Hapus grup arisan"
+                    title="Hapus grup"
+                    className={`flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-40 ${FOCUS_RING}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={spinning}
@@ -1338,112 +1340,183 @@ export function ArisanPanel({
                     )}
                   </div>
 
-                  {groupMembers.length > 0 && (
-                    <div
-                      className={`space-y-2.5 rounded-xl border p-3.5 ${
-                        groupMembers.length >= activeGroup.max_members
-                          ? 'border-emerald-300 bg-emerald-50/85 text-emerald-950'
-                          : 'border-slate-200 bg-[#f8fafc] text-[#022638]'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-2 min-w-0">
-                          <WhatsAppIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#16A34A]" />
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="text-xs font-extrabold">
-                              {groupMembers.length >= activeGroup.max_members
-                                ? `Kuota penuh (${groupMembers.length}/${activeGroup.max_members}) — undang ke Grup WA`
-                                : 'Grup WhatsApp Arisan'}
+                  {/* WA Group Link Card — Admin manages & blasts, Members get crisp 1-tap Join */}
+                  {isAdmin && groupMembers.length > 0 ? (
+                    (() => {
+                      const trimmed = waGroupLinkInput.trim();
+                      const validInput = isValidWaGroupLink(trimmed);
+                      const savedValid = isValidWaGroupLink(activeGroup.wa_group_link || '');
+                      const isDirty = trimmed !== String(activeGroup.wa_group_link || '').trim();
+                      const isFull = groupMembers.length >= activeGroup.max_members;
+                      return (
+                        <div
+                          className={`overflow-hidden rounded-2xl border ${
+                            isFull
+                              ? 'border-emerald-300 bg-emerald-50/60'
+                              : 'border-slate-200 bg-white'
+                          }`}
+                        >
+                          <div
+                            className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 ${
+                              isFull ? 'border-b border-emerald-200/80 bg-emerald-50' : 'border-b border-slate-100 bg-slate-50/80'
+                            }`}
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#16A34A] text-white shadow-xs">
+                                <WhatsAppIcon className="h-4 w-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-xs font-extrabold text-[#022638]">
+                                  {isFull
+                                    ? `Kuota penuh (${groupMembers.length}/${activeGroup.max_members}) — Grup WA`
+                                    : 'Grup WhatsApp Arisan'}
+                                </div>
+                                <div className="text-[11px] text-slate-600">
+                                  Buat grup 1× di WA, tempel link, lalu kirim otomatis ke anggota.
+                                </div>
+                              </div>
                             </div>
-                            <p className="text-[11px] leading-relaxed text-slate-600">
-                              Buat grup 1× di WA (aman anti-ban), tempel link undangannya di sini, lalu bot Nesstip akan mengirim DM otomatis ke semua anggota.
-                            </p>
+                            <span
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
+                                savedValid && !isDirty
+                                  ? 'border-emerald-200 bg-white text-emerald-800'
+                                  : trimmed && validInput && isDirty
+                                    ? 'border-amber-300 bg-[#fff9db] text-[#755800]'
+                                    : 'border-slate-200 bg-white text-slate-500'
+                              }`}
+                            >
+                              {savedValid && !isDirty
+                                ? 'Tersimpan'
+                                : trimmed && validInput && isDirty
+                                  ? 'Belum disimpan'
+                                  : 'Belum ada link'}
+                            </span>
+                          </div>
+
+                          <div className="space-y-3 p-4">
+                            {/* Step 1: Link Input */}
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="font-bold text-[#022638]">1. Link undangan grup WA</span>
+                                {validInput && (
+                                  <a
+                                    href={trimmed}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={`inline-flex items-center gap-1 font-bold text-[#15803D] hover:underline ${FOCUS_RING}`}
+                                  >
+                                    Cek link <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                )}
+                              </div>
+                              <div className="flex flex-col gap-2 sm:flex-row">
+                                <div className="relative min-w-0 flex-1">
+                                  <input
+                                    type="url"
+                                    value={waGroupLinkInput}
+                                    onChange={(e) => {
+                                      setWaGroupLinkInput(e.target.value);
+                                      if (inviteSummary) setInviteSummary(null);
+                                    }}
+                                    placeholder="https://chat.whatsapp.com/AbCdEf..."
+                                    className={`h-10 w-full rounded-xl border bg-white pl-3 pr-8 text-xs font-medium outline-none transition-colors focus:border-[#0a3566] ${
+                                      trimmed && !validInput
+                                        ? 'border-amber-400 bg-[#fffdf4]'
+                                        : validInput
+                                          ? 'border-emerald-300'
+                                          : 'border-slate-300'
+                                    } ${FOCUS_RING}`}
+                                  />
+                                  {validInput && (
+                                    <Check className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-600" />
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={savingWaLink || (trimmed !== '' && !validInput) || (!isDirty && trimmed !== '')}
+                                  onClick={() => void handleSaveWaGroupLink()}
+                                  className={`anim-press inline-flex h-10 shrink-0 items-center justify-center rounded-xl border border-[#0a3566]/20 bg-[#eef3f8] px-4 text-xs font-extrabold text-[#0a3566] hover:bg-[#dfe8f2] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+                                >
+                                  {savingWaLink ? 'Menyimpan...' : !isDirty && savedValid ? 'Tersimpan' : 'Simpan'}
+                                </button>
+                              </div>
+                              {trimmed && !validInput && (
+                                <p className="text-[11px] font-semibold text-amber-800">
+                                  Wajib diawali <strong>https://chat.whatsapp.com/</strong> (link undangan resmi grup WA).
+                                </p>
+                              )}
+                            </div>
+
+                            {/* Step 2: Send Actions */}
+                            <div className="space-y-2 border-t border-slate-100 pt-3">
+                              <span className="block text-[11px] font-bold text-[#022638]">2. Bagikan ke anggota</span>
+                              <button
+                                type="button"
+                                disabled={sendingInvites || !validInput}
+                                onClick={() => void handleSendWaGroupInvites({ testOnly: false })}
+                                className={`anim-press inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#16A34A] px-4 text-xs font-extrabold text-white shadow-xs hover:bg-[#15803D] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+                              >
+                                <Send className="h-3.5 w-3.5" />
+                                {sendingInvites
+                                  ? 'Mengirim undangan via bot WA...'
+                                  : `Kirim otomatis ke ${groupMembers.length} anggota`}
+                              </button>
+                              <div className="grid grid-cols-2 gap-2">
+                                <button
+                                  type="button"
+                                  disabled={sendingInvites || !validInput}
+                                  onClick={() => void handleSendWaGroupInvites({ testOnly: true })}
+                                  className={`anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 ${FOCUS_RING}`}
+                                >
+                                  Tes ke WA Admin
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={handleCopyAllMemberPhones}
+                                  className={`anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
+                                >
+                                  {copiedId === `wa-all-${activeGroup.id}` ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
+                                  {copiedId === `wa-all-${activeGroup.id}` ? 'Disalin' : 'Salin no. WA'}
+                                </button>
+                              </div>
+                            </div>
+
+                            {inviteSummary && (
+                              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-900">
+                                {inviteSummary.demo
+                                  ? `Simulasi demo: ${inviteSummary.sent} pesan undangan siap dikirim ke anggota.`
+                                  : inviteSummary.testOnly
+                                    ? 'Pesan tes undangan berhasil dikirim ke WA Admin.'
+                                    : `Selesai: ${inviteSummary.sent} terkirim · ${inviteSummary.failed} gagal · ${inviteSummary.skippedNoPhone} tanpa nomor WA.`}
+                              </div>
+                            )}
                           </div>
                         </div>
-                        {isValidWaGroupLink(waGroupLinkInput) && (
-                          <a
-                            href={waGroupLinkInput.trim()}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2 text-[10px] font-bold text-emerald-800 hover:bg-emerald-50 ${FOCUS_RING}`}
-                          >
-                            Buka <ExternalLink className="h-3 w-3" />
-                          </a>
-                        )}
+                      );
+                    })()
+                  ) : !isAdmin && myMember && isValidWaGroupLink(activeGroup.wa_group_link || '') ? (
+                    <div className="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-start gap-2.5">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#16A34A] text-white">
+                          <WhatsAppIcon className="h-4 w-4" />
+                        </span>
+                        <div className="space-y-0.5">
+                          <div className="text-xs font-extrabold text-emerald-950">Grup WhatsApp arisan tersedia</div>
+                          <p className="text-[11px] text-emerald-900/80">
+                            Gabung grup WA untuk koordinasi jadwal bayar dan hasil kocokan.
+                          </p>
+                        </div>
                       </div>
-
-                      <div className="flex flex-col gap-2 sm:flex-row">
-                        <input
-                          type="url"
-                          value={waGroupLinkInput}
-                          onChange={(e) => {
-                            setWaGroupLinkInput(e.target.value);
-                            if (inviteSummary) setInviteSummary(null);
-                          }}
-                          placeholder="https://chat.whatsapp.com/..."
-                          className={`h-9 min-w-0 flex-1 rounded-lg border bg-white px-3 text-xs outline-none focus:border-[#0a3566] ${
-                            waGroupLinkInput.trim() && !isValidWaGroupLink(waGroupLinkInput)
-                              ? 'border-amber-400 bg-[#fffdf4]'
-                              : 'border-slate-300'
-                          } ${FOCUS_RING}`}
-                        />
-                        <button
-                          type="button"
-                          disabled={savingWaLink || (waGroupLinkInput.trim() !== '' && !isValidWaGroupLink(waGroupLinkInput))}
-                          onClick={() => void handleSaveWaGroupLink()}
-                          className={`anim-press inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 disabled:opacity-50 ${FOCUS_RING}`}
-                        >
-                          {savingWaLink ? 'Menyimpan...' : 'Simpan link'}
-                        </button>
-                      </div>
-
-                      {waGroupLinkInput.trim() && !isValidWaGroupLink(waGroupLinkInput) && (
-                        <p className="text-[10px] font-semibold text-amber-800">
-                          Gunakan link undangan grup WhatsApp resmi: <strong>https://chat.whatsapp.com/...</strong>
-                        </p>
-                      )}
-
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          disabled={sendingInvites || !isValidWaGroupLink(waGroupLinkInput)}
-                          onClick={() => void handleSendWaGroupInvites({ testOnly: false })}
-                          className={`anim-press inline-flex h-9 flex-1 min-w-[180px] items-center justify-center gap-1.5 rounded-lg bg-[#16A34A] px-3 text-xs font-extrabold text-white hover:bg-[#15803D] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
-                        >
-                          <Send className="h-3.5 w-3.5" />
-                          {sendingInvites
-                            ? 'Mengirim via bot WA...'
-                            : `Kirim undangan WA (${groupMembers.length})`}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={sendingInvites || !isValidWaGroupLink(waGroupLinkInput)}
-                          onClick={() => void handleSendWaGroupInvites({ testOnly: true })}
-                          className={`anim-press inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-white px-3 text-[11px] font-bold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50 ${FOCUS_RING}`}
-                        >
-                          Tes ke Admin
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleCopyAllMemberPhones}
-                          className={`anim-press inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
-                        >
-                          {copiedId === `wa-all-${activeGroup.id}` ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
-                          {copiedId === `wa-all-${activeGroup.id}` ? 'Disalin' : 'Salin no. WA'}
-                        </button>
-                      </div>
-
-                      {inviteSummary && (
-                        <p className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-[11px] font-semibold text-emerald-900">
-                          {inviteSummary.demo
-                            ? `Simulasi demo: ${inviteSummary.sent} pesan undangan siap dikirim ke anggota.`
-                            : inviteSummary.testOnly
-                              ? 'Pesan tes undangan berhasil dikirim ke WA Admin.'
-                              : `Hasil kirim: ${inviteSummary.sent} terkirim · ${inviteSummary.failed} gagal · ${inviteSummary.skippedNoPhone} tanpa nomor WA.`}
-                        </p>
-                      )}
+                      <a
+                        href={activeGroup.wa_group_link.trim()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`anim-press inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#16A34A] px-4 text-xs font-extrabold text-white hover:bg-[#15803D] ${FOCUS_RING}`}
+                      >
+                        Gabung grup WA <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
                     </div>
-                  )}
+                  ) : null}
 
                   {!myMember && activeGroup.status === 'open' && groupMembers.length < activeGroup.max_members && (
                     <button
@@ -1455,7 +1528,7 @@ export function ArisanPanel({
                     </button>
                   )}
 
-                  {activeGroup.status === 'open' && groupMembers.length >= 2 && (
+                  {isAdmin && activeGroup.status === 'open' && groupMembers.length >= 2 && (
                     <button
                       type="button"
                       onClick={async () => {
@@ -1528,7 +1601,7 @@ export function ArisanPanel({
                         </span>
                       ) : (
                         <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
-                          Pratinjau Admin
+                          {isAdmin ? 'Pratinjau Admin' : 'QRIS Resmi'}
                         </span>
                       )}
                     </div>
@@ -1590,7 +1663,7 @@ export function ArisanPanel({
                       </label>
                     ) : (
                       <p className="rounded-xl border border-dashed border-slate-300 bg-white/80 p-3 text-center text-[11px] text-slate-600">
-                        Gabung grup di tab <strong>Peserta</strong> jika ingin menguji upload bukti bayar sebagai anggota.
+                        Gabung grup di tab <strong>Peserta</strong> untuk mengunggah bukti pembayaran iuranmu.
                       </p>
                     )}
                   </div>
@@ -1598,7 +1671,7 @@ export function ArisanPanel({
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <h4 className="text-xs font-extrabold text-[#022638]">
-                        Verifikasi iuran · Putaran #{activeGroup.current_round}
+                        {isAdmin ? 'Verifikasi iuran' : 'Status iuran'} · Putaran #{activeGroup.current_round}
                       </h4>
                       {pendingCount > 0 && (
                         <span className="num rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
@@ -1619,7 +1692,7 @@ export function ArisanPanel({
                           return (
                             <div key={m.id} className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3">
                               <div className="flex min-w-0 items-center gap-3">
-                                {pay?.proof_url && (
+                                {pay?.proof_url && (isAdmin || m.user_id === profile?.id) && (
                                   <button
                                     type="button"
                                     onClick={() => setZoomProof({ url: pay.proof_url, title: `Bukti bayar · ${formatDisplayName(m.member_name)}` })}
@@ -1638,7 +1711,7 @@ export function ArisanPanel({
                                 </div>
                               </div>
 
-                              {pay && pay.status !== 'paid' && (
+                              {isAdmin && pay && pay.status !== 'paid' && (
                                 <div className="flex shrink-0 gap-1.5">
                                   <button
                                     type="button"
@@ -1745,24 +1818,30 @@ export function ArisanPanel({
 
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       {activeGroup.status !== 'completed' ? (
-                        eligibleCandidates.length > 0 ? (
-                          <button
-                            type="button"
-                            disabled={spinning}
-                            onClick={handleStartDraw}
-                            className={`anim-press inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#f7ca14] px-6 text-sm font-extrabold text-[#022638] hover:bg-[#f8ce31] disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
-                          >
-                            <Dices className={`h-4 w-4 ${spinning ? 'animate-spin' : ''}`} />
-                            <span>{spinning ? 'Mengocok nama...' : `Kocok putaran #${activeGroup.current_round}`}</span>
-                          </button>
+                        isAdmin ? (
+                          eligibleCandidates.length > 0 ? (
+                            <button
+                              type="button"
+                              disabled={spinning}
+                              onClick={handleStartDraw}
+                              className={`anim-press inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#f7ca14] px-6 text-sm font-extrabold text-[#022638] hover:bg-[#f8ce31] disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
+                            >
+                              <Dices className={`h-4 w-4 ${spinning ? 'animate-spin' : ''}`} />
+                              <span>{spinning ? 'Mengocok nama...' : `Kocok putaran #${activeGroup.current_round}`}</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setDetailTab('pay')}
+                              className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-white/15 px-5 text-xs font-extrabold text-white hover:bg-white/25 ${FOCUS_RING}`}
+                            >
+                              <QrCode className="h-4 w-4" /> Cek pembayaran
+                            </button>
+                          )
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => setDetailTab('pay')}
-                            className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-white/15 px-5 text-xs font-extrabold text-white hover:bg-white/25 ${FOCUS_RING}`}
-                          >
-                            <QrCode className="h-4 w-4" /> Cek pembayaran
-                          </button>
+                          <span className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/10 px-4 text-xs font-semibold text-blue-100">
+                            Kocokan dipimpin oleh Admin Nesstip
+                          </span>
                         )
                       ) : null}
 
