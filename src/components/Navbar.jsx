@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Bike,
   ClipboardList,
+  Dices,
   HelpCircle,
   LogOut,
   MessageSquareHeart,
@@ -23,6 +24,7 @@ const TAB_TITLES = {
   home: 'Beranda',
   orders: 'Pesanan Saya',
   open_po: 'Open PO Jastip',
+  arisan: 'Arisan Resmi',
   menfess: 'Menfess Anonim',
   driver: 'Panel Driver',
   admin: 'Panel Admin',
@@ -37,6 +39,7 @@ export function Navbar({
   onSignOut,
   openCount = 0,
   openPoCount = 0,
+  openArisanCount = 0,
   onlineCount = 1,
   collapsed = false,
   onToggleCollapse
@@ -66,6 +69,7 @@ export function Navbar({
     { id: 'home', label: 'Beranda', icon: ShoppingBag },
     { id: 'orders', label: 'Pesanan', icon: ClipboardList },
     { id: 'open_po', label: 'Open PO', icon: Store, badge: openPoCount, glow: openPoCount > 0 },
+    { id: 'arisan', label: 'Arisan', icon: Dices, badge: openArisanCount, glow: openArisanCount > 0 },
     ...(isDriver ? [{ id: 'driver', label: 'Driver', icon: Bike, badge: openCount, glow: openCount > 0 }] : []),
     { id: 'menfess', label: 'Menfess', icon: MessageSquareHeart }
   ];
@@ -80,7 +84,7 @@ export function Navbar({
     { id: 'profile', label: 'Profil', icon: User, dot: missingWa }
   ];
 
-  const isDrawerTabActive = activeTab === 'open_po' || activeTab === 'admin' || (isDriver && activeTab === 'menfess');
+  const isDrawerTabActive = activeTab === 'open_po' || activeTab === 'arisan' || activeTab === 'admin' || (isDriver && activeTab === 'menfess');
 
   return (
     <>
@@ -326,9 +330,9 @@ export function Navbar({
               className="anim-press relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-[#0a3566] shadow-2xs hover:bg-slate-50 lg:hidden"
             >
               <PanelLeft className="h-4 w-4" />
-              {openPoCount + (isDriver ? openCount : 0) > 0 ? (
+              {openPoCount + openArisanCount + (isDriver ? openCount : 0) > 0 ? (
                 <span className="num absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f7ca14] px-1 text-[9px] font-extrabold text-[#022638] shadow-[0_0_8px_rgba(247,202,20,0.8)]">
-                  {openPoCount + (isDriver ? openCount : 0)}
+                  {openPoCount + openArisanCount + (isDriver ? openCount : 0)}
                 </span>
               ) : isDrawerTabActive ? (
                 <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#f7ca14]" />

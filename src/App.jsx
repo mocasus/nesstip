@@ -20,6 +20,7 @@ import { WhatsAppIcon } from './components/WhatsAppIcon';
 
 // Lazy-load heavy tabs, routes, map & modals so initial page load stays fast
 const AdminPanel = lazy(() => import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel })));
+const ArisanPanel = lazy(() => import('./components/ArisanPanel').then((m) => ({ default: m.ArisanPanel })));
 const CreateOrderModal = lazy(() => import('./components/CreateOrderModal').then((m) => ({ default: m.CreateOrderModal })));
 const DriverDetailModal = lazy(() => import('./components/DriverDetailModal').then((m) => ({ default: m.DriverDetailModal })));
 const DriverPanel = lazy(() => import('./components/DriverPanel').then((m) => ({ default: m.DriverPanel })));
@@ -165,6 +166,22 @@ export function App() {
   const [waGate, setWaGate] = useState({ open: false, context: 'general' });
   const [waModalMounted, setWaModalMounted] = useState(false);
   const [openPoCount, setOpenPoCount] = useState(0);
+  const [openArisanCount, setOpenArisanCount] = useState(0);
+  const [deepLinkArisanId, setDeepLinkArisanId] = useState(() => {
+    try {
+      const m = window.location.pathname.match(/^\/arisan\/([^/?#]+)/i);
+      if (m?.[1]) {
+        const id = decodeURIComponent(m[1]).trim();
+        if (id) {
+          sessionStorage.setItem('nesstip_pending_arisan_id', id);
+          return id;
+        }
+      }
+      return sessionStorage.getItem('nesstip_pending_arisan_id') || '';
+    } catch {
+      return '';
+    }
+  });
   const [deepLinkPoId, setDeepLinkPoId] = useState(() => {
     try {
       const m = window.location.pathname.match(/^\/po\/([^/?#]+)/i);
@@ -602,6 +619,39 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const m = pathname.match(/^\/arisan\/([^/?#]+)/i);
+    if (m?.[1]) {
+      const id = decodeURIComponent(m[1]).trim();
+      if (id) {
+        setDeepLinkArisanId(id);
+        try {
+          sessionStorage.setItem('nesstip_pending_arisan_id', id);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!profile?.id || !deepLinkArisanId) return;
+    setActiveTab('arisan');
+    if (/^\/arisan\//i.test(window.location.pathname)) {
+      window.history.replaceState({}, '', '/');
+      setPathname('/');
+    }
+  }, [profile?.id, deepLinkArisanId]);
+
+  const handleConsumeDeepLinkArisan = useCallback(() => {
+    setDeepLinkArisanId('');
+    try {
+      sessionStorage.removeItem('nesstip_pending_arisan_id');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
     const onPop = () => setPathname(window.location.pathname);
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -1010,6 +1060,37 @@ export function App() {
     };
   }, [profile?.id]);
 
+  // Hitung grup Arisan terbuka realtime agar pill angka di sidebar menyala otomatis
+  useEffect(() => {
+    if (!profile?.id || !supabase) {
+      setOpenArisanCount(0);
+      return undefined;
+    }
+    let active = true;
+    const syncArisanCount = async () => {
+      try {
+        const { count, error } = await supabase
+          .from('arisan_groups')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'open');
+        if (active && !error && typeof count === 'number') setOpenArisanCount(count);
+      } catch {
+        // ignore if migrate_v23 not run yet
+      }
+    };
+    void syncArisanCount();
+    const ch = supabase
+      .channel('nesstip-arisan-count')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'arisan_groups' }, () => {
+        void syncArisanCount();
+      })
+      .subscribe();
+    return () => {
+      active = false;
+      supabase.removeChannel(ch);
+    };
+  }, [profile?.id]);
+
   const activeDrivers = useMemo(() => {
     const doneMap = {};
     for (const o of orders) {
@@ -1156,6 +1237,7 @@ export function App() {
         onSignOut={() => setLogoutOpen(true)}
         openCount={openOrderCount}
         openPoCount={openPoCount}
+        openArisanCount={openArisanCount}
         onlineCount={onlineCount}
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebar}
@@ -1559,6 +1641,17 @@ export function App() {
             onConsumeInitialPool={handleConsumeDeepLinkPo}
             onRequireWa={openWaGate}
             onOpenCountChange={setOpenPoCount}
+            onToast={showToast}
+          />
+        )}
+
+        {activeTab === 'arisan' && (
+          <ArisanPanel
+            profile={profile}
+            initialGroupId={deepLinkArisanId}
+            onConsumeInitialGroup={handleConsumeDeepLinkArisan}
+            onRequireWa={openWaGate}
+            onOpenCountChange={setOpenArisanCount}
             onToast={showToast}
           />
         )}

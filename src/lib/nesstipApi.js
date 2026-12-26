@@ -1191,3 +1191,173 @@ export async function updateJastipPoolOrder(orderId, patch) {
   if (error) throw error;
   return data;
 }
+
+// =========================================================================
+// Fitur Arisan Resmi Admin (migrate_v23_arisan.sql)
+// =========================================================================
+export async function fetchArisanData() {
+  if (!isSupabaseConfigured || !supabase) {
+    return { groups: [], members: [], payments: [], draws: [], missingTable: false };
+  }
+  const [gRes, mRes, pRes, dRes] = await Promise.all([
+    supabase.from('arisan_groups').select('*').order('created_at', { ascending: false }).limit(50),
+    supabase.from('arisan_members').select('*').order('joined_at', { ascending: true }).limit(500),
+    supabase.from('arisan_payments').select('*').order('updated_at', { ascending: false }).limit(1000),
+    supabase.from('arisan_draws').select('*').order('round_number', { ascending: false }).limit(200)
+  ]);
+
+  if (gRes.error) {
+    const missingTable = /relation .* does not exist|could not find the table|PGRST205/i.test(
+      `${gRes.error.message || ''} ${gRes.error.code || ''}`
+    );
+    return { groups: [], members: [], payments: [], draws: [], missingTable };
+  }
+
+  return {
+    groups: gRes.data || [],
+    members: mRes.data || [],
+    payments: pRes.data || [],
+    draws: dRes.data || [],
+    missingTable: false
+  };
+}
+
+export async function createArisanGroup({
+  admin,
+  title,
+  description = '',
+  amount,
+  frequency = 'weekly',
+  max_members = 10,
+  qris_payload = '',
+  qris_url = ''
+}) {
+  requireSupabase();
+  const row = {
+    id: makeId('ari'),
+    title: String(title || '').trim().slice(0, 100),
+    description: String(description || '').trim().slice(0, 280),
+    amount: Math.max(1000, Math.round(Number(amount) || 50000)),
+    frequency: ['weekly', 'biweekly', 'monthly'].includes(frequency) ? frequency : 'weekly',
+    max_members: Math.max(2, Math.min(100, Math.round(Number(max_members) || 10))),
+    current_round: 1,
+    qris_payload: String(qris_payload || admin?.qris_payload || '').trim(),
+    qris_url: String(qris_url || admin?.qris_url || '').trim(),
+    status: 'open',
+    created_by: admin?.id || null,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  };
+  const { data, error } = await supabase.from('arisan_groups').insert(row).select('*').single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateArisanGroup(groupId, patch) {
+  requireSupabase();
+  const { data, error } = await supabase
+    .from('arisan_groups')
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('id', groupId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function joinArisanGroup({ groupId, user }) {
+  requireSupabase();
+  const row = {
+    id: makeId('am'),
+    group_id: groupId,
+    user_id: user.id,
+    member_name: user.full_name || 'Mahasiswa UNNES',
+    member_avatar: user.avatar_url || '',
+    has_won: false,
+    won_round: null,
+    won_at: null,
+    status: 'active',
+    joined_at: new Date().toISOString()
+  };
+  const { data, error } = await supabase.from('arisan_members').insert(row).select('*').single();
+  if (error) throw error;
+  return data;
+}
+
+export async function submitArisanPayment({ groupId, memberId, userId, roundNumber, amount, proofUrl, note = '' }) {
+  requireSupabase();
+  const now = new Date().toISOString();
+  const row = {
+    id: makeId('ap'),
+    group_id: groupId,
+    member_id: memberId,
+    user_id: userId,
+    round_number: roundNumber,
+    amount: Math.max(0, Math.round(Number(amount) || 0)),
+    proof_url: String(proofUrl || '').trim(),
+    status: 'pending',
+    note: String(note || '').trim().slice(0, 160),
+    updated_at: now
+  };
+  const { data, error } = await supabase
+    .from('arisan_payments')
+    .upsert(row, { onConflict: 'group_id,member_id,round_number' })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function verifyArisanPayment(paymentId, status, adminId, note = '') {
+  requireSupabase();
+  const { data, error } = await supabase
+    .from('arisan_payments')
+    .update({
+      status,
+      verified_by: adminId || null,
+      verified_at: new Date().toISOString(),
+      note: String(note || '').trim().slice(0, 160),
+      updated_at: new Date().toISOString()
+    })
+    .eq('id', paymentId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function recordArisanDraw({ groupId, roundNumber, winnerMember, potAmount, adminId, nextRound, nextStatus }) {
+  requireSupabase();
+  const now = new Date().toISOString();
+  const drawRow = {
+    id: makeId('ad'),
+    group_id: groupId,
+    round_number: roundNumber,
+    winner_member_id: winnerMember.id,
+    winner_user_id: winnerMember.user_id,
+    winner_name: winnerMember.member_name,
+    pot_amount: Math.max(0, Math.round(Number(potAmount) || 0)),
+    drawn_by: adminId || null,
+    drawn_at: now
+  };
+  const { data: draw, error: drawErr } = await supabase.from('arisan_draws').insert(drawRow).select('*').single();
+  if (drawErr) throw drawErr;
+
+  await supabase
+    .from('arisan_members')
+    .update({ has_won: true, won_round: roundNumber, won_at: now })
+    .eq('id', winnerMember.id);
+
+  const { data: updatedGroup } = await supabase
+    .from('arisan_groups')
+    .update({
+      current_round: nextRound,
+      status: nextStatus,
+      updated_at: now
+    })
+    .eq('id', groupId)
+    .select('*')
+    .single();
+
+  return { draw, updatedGroup };
+}
