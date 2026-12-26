@@ -246,6 +246,60 @@ export function isPoPerItemMode(pool) {
   return Number(pool?.fee_per_person || 0) === 0 && Number(pool?.fee_per_item || 0) > 0;
 }
 
+export function getPoShareCode(poolId) {
+  const raw = String(poolId || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
+  if (!raw) return 'PO-NESSTIP';
+  const core = raw.replace(/^PO/, '');
+  const tail = (core.length >= 6 ? core.slice(-6) : core.padStart(6, 'X'));
+  return `PO-${tail}`;
+}
+
+export function buildPoShareUrl(poolId) {
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://nesstip.my.id';
+  return `${origin}/po/${encodeURIComponent(String(poolId || '').trim())}`;
+}
+
+export function formatPoCloseTimeWib(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  try {
+    const time = d.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Asia/Jakarta'
+    });
+    const date = d.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'Asia/Jakarta'
+    });
+    return `${time} WIB (${date})`;
+  } catch {
+    return d.toLocaleString('id-ID');
+  }
+}
+
+export function buildPoShareMessage(pool) {
+  if (!pool?.id) return '';
+  const code = getPoShareCode(pool.id);
+  const url = buildPoShareUrl(pool.id);
+  const feeLabel = formatPoFeeLabel(pool);
+  const closeTxt = formatPoCloseTimeWib(pool.closes_at);
+  return [
+    `*Open PO Jastip · ${pool.place_name}*`,
+    `Host: ${formatDisplayName(pool.host_name)}`,
+    `Biaya: *${feeLabel}* · Slot maks. ${pool.max_slots || 5} orang`,
+    closeTxt ? `Tutup: ${closeTxt}` : null,
+    `Kode unik: *${code}*`,
+    '',
+    `Ikut nitip langsung di sini:\n${url}`
+  ].filter((l) => l !== null).join('\n');
+}
+
 export function formatPoFeeLabel(pool) {
   const base = Math.max(0, Number(pool?.fee_per_person) || 0);
   const perItem = Math.max(0, Number(pool?.fee_per_item) || 0);

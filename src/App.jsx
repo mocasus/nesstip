@@ -165,6 +165,26 @@ export function App() {
   const [waGate, setWaGate] = useState({ open: false, context: 'general' });
   const [waModalMounted, setWaModalMounted] = useState(false);
   const [openPoCount, setOpenPoCount] = useState(0);
+  const [deepLinkPoId, setDeepLinkPoId] = useState(() => {
+    try {
+      const m = window.location.pathname.match(/^\/po\/([^/?#]+)/i);
+      if (m?.[1]) {
+        const id = decodeURIComponent(m[1]).trim();
+        if (id) {
+          sessionStorage.setItem('nesstip_pending_po_id', id);
+          return id;
+        }
+      }
+      const qp = new URLSearchParams(window.location.search).get('po');
+      if (qp) {
+        sessionStorage.setItem('nesstip_pending_po_id', qp.trim());
+        return qp.trim();
+      }
+      return sessionStorage.getItem('nesstip_pending_po_id') || '';
+    } catch {
+      return '';
+    }
+  });
   const dismissedTakenIdsRef = useRef(new Set());
   const waGateActionRef = useRef(null);
   const autoPromptedWaRef = useRef(null);
@@ -546,6 +566,40 @@ export function App() {
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [profile?.id, refreshData]);
+
+  useEffect(() => {
+    const m = pathname.match(/^\/po\/([^/?#]+)/i);
+    if (m?.[1]) {
+      const id = decodeURIComponent(m[1]).trim();
+      if (id) {
+        setDeepLinkPoId(id);
+        try {
+          sessionStorage.setItem('nesstip_pending_po_id', id);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, [pathname]);
+
+  // Begitu user login lewat link /po/<id>, otomatis buka tab Open PO & tampilkan dialog PO
+  useEffect(() => {
+    if (!profile?.id || !deepLinkPoId) return;
+    setActiveTab('open_po');
+    if (/^\/po\//i.test(window.location.pathname)) {
+      window.history.replaceState({}, '', '/');
+      setPathname('/');
+    }
+  }, [profile?.id, deepLinkPoId]);
+
+  const handleConsumeDeepLinkPo = useCallback(() => {
+    setDeepLinkPoId('');
+    try {
+      sessionStorage.removeItem('nesstip_pending_po_id');
+    } catch {
+      // ignore
+    }
+  }, []);
 
   useEffect(() => {
     const onPop = () => setPathname(window.location.pathname);
@@ -1071,15 +1125,22 @@ export function App() {
 
   if (!profile) {
     return (
-      <LandingView
-        onGoogleLogin={handleGoogleLogin}
-        onSendOtp={handleSendOtp}
-        onVerifyOtp={handleVerifyOtp}
-        onNavigate={navigatePath}
-        googleEnabled={googleEnabled}
-        busy={loginBusy}
-        error={loginErr}
-      />
+      <>
+        {deepLinkPoId && (
+          <div className="bg-[#0a3566] px-4 py-2.5 text-center text-xs font-bold text-white">
+            Kamu membuka undangan <span className="text-[#f7ca14]">Open PO</span> — silakan masuk dulu di bawah, detail PO akan langsung terbuka otomatis.
+          </div>
+        )}
+        <LandingView
+          onGoogleLogin={handleGoogleLogin}
+          onSendOtp={handleSendOtp}
+          onVerifyOtp={handleVerifyOtp}
+          onNavigate={navigatePath}
+          googleEnabled={googleEnabled}
+          busy={loginBusy}
+          error={loginErr}
+        />
+      </>
     );
   }
 
@@ -1494,6 +1555,8 @@ export function App() {
         {activeTab === 'open_po' && (
           <OpenPoPanel
             profile={profile}
+            initialPoolId={deepLinkPoId}
+            onConsumeInitialPool={handleConsumeDeepLinkPo}
             onRequireWa={openWaGate}
             onOpenCountChange={setOpenPoCount}
             onToast={showToast}

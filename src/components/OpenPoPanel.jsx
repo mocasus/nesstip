@@ -18,6 +18,8 @@ import {
   Plus,
   QrCode,
   RefreshCw,
+  Search,
+  Share2,
   ShoppingBag,
   Tag,
   Trash2,
@@ -27,15 +29,19 @@ import {
 } from 'lucide-react';
 import {
   aggregatePoShoppingList,
+  buildPoShareMessage,
+  buildPoShareUrl,
   buildWaUrl,
   calcPoItemsEstimate,
   calcPoServiceFee,
   fmtRp,
   formatDisplayName,
+  formatPoCloseTimeWib,
   formatPoFeeLabel,
   formatPoItemsText,
   GACOAN_LEVELS,
   GACOAN_MENU_PRESETS,
+  getPoShareCode,
   hasValidWaPhone,
   isGacoanPlace,
   isKopiKenanganPlace,
@@ -104,7 +110,14 @@ function saveCheckedKeys(poolId, setObj) {
   }
 }
 
-export function OpenPoPanel({ profile, onRequireWa, onOpenCountChange, onToast }) {
+export function OpenPoPanel({
+  profile,
+  initialPoolId = '',
+  onConsumeInitialPool,
+  onRequireWa,
+  onOpenCountChange,
+  onToast
+}) {
   const [pools, setPools] = useState([]);
   const [poolOrders, setPoolOrders] = useState([]);
   const [counts, setCounts] = useState({});
@@ -113,6 +126,7 @@ export function OpenPoPanel({ profile, onRequireWa, onOpenCountChange, onToast }
   const [refreshing, setRefreshing] = useState(false);
   const [liveStatus, setLiveStatus] = useState('connecting'); // 'live' | 'connecting'
   const [tab, setTab] = useState('all'); // 'all' | 'hosted' | 'joined'
+  const [searchPo, setSearchPo] = useState('');
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   // Create PO modal
@@ -124,8 +138,15 @@ export function OpenPoPanel({ profile, onRequireWa, onOpenCountChange, onToast }
   const [feePerItem, setFeePerItem] = useState(5000);
   const [maxSlots, setMaxSlots] = useState(5);
   const [durationMins, setDurationMins] = useState(60);
+  const [customDurMode, setCustomDurMode] = useState(false);
+  const [customDurValue, setCustomDurValue] = useState('90');
+  const [customDurUnit, setCustomDurUnit] = useState('minutes'); // 'minutes' | 'hours'
   const [note, setNote] = useState('');
   const [createBusy, setCreateBusy] = useState(false);
+
+  // Share / Deep-link Dialog
+  const [detailPool, setDetailPool] = useState(null);
+  const [shareModalPool, setShareModalPool] = useState(null);
 
   // Join PO modal (per-item builder)
   const [joinTarget, setJoinTarget] = useState(null);
@@ -244,19 +265,58 @@ export function OpenPoPanel({ profile, onRequireWa, onOpenCountChange, onToast }
   }, [managePoolId]);
 
   useEffect(() => {
-    if (!createOpen && !joinTarget && !managePoolId && !confirmJoinOpen && !reportTarget) return undefined;
+    if (!createOpen && !joinTarget && !managePoolId && !confirmJoinOpen && !reportTarget && !detailPool && !shareModalPool) return undefined;
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
       if (zoomMap) return;
       if (confirmJoinOpen && !joinBusy) setConfirmJoinOpen(false);
       else if (reportTarget && !reportBusy) setReportTarget(null);
+      else if (shareModalPool) setShareModalPool(null);
+      else if (detailPool) setDetailPool(null);
       else if (createOpen && !createBusy) setCreateOpen(false);
       else if (joinTarget && !joinBusy) setJoinTarget(null);
       else if (managePoolId) setManagePoolId('');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [createOpen, createBusy, joinTarget, joinBusy, managePoolId, zoomMap, confirmJoinOpen, reportTarget, reportBusy]);
+  }, [createOpen, createBusy, joinTarget, joinBusy, managePoolId, zoomMap, confirmJoinOpen, reportTarget, reportBusy, detailPool, shareModalPool]);
+
+  // Buka dialog otomatis jika user masuk lewat link share /po/<poolId>
+  useEffect(() => {
+    const targetId = String(initialPoolId || '').trim();
+    if (!targetId || loading) return;
+    const localFound = pools.find((p) => p.id === targetId);
+    if (localFound) {
+      setDetailPool(localFound);
+      playSfx('pop');
+      onConsumeInitialPool?.();
+      return;
+    }
+    if (!supabase) {
+      onConsumeInitialPool?.();
+      return;
+    }
+    let active = true;
+    supabase
+      .from('jastip_pools')
+      .select('*')
+      .eq('id', targetId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!active) return;
+        if (data) {
+          setPools((prev) => (prev.some((p) => p.id === data.id) ? prev : [data, ...prev]));
+          setDetailPool(data);
+          playSfx('pop');
+        } else {
+          onToast?.('Link Open PO tidak ditemukan atau sudah dihapus.', 'warning');
+        }
+        onConsumeInitialPool?.();
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialPoolId, loading, pools, onConsumeInitialPool, onToast]);
 
   const ordersByPool = useMemo(() => {
     const map = {};
@@ -273,12 +333,23 @@ export function OpenPoPanel({ profile, onRequireWa, onOpenCountChange, onToast }
   );
 
   const visiblePools = useMemo(() => {
+    const q = searchPo.trim().toLowerCase();
     return pools.filter((p) => {
-      if (tab === 'hosted') return p.host_id === profile?.id;
-      if (tab === 'joined') return myJoinedPoolIds.has(p.id);
-      return p.status === 'open' && new Date(p.closes_at).getTime() > nowTick;
+      if (tab === 'hosted' && p.host_id !== profile?.id) return false;
+      else if (tab === 'joined' && !myJoinedPoolIds.has(p.id)) return false;
+      else if (tab === 'all' && !(p.status === 'open' && new Date(p.closes_at).getTime() > nowTick)) {
+        if (!q) return false;
+      }
+      if (!q) return true;
+      const code = getPoShareCode(p.id).toLowerCase();
+      return (
+        code.includes(q) ||
+        String(p.id || '').toLowerCase().includes(q) ||
+        String(p.place_name || '').toLowerCase().includes(q) ||
+        String(p.host_name || '').toLowerCase().includes(q)
+      );
     });
-  }, [pools, tab, profile?.id, myJoinedPoolIds, nowTick]);
+  }, [pools, tab, profile?.id, myJoinedPoolIds, nowTick, searchPo]);
 
   const managedPool = useMemo(
     () => pools.find((p) => p.id === managePoolId) || null,
@@ -387,12 +458,41 @@ export function OpenPoPanel({ profile, onRequireWa, onOpenCountChange, onToast }
     setCreateOpen(true);
   };
 
+  const effectiveDurationMins = useMemo(() => {
+    if (!customDurMode) return durationMins;
+    const raw = Math.max(1, Number(customDurValue) || 60);
+    const mins = customDurUnit === 'hours' ? raw * 60 : raw;
+    return Math.max(10, Math.min(72 * 60, Math.round(mins)));
+  }, [customDurMode, durationMins, customDurValue, customDurUnit]);
+
+  const handleSharePool = async (pool) => {
+    const url = buildPoShareUrl(pool.id);
+    const text = buildPoShareMessage(pool);
+    playSfx('pop');
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: `Open PO · ${pool.place_name}`, text, url });
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopiedId(`share-${pool.id}`);
+      onToast?.('Pesan & link Open PO disalin — siap tempel di WA!', 'success');
+      setTimeout(() => setCopiedId(''), 1800);
+    } catch {
+      setShareModalPool(pool);
+    }
+  };
+
   const handleCreatePool = async (e) => {
     e.preventDefault();
     if (!placeName.trim()) return;
     setCreateBusy(true);
     try {
-      const closesAt = new Date(Date.now() + durationMins * 60_000).toISOString();
+      const closesAt = new Date(Date.now() + effectiveDurationMins * 60_000).toISOString();
       const sendFeePerPerson = feeMode === 'per_item' ? 0 : Math.max(1000, Number(feePerPerson) || 5000);
       const sendFeePerItem = feeMode === 'per_item'
         ? Math.max(500, Number(feePerItem) || 5000)
@@ -412,13 +512,18 @@ export function OpenPoPanel({ profile, onRequireWa, onOpenCountChange, onToast }
       setNote('');
       setFeeMode('per_item');
       setFeePerItem(5000);
+      setCustomDurMode(false);
+      setDurationMins(60);
       setCreateOpen(false);
       setTab('hosted');
+      setShareModalPool(created);
+      playSfx('success');
       onToast?.(
-        `Open PO "${created.place_name}" aktif (${formatPoFeeLabel(created)}).`,
+        `Open PO "${created.place_name}" aktif (${formatPoFeeLabel(created)}). Kode: ${getPoShareCode(created.id)}`,
         'success'
       );
     } catch (err) {
+      playSfx('alert');
       onToast?.(err?.message || 'Gagal membuka PO. Coba ulangi beberapa saat lagi.', 'error');
     } finally {
       setCreateBusy(false);
@@ -788,26 +893,38 @@ export function OpenPoPanel({ profile, onRequireWa, onOpenCountChange, onToast }
         </div>
       </section>
 
-      {/* Filter Bar */}
-      <div className="flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none]">
-        {[
-          { id: 'all', label: 'PO Aktif' },
-          ...(isDriver ? [{ id: 'hosted', label: 'PO yang Kubuka' }] : []),
-          { id: 'joined', label: `Titipanku (${myJoinedPoolIds.size})` }
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id)}
-            className={`anim-press shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold ${
-              tab === t.id
-                ? 'border-[#0a3566] bg-[#0a3566] text-white'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-[#eef3f8]'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+      {/* Filter + Search Kode PO Bar */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+          {[
+            { id: 'all', label: 'PO Aktif' },
+            ...(isDriver ? [{ id: 'hosted', label: 'PO yang Kubuka' }] : []),
+            { id: 'joined', label: `Titipanku (${myJoinedPoolIds.size})` }
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`anim-press shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-bold ${
+                tab === t.id
+                  ? 'border-[#0a3566] bg-[#0a3566] text-white'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-[#eef3f8]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <label className="relative flex w-full items-center sm:w-64">
+          <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-slate-400" />
+          <input
+            value={searchPo}
+            onChange={(e) => setSearchPo(e.target.value)}
+            placeholder="Cari kode PO-XXXXXX / tempat..."
+            className="h-9 w-full rounded-full border border-slate-200 bg-white pl-8 pr-3 text-xs outline-none placeholder:text-slate-400 focus:border-[#0a3566]"
+          />
+        </label>
       </div>
 
       {/* Content */}
@@ -898,6 +1015,25 @@ export function OpenPoPanel({ profile, onRequireWa, onOpenCountChange, onToast }
                           <Coffee className="h-2.5 w-2.5" /> Kopi Kenangan
                         </span>
                       )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => copyPlainText(getPoShareCode(pool.id), `code-${pool.id}`, `Kode ${getPoShareCode(pool.id)} disalin!`)}
+                        title="Salin kode unik PO"
+                        className="num inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-extrabold text-[#0a3566] hover:bg-[#eef3f8]"
+                      >
+                        {copiedId === `code-${pool.id}` ? <Check className="h-2.5 w-2.5 text-emerald-600" /> : <Copy className="h-2.5 w-2.5" />}
+                        {getPoShareCode(pool.id)}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShareModalPool(pool)}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#0a3566]/20 bg-[#eef3f8] px-1.5 py-0.5 font-bold text-[#0a3566] hover:bg-[#dce6f2]"
+                      >
+                        <Share2 className="h-2.5 w-2.5" />
+                        Bagikan
+                      </button>
                     </div>
                     <p className="inline-flex max-w-full items-center gap-1 text-xs text-slate-500">
                       <MapPin className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
@@ -1165,29 +1301,84 @@ export function OpenPoPanel({ profile, onRequireWa, onOpenCountChange, onToast }
                 )}
               </div>
 
-              <div className="space-y-1">
-                <span className="font-bold">Buka sampai</span>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold">Berapa lama PO dibuka?</span>
+                  <span className="num text-[10px] font-bold text-[#0a3566]">
+                    {effectiveDurationMins >= 60
+                      ? `${(effectiveDurationMins / 60).toFixed(effectiveDurationMins % 60 === 0 ? 0 : 1)} jam`
+                      : `${effectiveDurationMins} mnt`}
+                  </span>
+                </div>
                 <div className="grid grid-cols-4 gap-1.5">
                   {[
+                    { m: 15, label: '15 mnt' },
                     { m: 30, label: '30 mnt' },
                     { m: 60, label: '1 jam' },
                     { m: 120, label: '2 jam' },
-                    { m: 180, label: '3 jam' }
-                  ].map((opt) => (
-                    <button
-                      key={opt.m}
-                      type="button"
-                      onClick={() => setDurationMins(opt.m)}
-                      className={`h-9 rounded-xl border text-[11px] font-bold ${
-                        durationMins === opt.m
-                          ? 'border-[#0a3566] bg-[#0a3566] text-[#f7ca14]'
-                          : 'border-slate-200 bg-slate-50 text-slate-600'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
+                    { m: 180, label: '3 jam' },
+                    { m: 360, label: '6 jam' },
+                    { m: 720, label: '12 jam' },
+                    { m: 'custom', label: 'Custom' }
+                  ].map((opt) => {
+                    const active = opt.m === 'custom' ? customDurMode : !customDurMode && durationMins === opt.m;
+                    return (
+                      <button
+                        key={String(opt.m)}
+                        type="button"
+                        onClick={() => {
+                          playSfx('tap');
+                          if (opt.m === 'custom') setCustomDurMode(true);
+                          else {
+                            setCustomDurMode(false);
+                            setDurationMins(opt.m);
+                          }
+                        }}
+                        className={`anim-press h-9 rounded-xl border text-[11px] font-bold ${
+                          active
+                            ? 'border-[#0a3566] bg-[#0a3566] text-[#f7ca14]'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
+                {customDurMode && (
+                  <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-[#f8fafc] p-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={customDurUnit === 'hours' ? 72 : 4320}
+                      value={customDurValue}
+                      onChange={(e) => setCustomDurValue(e.target.value)}
+                      className="num h-9 w-24 rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-extrabold outline-none focus:border-[#0a3566]"
+                    />
+                    <div className="flex flex-1 gap-1">
+                      {[
+                        { id: 'minutes', label: 'Menit' },
+                        { id: 'hours', label: 'Jam' }
+                      ].map((u) => (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() => setCustomDurUnit(u.id)}
+                          className={`h-9 flex-1 rounded-lg border text-xs font-bold ${
+                            customDurUnit === u.id
+                              ? 'border-[#0a3566] bg-[#0a3566] text-white'
+                              : 'border-slate-200 bg-white text-slate-600'
+                          }`}
+                        >
+                          {u.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <p className="text-[10px] font-semibold text-slate-500">
+                  Tutup otomatis: <strong className="text-[#022638]">{formatPoCloseTimeWib(Date.now() + effectiveDurationMins * 60_000)}</strong>
+                </p>
               </div>
 
               <label className="block space-y-1">
@@ -1617,12 +1808,21 @@ export function OpenPoPanel({ profile, onRequireWa, onOpenCountChange, onToast }
               <div className="min-w-0">
                 <h3 className="truncate text-base font-extrabold">{managedPool.place_name}</h3>
                 <p className="text-xs text-slate-500">
-                  {managedActiveOrders.length}/{managedPool.max_slots} slot · {managedAggregate.totalQty} pcs total · {formatPoFeeLabel(managedPool)}
+                  {getPoShareCode(managedPool.id)} · {managedActiveOrders.length}/{managedPool.max_slots} slot · {managedAggregate.totalQty} pcs · {formatPoFeeLabel(managedPool)}
                 </p>
               </div>
-              <button type="button" onClick={() => setManagePoolId('')} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500">
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShareModalPool(managedPool)}
+                  className="anim-press inline-flex h-8 items-center gap-1 rounded-xl border border-[#0a3566]/20 bg-[#eef3f8] px-2.5 text-[11px] font-extrabold text-[#0a3566]"
+                >
+                  <Share2 className="h-3.5 w-3.5" /> Bagikan
+                </button>
+                <button type="button" onClick={() => setManagePoolId('')} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             {/* Manage Tabs (sliding pill!) */}
@@ -2216,6 +2416,197 @@ export function OpenPoPanel({ profile, onRequireWa, onOpenCountChange, onToast }
           </form>
         </div>
       )}
+
+      {/* Dialog Detail Open PO (otomatis muncul saat membuka link /po/<id>) */}
+      {detailPool && (() => {
+        const filled = counts[detailPool.id] ?? (ordersByPool[detailPool.id] || []).filter((o) => o.status !== 'cancelled').length;
+        const expired = new Date(detailPool.closes_at).getTime() <= nowTick;
+        const isFull = filled >= detailPool.max_slots;
+        const isOpen = detailPool.status === 'open' && !expired && !isFull;
+        const isHost = detailPool.host_id === profile?.id;
+        const joined = myJoinedPoolIds.has(detailPool.id);
+        return (
+          <div
+            onClick={(e) => e.target === e.currentTarget && setDetailPool(null)}
+            className="anim-fade fixed inset-0 z-[115] flex items-end justify-center bg-[#022638]/65 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-[2px] sm:items-center sm:p-4"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="anim-dialog w-full max-w-md space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <span className="num inline-flex items-center gap-1 rounded-full bg-[#fff6cf] px-2.5 py-0.5 text-[10px] font-extrabold text-[#755800]">
+                    {getPoShareCode(detailPool.id)} · Open PO
+                  </span>
+                  <h3 className="text-lg font-extrabold leading-snug">{detailPool.place_name}</h3>
+                  <p className="text-xs text-slate-500">
+                    Host: <strong>{formatDisplayName(detailPool.host_name)}</strong> · {formatPoFeeLabel(detailPool)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailPool(null)}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2 rounded-2xl border border-slate-200 bg-[#f8fafc] p-3.5 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Area antar</span>
+                  <strong className="text-right">{detailPool.delivery_area}</strong>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Slot terisi</span>
+                  <strong className="num">{filled}/{detailPool.max_slots} orang</strong>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Tutup otomatis</span>
+                  <strong className="num">{formatPoCloseTimeWib(detailPool.closes_at)}</strong>
+                </div>
+                {detailPool.note && (
+                  <p className="border-t border-slate-200 pt-2 text-[11px] text-slate-600">{detailPool.note}</p>
+                )}
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShareModalPool(detailPool)}
+                  className="anim-press inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-extrabold text-[#0a3566] hover:bg-[#eef3f8]"
+                >
+                  <Share2 className="h-4 w-4" /> Bagikan
+                </button>
+                {isHost || profile?.role === 'admin' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const id = detailPool.id;
+                      setDetailPool(null);
+                      setManagePoolId(id);
+                    }}
+                    className="anim-press h-11 flex-1 rounded-xl bg-[#0a3566] px-4 text-sm font-extrabold text-[#f7ca14]"
+                  >
+                    Kelola Peserta ({filled})
+                  </button>
+                ) : joined ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailPool(null);
+                      setTab('joined');
+                    }}
+                    className="anim-press h-11 flex-1 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-extrabold text-emerald-800"
+                  >
+                    Lihat Titipanku
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!isOpen}
+                    onClick={() => {
+                      const target = detailPool;
+                      setDetailPool(null);
+                      handleOpenJoin(target);
+                    }}
+                    className="anim-press h-11 flex-1 rounded-xl bg-[#0a3566] px-4 text-sm font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:bg-slate-200 disabled:text-slate-500"
+                  >
+                    {expired || detailPool.status !== 'open' ? 'PO Sudah Ditutup' : isFull ? 'Slot Penuh' : 'Ikut Nitip Sekarang'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Dialog Bagikan Link & Kode Unik Open PO */}
+      {shareModalPool && (() => {
+        const shareCode = getPoShareCode(shareModalPool.id);
+        const shareUrl = buildPoShareUrl(shareModalPool.id);
+        const waShareUrl = `https://wa.me/?text=${encodeURIComponent(buildPoShareMessage(shareModalPool))}`;
+        return (
+          <div
+            onClick={(e) => e.target === e.currentTarget && setShareModalPool(null)}
+            className="anim-fade fixed inset-0 z-[130] flex items-end justify-center bg-[#022638]/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-[2px] sm:items-center sm:p-4"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="anim-dialog w-full max-w-md space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="space-y-1">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#eef3f8] px-2.5 py-0.5 text-[10px] font-extrabold text-[#0a3566]">
+                    <Share2 className="h-3 w-3" /> Link &amp; Kode Unik PO
+                  </span>
+                  <h4 className="text-base font-extrabold">{shareModalPool.place_name}</h4>
+                  <p className="text-xs text-slate-500">
+                    Bagikan ke grup WA/IG — saat diklik, dialog PO ini langsung terbuka otomatis!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShareModalPool(null)}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#f7ca14] bg-[#fffdf2] px-4 py-3">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-[#755800]">Kode Unik</div>
+                    <div className="num text-xl font-extrabold tracking-wider text-[#022638]">{shareCode}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyPlainText(shareCode, `mcode-${shareModalPool.id}`, `Kode ${shareCode} disalin!`)}
+                    className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0a3566] px-3 text-xs font-extrabold text-[#f7ca14]"
+                  >
+                    {copiedId === `mcode-${shareModalPool.id}` ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    Salin kode
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-[#f8fafc] px-3 py-2">
+                  <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-700">{shareUrl}</span>
+                  <button
+                    type="button"
+                    onClick={() => copyPlainText(shareUrl, `murl-${shareModalPool.id}`, 'Link Open PO disalin!')}
+                    className="anim-press h-8 shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-extrabold text-[#0a3566]"
+                  >
+                    {copiedId === `murl-${shareModalPool.id}` ? 'Disalin' : 'Salin link'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex gap-2">
+                <a
+                  href={waShareUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="anim-press inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#16A34A] px-4 text-xs font-extrabold text-white hover:bg-[#128C7E]"
+                >
+                  <WhatsAppIcon className="h-4 w-4" />
+                  Bagikan ke WA
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void handleSharePool(shareModalPool)}
+                  className="anim-press inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14]"
+                >
+                  <Share2 className="h-4 w-4" /> Lainnya
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {zoomMap && (
         <PoMapZoomModal
