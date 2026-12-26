@@ -80,10 +80,7 @@ import { WhatsAppIcon } from './WhatsAppIcon';
 const DEMO_POOL_ID = 'demo_po_gacoan_preview';
 
 function canAccessPoDemo(profile) {
-  if (!profile) return false;
-  if (profile.role === 'admin') return true;
-  const hay = `${profile.full_name || ''} ${profile.email || ''}`.toLowerCase();
-  return hay.includes('sponge');
+  return profile?.role === 'admin';
 }
 
 function isDemoId(id) {
@@ -100,7 +97,7 @@ function createDemoSeed(profile) {
     host_avatar: profile?.avatar_url || '',
     place_name: 'Mie Gacoan Banyumanik (Sukun Raya)',
     delivery_area: 'Sekaran / Banaran / Kampus UNNES',
-    note: 'MODE DEMO — hanya terlihat di akun Admin & Sponge. Aman untuk tes alur order, bayar QRIS, upload bukti & kelola host.',
+    note: 'MODE DEMO — hanya terlihat di akun Admin. Aman untuk tes alur order, bayar QRIS, upload bukti, laporan & kelola host.',
     fee_per_person: 0,
     fee_per_item: 5000,
     max_slots: 5,
@@ -767,7 +764,7 @@ export function OpenPoPanel({
     setCounts((prev) => ({ ...prev, [DEMO_POOL_ID]: 1 }));
     setTab('all');
     playSfx('pop');
-    onToast?.('Mode Demo aktif! Hanya terlihat di akun Admin & Sponge.', 'success');
+    onToast?.('Mode Demo aktif! Hanya terlihat di akun Admin.', 'success');
   };
 
   // Ambil QRIS host saat customer membuka dialog Bayar QRIS Open PO
@@ -908,6 +905,18 @@ export function OpenPoPanel({
     setReportBusy(true);
     try {
       const { pool, entry } = reportTarget;
+      if (isDemoId(pool.id) || isDemoId(entry.id)) {
+        setReportTarget(null);
+        setReportDetails('');
+        setReportReason(PO_REPORT_REASONS[0]);
+        playSfx('success');
+        onToast?.(`[DEMO] Laporan "${reportReason}" berhasil disimulasikan (tidak masuk DB).`, 'success');
+        return;
+      }
+      if (pool.host_id === profile?.id) {
+        onToast?.('Tidak dapat melaporkan Open PO milik sendiri.', 'warning');
+        return;
+      }
       await createOrderReport({
         orderId: null,
         reporter: profile,
@@ -1056,7 +1065,7 @@ export function OpenPoPanel({
               <button
                 type="button"
                 onClick={handleToggleDemo}
-                title="Mode Demo khusus akun Admin & Sponge"
+                title="Mode Demo khusus akun Admin"
                 className={`anim-press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-2xl border px-3.5 text-xs font-extrabold ${
                   demoEnabled
                     ? 'border-violet-400 bg-violet-600 text-white'
@@ -2617,7 +2626,7 @@ export function OpenPoPanel({
       {reportTarget && (
         <div
           onClick={(e) => e.target === e.currentTarget && !reportBusy && setReportTarget(null)}
-          className="anim-fade fixed inset-0 z-[125] flex items-end justify-center bg-[#022638]/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-[2px] sm:items-center sm:p-4"
+          className="anim-fade fixed inset-0 z-[135] flex items-end justify-center bg-[#022638]/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-[2px] sm:items-center sm:p-4"
         >
           <form
             onSubmit={handleSubmitPoReport}
