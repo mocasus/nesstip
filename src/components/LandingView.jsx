@@ -271,7 +271,7 @@ export function LandingView({
   ).length;
 
   return (
-    <div className="min-h-screen bg-[#f6f8fb] text-[#022638]">
+    <div className="min-h-screen overflow-x-clip bg-[#f6f8fb] text-[#022638]">
       {/* Bright Clean White Header + Hero (navy & gold used strictly as crisp accents) */}
       <div className="border-b border-slate-200/80 bg-white">
         <header className="sticky top-0 z-30 border-b border-slate-200/75 bg-white/95 backdrop-blur-md">
@@ -307,10 +307,10 @@ export function LandingView({
         </header>
 
         {/* Clean Airy Hero on White Canvas */}
-        <section id="top" className="mx-auto max-w-6xl px-5 pb-14 pt-9 lg:pb-16 lg:pt-12">
-          <div className="grid items-center gap-10 lg:grid-cols-[0.98fr_1.02fr] lg:gap-12">
+        <section id="top" className="mx-auto max-w-6xl px-4 pb-12 pt-8 sm:px-5 lg:pb-16 lg:pt-12">
+          <div className="grid items-stretch gap-8 lg:grid-cols-[minmax(0,0.96fr)_minmax(0,1.04fr)] lg:gap-10">
             {/* Left: Crisp Dark Ink Headline + Clean Auth Box */}
-            <div className="anim-dialog space-y-5">
+            <div className="anim-dialog flex min-w-0 flex-col justify-center space-y-5">
               <div className="space-y-3">
                 <h1 className="max-w-lg text-[2.35rem] font-extrabold leading-[1.06] tracking-[-0.03em] text-[#022638] sm:text-[3.1rem]">
                   Antar jemput &amp; jastip kampus UNNES.
@@ -455,8 +455,8 @@ export function LandingView({
             </div>
 
             {/* Right: Crisp Live Map Card */}
-            <div className="space-y-3">
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            <div className="flex min-w-0 flex-col justify-center space-y-3">
+              <div className="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
                 <div className="relative isolate z-0">
                   <UnnesMapPicker
                     pickup={pickup}
@@ -604,7 +604,7 @@ export function LandingView({
             </p>
           </div>
 
-          <div className="grid gap-5 md:grid-cols-3">
+          <div className="grid items-stretch gap-5 md:grid-cols-3">
             {[
               {
                 num: '1',
@@ -627,7 +627,7 @@ export function LandingView({
             ].map((item) => {
               const Icon = item.icon;
               return (
-                <div key={item.num} className="flex flex-col gap-4 rounded-2xl bg-white p-6">
+                <div key={item.num} className="flex h-full min-w-0 flex-col gap-4 rounded-2xl border border-slate-200/70 bg-white p-6">
                   <div className="flex items-center justify-between">
                     <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14]">
                       <Icon className="h-5 w-5" />
@@ -657,8 +657,8 @@ export function LandingView({
             </p>
           </div>
 
-          <div className="grid gap-5 md:grid-cols-2">
-            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#0a3566]/15 bg-[#f4f7fb] p-6">
+          <div className="grid items-stretch gap-5 md:grid-cols-2">
+            <div className="flex h-full min-w-0 flex-col justify-between gap-4 rounded-2xl border border-[#0a3566]/15 bg-[#f4f7fb] p-6">
               <div className="space-y-3">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0a3566] px-3 py-1 text-xs font-extrabold text-white">
                   <BadgeCheck className="h-4 w-4 text-[#f7ca14]" />
@@ -675,7 +675,7 @@ export function LandingView({
               </div>
             </div>
 
-            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#f7ca14] bg-[#fffdf2] p-6">
+            <div className="flex h-full min-w-0 flex-col justify-between gap-4 rounded-2xl border border-[#f7ca14] bg-[#fffdf2] p-6">
               <div className="space-y-3">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f7ca14] px-3 py-1 text-xs font-extrabold text-[#022638]">
                   <Award className="h-4 w-4" />

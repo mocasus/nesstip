@@ -36,6 +36,7 @@ export function Navbar({
   onOpenQna,
   onSignOut,
   openCount = 0,
+  openPoCount = 0,
   onlineCount = 1,
   collapsed = false,
   onToggleCollapse
@@ -64,8 +65,8 @@ export function Navbar({
   const primaryItems = [
     { id: 'home', label: 'Beranda', icon: ShoppingBag },
     { id: 'orders', label: 'Pesanan', icon: ClipboardList },
-    { id: 'open_po', label: 'Open PO', icon: Store, chip: 'Baru' },
-    ...(isDriver ? [{ id: 'driver', label: 'Driver', icon: Bike, badge: openCount }] : []),
+    { id: 'open_po', label: 'Open PO', icon: Store, badge: openPoCount, glow: openPoCount > 0 },
+    ...(isDriver ? [{ id: 'driver', label: 'Driver', icon: Bike, badge: openCount, glow: openCount > 0 }] : []),
     { id: 'menfess', label: 'Menfess', icon: MessageSquareHeart }
   ];
 
@@ -152,18 +153,23 @@ export function Navbar({
                     {!collapsed && <span className="truncate">{item.label}</span>}
                   </span>
                   {!collapsed && item.badge > 0 && (
-                    <span className="anim-badge-pop num rounded-full bg-[#f7ca14] px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-[#022638]">
-                      {item.badge}
-                    </span>
-                  )}
-                  {!collapsed && !item.badge && item.chip && (
-                    <span className={`rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase ${active ? 'bg-[#f7ca14]/20 text-[#f7ca14]' : 'bg-[#fff6cf] text-[#755800]'}`}>
-                      {item.chip}
+                    <span className="anim-badge-pop relative inline-flex items-center">
+                      {item.glow && (
+                        <span className="absolute inset-0 animate-ping rounded-full bg-[#f7ca14] opacity-55" aria-hidden="true" />
+                      )}
+                      <span className="num relative rounded-full bg-[#f7ca14] px-2 py-0.5 text-[10px] font-extrabold leading-none text-[#022638] shadow-[0_0_10px_rgba(247,202,20,0.75)]">
+                        {item.badge}
+                      </span>
                     </span>
                   )}
                   {collapsed && item.badge > 0 && (
-                    <span className="anim-badge-pop absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f7ca14] px-1 text-[9px] font-extrabold text-[#022638]">
-                      {item.badge}
+                    <span className="anim-badge-pop absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center">
+                      {item.glow && (
+                        <span className="absolute inset-0 animate-ping rounded-full bg-[#f7ca14] opacity-60" aria-hidden="true" />
+                      )}
+                      <span className="num relative flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f7ca14] px-1 text-[9px] font-extrabold text-[#022638] shadow-[0_0_8px_rgba(247,202,20,0.85)]">
+                        {item.badge}
+                      </span>
                     </span>
                   )}
                 </button>
@@ -320,9 +326,13 @@ export function Navbar({
               className="anim-press relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-[#0a3566] shadow-2xs hover:bg-slate-50 lg:hidden"
             >
               <PanelLeft className="h-4 w-4" />
-              {isDrawerTabActive && (
+              {openPoCount + (isDriver ? openCount : 0) > 0 ? (
+                <span className="num absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f7ca14] px-1 text-[9px] font-extrabold text-[#022638] shadow-[0_0_8px_rgba(247,202,20,0.8)]">
+                  {openPoCount + (isDriver ? openCount : 0)}
+                </span>
+              ) : isDrawerTabActive ? (
                 <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#f7ca14]" />
-              )}
+              ) : null}
             </button>
 
             {/* Desktop single sidebar collapse toggle */}
@@ -433,8 +443,13 @@ export function Navbar({
                         <span>{item.label}</span>
                       </span>
                       {item.badge > 0 && (
-                        <span className="num rounded-full bg-[#f7ca14] px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-[#022638]">
-                          {item.badge}
+                        <span className="relative inline-flex items-center">
+                          {item.glow && (
+                            <span className="absolute inset-0 animate-ping rounded-full bg-[#f7ca14] opacity-55" aria-hidden="true" />
+                          )}
+                          <span className="num relative rounded-full bg-[#f7ca14] px-2 py-0.5 text-[10px] font-extrabold leading-none text-[#022638] shadow-[0_0_10px_rgba(247,202,20,0.75)]">
+                            {item.badge}
+                          </span>
                         </span>
                       )}
                     </button>

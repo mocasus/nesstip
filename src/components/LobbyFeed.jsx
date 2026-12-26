@@ -115,7 +115,7 @@ export function LobbyFeed({
   };
 
   return (
-    <div className="space-y-8">
+    <div className="min-w-0 max-w-full space-y-8 overflow-x-clip">
       {/* Polished Sliding Announcements & Campus Events Carousel */}
       {hasAnnouncements && (
         <section className="space-y-3" aria-label="Event dan pengumuman kampus">
@@ -159,7 +159,7 @@ export function LobbyFeed({
           <div
             ref={carouselRef}
             onScroll={handleCarouselScroll}
-            className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:none]"
+            className="flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto pb-2 [scrollbar-width:none]"
           >
             {announcements.map((a) => {
               const tone = TONE_META[a.tone] || TONE_META.info;
@@ -171,10 +171,10 @@ export function LobbyFeed({
               return (
                 <article
                   key={a.id}
-                  className={`surface-card card-hover flex shrink-0 snap-start flex-col justify-between gap-3 rounded-2xl border border-l-4 p-4 sm:p-5 ${
+                  className={`surface-card card-hover flex min-w-0 shrink-0 snap-start flex-col justify-between gap-3 rounded-2xl border border-l-4 p-4 sm:p-5 ${
                     announcements.length === 1
                       ? 'w-full'
-                      : 'w-[88%] sm:w-[440px] lg:w-[460px]'
+                      : 'w-[86vw] max-w-[440px] sm:w-[420px] lg:w-[440px]'
                   } ${tone.card}`}
                 >
                   <div className="flex items-start gap-3.5">
@@ -274,9 +274,9 @@ export function LobbyFeed({
 
       {/* Drivers & Live Order Feed */}
       {(hasDrivers || hasOrders) && (
-        <div className={`grid gap-8 ${compact ? 'lg:grid-cols-1' : 'lg:grid-cols-[1.2fr_0.8fr]'}`}>
+        <div className={`grid items-start gap-6 lg:gap-8 ${compact ? 'lg:grid-cols-1' : 'lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]'}`}>
           {hasDrivers && (
-            <div className="space-y-3">
+            <div className="min-w-0 space-y-3">
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-lg font-extrabold tracking-tight text-[#022638]">
                   Driver &amp; jastiper aktif
@@ -286,7 +286,7 @@ export function LobbyFeed({
                 </span>
               </div>
 
-              <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0">
+              <div className="flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto pb-1 [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0">
                 {drivers.slice(0, 6).map((d) => {
                   const isOnline =
                     d.is_online !== false && (d.last_seen_at ? isRecentlyOnline(d.last_seen_at) : true);
@@ -296,7 +296,7 @@ export function LobbyFeed({
                   return (
                     <div
                       key={d.id}
-                      className={`surface-card card-hover flex w-[80%] shrink-0 snap-start flex-col justify-between gap-2.5 rounded-2xl border bg-white p-3.5 sm:w-auto sm:shrink ${
+                      className={`surface-card card-hover flex h-full min-w-0 w-[80%] shrink-0 snap-start flex-col justify-between gap-2.5 rounded-2xl border bg-white p-3.5 sm:w-full sm:shrink ${
                         d.is_admin_recommended ? 'border-[#f7ca14] bg-[#fffdf4]' : 'border-slate-200/80'
                       }`}
                     >

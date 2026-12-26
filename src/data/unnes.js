@@ -98,6 +98,7 @@ export const PAYMENT_STATUS_META = {
 export const POPULAR_JASTIP_SPOTS = [
   'Mie Gacoan Banyumanik (Sukun Raya)',
   'Mie Gacoan Setiabudi (Tembalang)',
+  'Kopi Kenangan Banyumanik (Jl. Prof. Sudarto)',
   'Burjo / Warmindo Sekaran',
   'Indomaret Banaran',
   'Mixue Sekaran',
@@ -107,7 +108,8 @@ export const POPULAR_JASTIP_SPOTS = [
 
 export const GACOAN_LEVELS = ['Lv 0', 'Lv 1', 'Lv 2', 'Lv 3', 'Lv 4', 'Lv 6', 'Lv 8'];
 
-// Referensi menu & kisaran harga dine-in Mie Gacoan (hanya estimasi — total akhir tetap ikut struk asli)
+// Referensi menu & estimasi harga dine-in Mie Gacoan Semarang
+// Catatan: bukan API harga live resmi — harga akhir dapat berbeda per cabang / pajak daerah
 export const GACOAN_MENU_PRESETS = [
   { id: 'mie-gacoan', name: 'Mie Gacoan', category: 'Mie', est_price: 10000, hasLevel: true, defaultLevel: 'Lv 2' },
   { id: 'mie-hompimpa', name: 'Mie Hompimpa', category: 'Mie', est_price: 10000, hasLevel: true, defaultLevel: 'Lv 2' },
@@ -117,20 +119,93 @@ export const GACOAN_MENU_PRESETS = [
   { id: 'lumpia-udang', name: 'Lumpia Udang', category: 'Dimsum', est_price: 9000, hasLevel: false },
   { id: 'siomay-ayam', name: 'Siomay Ayam', category: 'Dimsum', est_price: 9000, hasLevel: false },
   { id: 'pangsit-goreng', name: 'Pangsit Goreng', category: 'Dimsum', est_price: 9500, hasLevel: false },
-  { id: 'ceker-ayam', name: 'Ceker Ayam', category: 'Dimsum', est_price: 9500, hasLevel: false },
-  { id: 'es-gobak-sodor', name: 'Es Gobak Sodor', category: 'Minuman', est_price: 9000, hasLevel: false },
-  { id: 'es-petak-umpet', name: 'Es Petak Umpet', category: 'Minuman', est_price: 9000, hasLevel: false },
-  { id: 'es-sluku-bathok', name: 'Es Sluku Bathok', category: 'Minuman', est_price: 6000, hasLevel: false },
-  { id: 'es-teklek', name: 'Es Teklek', category: 'Minuman', est_price: 6000, hasLevel: false },
-  { id: 'es-teh', name: 'Es Teh', category: 'Minuman', est_price: 4500, hasLevel: false },
-  { id: 'lemon-tea', name: 'Lemon Tea', category: 'Minuman', est_price: 6000, hasLevel: false },
-  { id: 'teh-tarik', name: 'Teh Tarik', category: 'Minuman', est_price: 6500, hasLevel: false },
-  { id: 'milo', name: 'Milo', category: 'Minuman', est_price: 8500, hasLevel: false },
-  { id: 'air-mineral', name: 'Air Mineral', category: 'Minuman', est_price: 4500, hasLevel: false }
+  { id: 'es-gobak-sodor', name: 'Es Gobak Sodor', category: 'Minuman', est_price: 9500, hasLevel: false },
+  { id: 'es-petak-umpet', name: 'Es Petak Umpet', category: 'Minuman', est_price: 9500, hasLevel: false },
+  { id: 'es-sluku-bathok', name: 'Es Sluku Bathok', category: 'Minuman', est_price: 7000, hasLevel: false },
+  { id: 'es-teklek', name: 'Es Teklek', category: 'Minuman', est_price: 7000, hasLevel: false },
+  { id: 'thai-tea', name: 'Thai Tea', category: 'Minuman', est_price: 9500, hasLevel: false },
+  { id: 'green-tea', name: 'Green Tea', category: 'Minuman', est_price: 9500, hasLevel: false },
+  { id: 'es-teh', name: 'Es Teh', category: 'Minuman', est_price: 5000, hasLevel: false },
+  { id: 'air-mineral', name: 'Air Mineral', category: 'Minuman', est_price: 5000, hasLevel: false }
+];
+
+export const KOPI_KENANGAN_OPTIONS = [
+  'Normal',
+  'Less Ice',
+  'Less Sugar',
+  'Less Ice + Sugar',
+  'Hot'
+];
+
+// Referensi menu & estimasi harga Kopi Kenangan (Ruko Banyumanik / Jl. Prof. Sudarto)
+export const KOPI_KENANGAN_MENU_PRESETS = [
+  { id: 'kk-mantan', name: 'Kopi Kenangan Mantan', category: 'Kopi', est_price: 22000, hasOption: true },
+  { id: 'kk-americano', name: 'Americano', category: 'Kopi', est_price: 20000, hasOption: true },
+  { id: 'kk-creamy-aren', name: 'Creamy Aren Latte', category: 'Kopi', est_price: 24000, hasOption: true },
+  { id: 'kk-black-aren', name: 'Kopi Susu Black Aren', category: 'Kopi', est_price: 24000, hasOption: true },
+  { id: 'kk-latte', name: 'Latte / Cappuccino', category: 'Kopi', est_price: 25000, hasOption: true },
+  { id: 'kk-caramel', name: 'Caramel Macchiato', category: 'Kopi', est_price: 30000, hasOption: true },
+  { id: 'kk-vanilla', name: 'Vanilla Latte', category: 'Kopi', est_price: 28000, hasOption: true },
+  { id: 'kk-mocha', name: 'Mocha Latte', category: 'Kopi', est_price: 31000, hasOption: true },
+  { id: 'kk-frappe-vanilla', name: 'Vanilla Frappe', category: 'Non-Kopi', est_price: 29000, hasOption: false },
+  { id: 'kk-frappe-mantan', name: 'Mantan Frappe', category: 'Non-Kopi', est_price: 31000, hasOption: false },
+  { id: 'kk-frappe-choco', name: 'Dutch Choco Frappe', category: 'Non-Kopi', est_price: 33000, hasOption: false },
+  { id: 'kk-frappe-matcha', name: 'Matcha Frappe', category: 'Non-Kopi', est_price: 35000, hasOption: false },
+  { id: 'kk-roti-susu', name: 'Roti Susu Manis', category: 'Pastry', est_price: 12000, hasOption: false },
+  { id: 'kk-roti-keju', name: 'Roti Keju Manis', category: 'Pastry', est_price: 15000, hasOption: false },
+  { id: 'kk-bagel-cheese', name: 'Triple Cheese Bagel', category: 'Pastry', est_price: 21000, hasOption: false },
+  { id: 'kk-bagel-choco', name: 'Double Choco Bagel', category: 'Pastry', est_price: 21000, hasOption: false }
 ];
 
 export function isGacoanPlace(placeName) {
   return /\bgacoan\b/i.test(String(placeName || ''));
+}
+
+export function isKopiKenanganPlace(placeName) {
+  return /kopi\s*kenangan|\bkenangan\b/i.test(String(placeName || ''));
+}
+
+// Micro sound effects (Web Audio API, 0 kB external files)
+export function playSfx(kind = 'pop') {
+  try {
+    if (typeof window === 'undefined') return;
+    if (localStorage.getItem('nesstip_driver_sound') === 'off') return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const tone = (freq, start, dur, gainVal = 0.06, type = 'sine') => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now + start);
+      gain.gain.setValueAtTime(0.0001, now + start);
+      gain.gain.exponentialRampToValueAtTime(gainVal, now + start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + start);
+      osc.stop(now + start + dur + 0.02);
+    };
+    if (kind === 'success') {
+      tone(587.33, 0, 0.14, 0.06, 'triangle');
+      tone(783.99, 0.09, 0.18, 0.07, 'triangle');
+      tone(1046.5, 0.19, 0.24, 0.06, 'sine');
+    } else if (kind === 'alert') {
+      tone(440, 0, 0.14, 0.06, 'triangle');
+      tone(392, 0.12, 0.18, 0.05, 'triangle');
+    } else if (kind === 'tap') {
+      tone(660, 0, 0.06, 0.035, 'sine');
+    } else {
+      tone(520, 0, 0.07, 0.045, 'triangle');
+      tone(740, 0.04, 0.09, 0.035, 'sine');
+    }
+    setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 650);
+  } catch {
+    // ignore autoplay restriction
+  }
 }
 
 export function normalizePoItem(raw) {

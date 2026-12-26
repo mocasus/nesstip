@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   ClipboardList,
   Clock,
+  Coffee,
   Copy,
   ExternalLink,
+  Flag,
+  Flame,
   ListChecks,
   Loader2,
   LocateFixed,
@@ -13,7 +17,6 @@ import {
   Minus,
   Plus,
   QrCode,
-  ReceiptText,
   RefreshCw,
   ShoppingBag,
   Tag,
@@ -35,25 +38,37 @@ import {
   GACOAN_MENU_PRESETS,
   hasValidWaPhone,
   isGacoanPlace,
+  isKopiKenanganPlace,
   isPoPerItemMode,
   isValidWaPhone,
+  KOPI_KENANGAN_MENU_PRESETS,
+  KOPI_KENANGAN_OPTIONS,
   parsePoItemsFromEntry,
+  playSfx,
   POPULAR_JASTIP_SPOTS,
   UNNES_SPOTS
 } from '../data/unnes';
 import {
   createJastipPool,
+  createOrderReport,
   fetchOpenPos,
   joinJastipPool,
   updateJastipPool,
-  updateJastipPoolOrder,
-  uploadImage
+  updateJastipPoolOrder
 } from '../lib/nesstipApi';
-import { scanReceiptTotalFromFile } from '../lib/receiptOcr';
 import { supabase } from '../lib/supabase';
-import { formatPhonePretty, parseCoordsFromText, PoMapZoomModal, ReceiptZoomModal } from './PoBuyerTools';
+import { formatPhonePretty, parseCoordsFromText, PoMapZoomModal } from './PoBuyerTools';
 import { SlidingSegmented } from './SlidingSegmented';
 import { WhatsAppIcon } from './WhatsAppIcon';
+
+const PO_REPORT_REASONS = [
+  'Host tidak merespons / terlalu lama',
+  'Harga tidak sesuai kesepakatan',
+  'Pesanan salah atau kurang',
+  'Stok habis tapi status belum berubah',
+  'Dugaan penipuan / pelanggaran',
+  'Lainnya'
+];
 
 const POOL_ORDER_STATUS = {
   joined: { label: 'Menunggu', cls: 'bg-amber-50 text-amber-900 border-amber-200' },
@@ -89,7 +104,7 @@ function saveCheckedKeys(poolId, setObj) {
   }
 }
 
-export function OpenPoPanel({ profile, onRequireWa, onToast }) {
+export function OpenPoPanel({ profile, onRequireWa, onOpenCountChange, onToast }) {
   const [pools, setPools] = useState([]);
   const [poolOrders, setPoolOrders] = useState([]);
   const [counts, setCounts] = useState({});
@@ -125,17 +140,23 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
   const [locNote, setLocNote] = useState({ tone: '', text: '' });
   const [joinPay, setJoinPay] = useState('qris');
   const [joinBusy, setJoinBusy] = useState(false);
+  const [confirmJoinOpen, setConfirmJoinOpen] = useState(false);
+  const [kenanganOption, setKenanganOption] = useState('Normal');
+
+  // Report modal (pemesan tidak bisa batal sendiri, tapi bisa lapor dengan alasan jelas)
+  const [reportTarget, setReportTarget] = useState(null); // { entry, pool }
+  const [reportReason, setReportReason] = useState(PO_REPORT_REASONS[0]);
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportBusy, setReportBusy] = useState(false);
 
   // Manage hosted PO modal
   const [managePoolId, setManagePoolId] = useState('');
   const [manageTab, setManageTab] = useState('aggregate'); // 'aggregate' | 'buyers'
   const [buyerFilter, setBuyerFilter] = useState('all'); // 'all' | 'joined' | 'bought' | 'delivered'
   const [buyerProfiles, setBuyerProfiles] = useState({});
-  const [zoomReceipt, setZoomReceipt] = useState(null); // { url, title }
   const [zoomMap, setZoomMap] = useState(null); // { lat, lng, label, buyerName }
   const [checkedItems, setCheckedItems] = useState(() => new Set());
   const [copiedId, setCopiedId] = useState('');
-  const [ocrBusyId, setOcrBusyId] = useState('');
   const [manualTotals, setManualTotals] = useState({});
   const [savingTotalId, setSavingTotalId] = useState('');
 
@@ -223,17 +244,19 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
   }, [managePoolId]);
 
   useEffect(() => {
-    if (!createOpen && !joinTarget && !managePoolId) return undefined;
+    if (!createOpen && !joinTarget && !managePoolId && !confirmJoinOpen && !reportTarget) return undefined;
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
-      if (zoomReceipt || zoomMap) return;
-      if (createOpen && !createBusy) setCreateOpen(false);
+      if (zoomMap) return;
+      if (confirmJoinOpen && !joinBusy) setConfirmJoinOpen(false);
+      else if (reportTarget && !reportBusy) setReportTarget(null);
+      else if (createOpen && !createBusy) setCreateOpen(false);
       else if (joinTarget && !joinBusy) setJoinTarget(null);
       else if (managePoolId) setManagePoolId('');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [createOpen, createBusy, joinTarget, joinBusy, managePoolId, zoomReceipt, zoomMap]);
+  }, [createOpen, createBusy, joinTarget, joinBusy, managePoolId, zoomMap, confirmJoinOpen, reportTarget, reportBusy]);
 
   const ordersByPool = useMemo(() => {
     const map = {};
@@ -344,7 +367,14 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
     [pools, nowTick]
   );
 
+  useEffect(() => {
+    onOpenCountChange?.(openPoolsCount);
+  }, [openPoolsCount, onOpenCountChange]);
+
   const isJoinGacoan = isGacoanPlace(joinTarget?.place_name);
+  const isJoinKenangan = isKopiKenanganPlace(joinTarget?.place_name);
+  const activeMenuPresets = isJoinGacoan ? GACOAN_MENU_PRESETS : isJoinKenangan ? KOPI_KENANGAN_MENU_PRESETS : [];
+  const activeMenuCategories = isJoinGacoan ? ['Mie', 'Dimsum', 'Minuman'] : isJoinKenangan ? ['Kopi', 'Non-Kopi', 'Pastry'] : [];
 
   const handleOpenCreate = () => {
     if (!hasValidWaPhone(profile)) {
@@ -401,8 +431,9 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
       return;
     }
     setJoinItems([]);
-    setMenuCategory('Mie');
+    setMenuCategory(isKopiKenanganPlace(pool?.place_name) ? 'Kopi' : 'Mie');
     setSelectedLevel('Lv 2');
+    setKenanganOption('Normal');
     setCustomItemName('');
     setCustomItemNote('');
     setCustomItemPrice('');
@@ -410,6 +441,7 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
     setLocNote({ tone: '', text: '' });
     setLocLoading(false);
     setJoinPay('qris');
+    setConfirmJoinOpen(false);
     setJoinTarget(pool);
   };
 
@@ -466,8 +498,9 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
   };
 
   const addPresetItem = (preset) => {
-    const variant = preset.hasLevel ? selectedLevel : '';
+    const variant = preset.hasLevel ? selectedLevel : preset.hasOption ? kenanganOption : '';
     const normNote = customItemNote.trim();
+    playSfx('tap');
     setJoinItems((prev) => {
       const idx = prev.findIndex(
         (it) =>
@@ -496,6 +529,7 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
   const addCustomItem = () => {
     const name = customItemName.trim();
     if (!name) return;
+    playSfx('pop');
     const estPrice = Math.max(0, parseInt(String(customItemPrice || '').replace(/\D/g, ''), 10) || 0);
     setJoinItems((prev) => [
       ...prev,
@@ -514,6 +548,7 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
   };
 
   const updateJoinQty = (id, delta) => {
+    playSfx('tap');
     setJoinItems((prev) =>
       prev
         .map((it) => (it.id === id ? { ...it, qty: it.qty + delta } : it))
@@ -525,8 +560,16 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
     setJoinItems((prev) => prev.map((it) => (it.id === id ? { ...it, note: value.slice(0, 80) } : it)));
   };
 
-  const handleJoinSubmit = async (e) => {
+  // Lapis 1 -> buka dialog konfirmasi akhir (lapis 2)
+  const handleJoinStepOne = (e) => {
     e.preventDefault();
+    if (!joinTarget || joinItems.length === 0 || !joinDropoff.trim()) return;
+    playSfx('pop');
+    setConfirmJoinOpen(true);
+  };
+
+  // Lapis 2 -> kirim titipan final ke Supabase
+  const executeJoinSubmit = async () => {
     if (!joinTarget || joinItems.length === 0 || !joinDropoff.trim()) return;
     setJoinBusy(true);
     try {
@@ -550,24 +593,70 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
       });
       setPoolOrders((prev) => [...prev.filter((o) => o.id !== created.id), created]);
       setCounts((prev) => ({ ...prev, [joinTarget.id]: (prev[joinTarget.id] || 0) + 1 }));
+      setConfirmJoinOpen(false);
       setJoinTarget(null);
       setTab('joined');
+      playSfx('success');
       onToast?.(`Titipan (${totalQty} item) masuk ke Open PO!`, 'success');
     } catch (err) {
+      playSfx('alert');
       onToast?.(err?.message || 'Gagal bergabung ke PO.', 'error');
     } finally {
       setJoinBusy(false);
     }
   };
 
-  const handleCancelMyJoin = async (entry, pool) => {
+  const handleSubmitPoReport = async (e) => {
+    e.preventDefault();
+    if (!reportTarget?.pool || !reportTarget?.entry) return;
+    const detailClean = reportDetails.trim();
+    if (!reportReason) {
+      onToast?.('Pilih alasan laporan terlebih dahulu.', 'warning');
+      return;
+    }
+    if (reportReason === 'Lainnya' && detailClean.length < 10) {
+      onToast?.('Jelaskan kronologi laporan minimal 10 karakter.', 'warning');
+      return;
+    }
+    setReportBusy(true);
+    try {
+      const { pool, entry } = reportTarget;
+      await createOrderReport({
+        orderId: null,
+        reporter: profile,
+        reportedUserId: pool.host_id,
+        reportedName: pool.host_name || 'Host PO',
+        reportedRole: 'host_po',
+        reason: `[Open PO] ${reportReason}`,
+        details: [
+          `PO: ${pool.place_name} (${pool.id})`,
+          `Pesanan: ${entry.items_text}`,
+          `Titik antar: ${entry.dropoff_detail}`,
+          detailClean ? `Kronologi: ${detailClean}` : ''
+        ].filter(Boolean).join('\n')
+      });
+      setReportTarget(null);
+      setReportDetails('');
+      setReportReason(PO_REPORT_REASONS[0]);
+      playSfx('success');
+      onToast?.('Laporan terkirim ke admin untuk ditinjau.', 'success');
+    } catch (err) {
+      playSfx('alert');
+      onToast?.(err?.message || 'Gagal mengirim laporan. Coba lagi.', 'error');
+    } finally {
+      setReportBusy(false);
+    }
+  };
+
+  const handleHostCancelBuyer = async (entry, pool) => {
     try {
       const up = await updateJastipPoolOrder(entry.id, { status: 'cancelled' });
       setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
       setCounts((prev) => ({ ...prev, [pool.id]: Math.max(0, (prev[pool.id] || 1) - 1) }));
-      onToast?.('Titipan berhasil dibatalkan.', 'info');
+      playSfx('alert');
+      onToast?.('Pesanan peserta ditutup karena stok habis.', 'info');
     } catch (err) {
-      onToast?.(err?.message || 'Gagal membatalkan titipan.', 'error');
+      onToast?.(err?.message || 'Gagal menutup pesanan peserta.', 'error');
     }
   };
 
@@ -628,34 +717,6 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
     }
   };
 
-  const handleParticipantReceipt = async (entry, file) => {
-    if (!file) return;
-    setOcrBusyId(entry.id);
-    try {
-      const [receiptUrl, ocr] = await Promise.all([
-        uploadImage('jastip-receipts', file, `po-rcpt-${entry.id}`),
-        scanReceiptTotalFromFile(file)
-      ]);
-      const patch = { receipt_url: receiptUrl };
-      if (ocr.amount > 0) {
-        patch.item_total = ocr.amount;
-        setManualTotals((prev) => ({ ...prev, [entry.id]: String(ocr.amount) }));
-      }
-      const updated = await updateJastipPoolOrder(entry.id, patch);
-      setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? updated : x)));
-      onToast?.(
-        ocr.amount > 0
-          ? `Struk terunggah — total barang terdeteksi ${fmtRp(ocr.amount)} (belum jasa PO).`
-          : 'Struk terunggah — isi nominal belanja manual bila belum terbaca.',
-        'success'
-      );
-    } catch (err) {
-      onToast?.(err?.message || 'Gagal mengunggah struk.', 'error');
-    } finally {
-      setOcrBusyId('');
-    }
-  };
-
   return (
     <div className="anim-panel min-w-0 max-w-full space-y-5 overflow-x-clip">
       {/* Header Banner */}
@@ -687,7 +748,7 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
               </span>
             </div>
             <p className="max-w-xl text-xs leading-relaxed text-slate-600 sm:text-sm">
-              Titip bareng biar hemat ongkir — pas untuk <strong>Mie Gacoan Banyumanik / Setiabudi</strong>, Mixue, atau tempat makan favorit. Harga dihitung transparan per item atau flat sesuai pengaturan host.
+              Titip bareng biar hemat ongkir — tersedia menu cepat untuk <strong>Mie Gacoan</strong> &amp; <strong>Kopi Kenangan</strong> Banyumanik/Setiabudi. Harga dihitung transparan per item atau flat sesuai pengaturan host.
             </p>
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
               <span className="num rounded-full bg-[#eef3f8] px-2.5 py-1 text-[#0a3566]">
@@ -828,8 +889,13 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                         {pool.place_name}
                       </h3>
                       {gacoanTag && (
-                        <span className="rounded-md bg-rose-50 px-1.5 py-0.5 text-[9px] font-extrabold text-rose-700 border border-rose-200">
-                          Menu Gacoan
+                        <span className="inline-flex items-center gap-0.5 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[9px] font-extrabold text-rose-700">
+                          <Flame className="h-2.5 w-2.5" /> Gacoan
+                        </span>
+                      )}
+                      {isKopiKenanganPlace(pool.place_name) && (
+                        <span className="inline-flex items-center gap-0.5 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-900">
+                          <Coffee className="h-2.5 w-2.5" /> Kopi Kenangan
                         </span>
                       )}
                     </div>
@@ -891,21 +957,21 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                           Est. barang ~{fmtRp(myEst.estSubtotal)} + {isPoPerItemMode(pool) ? `Biaya ${myEst.totalQty || 1}×${fmtRp(pool.fee_per_item)}` : 'Jasa'} {fmtRp(myFee)} = ~{fmtRp(myEst.estSubtotal + myFee)} (tunggu struk)
                         </p>
                       ) : null}
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                        {myJoin.receipt_url && (
-                          <a href={myJoin.receipt_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0a3566] hover:underline">
-                            <ReceiptText className="h-3.5 w-3.5" /> Lihat foto struk
-                          </a>
-                        )}
-                        {myJoin.status === 'joined' && (
-                          <button
-                            type="button"
-                            onClick={() => void handleCancelMyJoin(myJoin, pool)}
-                            className="ml-auto text-[10px] font-bold text-rose-600 hover:underline"
-                          >
-                            Batalkan titipan
-                          </button>
-                        )}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span className="text-[10px] font-medium text-emerald-800/80">
+                          Tidak dapat dibatalkan sendiri
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReportReason(PO_REPORT_REASONS[0]);
+                            setReportDetails('');
+                            setReportTarget({ entry: myJoin, pool });
+                          }}
+                          className="ml-auto inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-1 text-[10px] font-bold text-rose-600 hover:bg-rose-50"
+                        >
+                          <Flag className="h-3 w-3" /> Laporkan kendala
+                        </button>
                       </div>
                     </div>
                   )}
@@ -988,6 +1054,11 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                 {isGacoanPlace(placeName) && (
                   <p className="rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[10px] font-semibold text-rose-800">
                     Cabang terdekat dari UNNES Sekaran: <strong>Banyumanik (Jl. Sukun Raya)</strong> atau <strong>Setiabudi (Tembalang)</strong>. Pemesan otomatis dapat menu Gacoan per item!
+                  </p>
+                )}
+                {isKopiKenanganPlace(placeName) && (
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10px] font-semibold text-amber-900">
+                    Cabang terdekat: <strong>Kopi Kenangan Ruko Banyumanik (Jl. Prof. Sudarto)</strong>. Pemesan otomatis dapat menu Kopi Kenangan!
                   </p>
                 )}
               </label>
@@ -1150,7 +1221,7 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
           className="anim-fade fixed inset-0 z-50 flex items-end justify-center bg-[#022638]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
         >
           <form
-            onSubmit={handleJoinSubmit}
+            onSubmit={handleJoinStepOne}
             className="anim-dialog flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white text-[#022638] shadow-2xl sm:rounded-3xl"
           >
             <div className="flex items-start justify-between gap-2 border-b border-slate-100 px-5 py-4">
@@ -1166,19 +1237,39 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
             </div>
 
             <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 text-xs">
-              {/* Quick-Add Menu Mie Gacoan */}
-              {isJoinGacoan && (
-                <div className="space-y-2.5 rounded-2xl border border-rose-200/80 bg-rose-50/40 p-3">
+              {/* Quick-Add Menu Mie Gacoan / Kopi Kenangan */}
+              {(isJoinGacoan || isJoinKenangan) && (
+                <div
+                  className={`space-y-2.5 rounded-2xl border p-3.5 ${
+                    isJoinGacoan
+                      ? 'border-rose-200/80 bg-[linear-gradient(180deg,#fff5f5_0%,#ffffff_100%)]'
+                      : 'border-amber-200/80 bg-[linear-gradient(180deg,#fffbeb_0%,#ffffff_100%)]'
+                  }`}
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-extrabold text-[#022638]">Pilih Menu Mie Gacoan</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#022638]">
+                      {isJoinGacoan ? (
+                        <Flame className="h-4 w-4 text-rose-600" />
+                      ) : (
+                        <Coffee className="h-4 w-4 text-amber-800" />
+                      )}
+                      {isJoinGacoan ? 'Menu Mie Gacoan' : 'Menu Kopi Kenangan'}
+                    </span>
                     <div className="flex gap-1">
-                      {['Mie', 'Dimsum', 'Minuman'].map((cat) => (
+                      {activeMenuCategories.map((cat) => (
                         <button
                           key={cat}
                           type="button"
-                          onClick={() => setMenuCategory(cat)}
-                          className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                            menuCategory === cat ? 'bg-[#0a3566] text-[#f7ca14]' : 'bg-white text-slate-600 border border-slate-200'
+                          onClick={() => {
+                            playSfx('tap');
+                            setMenuCategory(cat);
+                          }}
+                          className={`anim-press rounded-full px-2.5 py-1 text-[10px] font-extrabold ${
+                            menuCategory === cat
+                              ? isJoinGacoan
+                                ? 'bg-rose-600 text-white shadow-2xs'
+                                : 'bg-amber-800 text-white shadow-2xs'
+                              : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                           }`}
                         >
                           {cat}
@@ -1187,19 +1278,22 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                     </div>
                   </div>
 
-                  {menuCategory === 'Mie' && (
-                    <div className="space-y-1">
-                      <span className="text-[10px] font-bold text-slate-500">Pilih level pedas sebelum ketuk menu:</span>
+                  {isJoinGacoan && menuCategory === 'Mie' && (
+                    <div className="space-y-1.5">
+                      <span className="text-[10px] font-bold text-slate-500">Pilih level pedas lalu ketuk menu:</span>
                       <div className="flex flex-wrap gap-1">
                         {GACOAN_LEVELS.map((lv) => (
                           <button
                             key={lv}
                             type="button"
-                            onClick={() => setSelectedLevel(lv)}
-                            className={`rounded-lg px-2 py-1 text-[10px] font-extrabold ${
+                            onClick={() => {
+                              playSfx('tap');
+                              setSelectedLevel(lv);
+                            }}
+                            className={`anim-press rounded-lg px-2.5 py-1 text-[10px] font-extrabold ${
                               selectedLevel === lv
                                 ? 'bg-rose-600 text-white'
-                                : 'border border-rose-200 bg-white text-rose-800'
+                                : 'border border-rose-200 bg-white text-rose-800 hover:bg-rose-50'
                             }`}
                           >
                             {lv}
@@ -1209,23 +1303,72 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                    {GACOAN_MENU_PRESETS.filter((m) => m.category === menuCategory).map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => addPresetItem(preset)}
-                        className="anim-press flex flex-col items-start rounded-xl border border-slate-200 bg-white p-2 text-left hover:border-[#0a3566] hover:bg-[#f4f7fb]"
-                      >
-                        <span className="text-[11px] font-extrabold text-[#022638] leading-tight">
-                          + {preset.name}
-                        </span>
-                        <span className="num text-[10px] text-slate-500">~{fmtRp(preset.est_price)}</span>
-                      </button>
-                    ))}
+                  {isJoinKenangan && menuCategory === 'Kopi' && (
+                    <div className="space-y-1.5">
+                      <span className="text-[10px] font-bold text-slate-500">Opsi es &amp; gula:</span>
+                      <div className="flex flex-wrap gap-1">
+                        {KOPI_KENANGAN_OPTIONS.map((opt) => (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => {
+                              playSfx('tap');
+                              setKenanganOption(opt);
+                            }}
+                            className={`anim-press rounded-lg px-2.5 py-1 text-[10px] font-extrabold ${
+                              kenanganOption === opt
+                                ? 'bg-amber-800 text-white'
+                                : 'border border-amber-200 bg-white text-amber-900 hover:bg-amber-50'
+                            }`}
+                          >
+                            {opt}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {activeMenuPresets
+                      .filter((m) => m.category === menuCategory)
+                      .map((preset) => {
+                        const selectedQty = joinItems
+                          .filter((it) => it.name.toLowerCase() === preset.name.toLowerCase())
+                          .reduce((acc, it) => acc + it.qty, 0);
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => addPresetItem(preset)}
+                            className={`anim-press relative flex min-h-[58px] flex-col items-start justify-between rounded-xl border p-2.5 text-left transition-colors ${
+                              selectedQty > 0
+                                ? isJoinGacoan
+                                  ? 'border-rose-400 bg-rose-50/70'
+                                  : 'border-amber-500 bg-amber-50/70'
+                                : 'border-slate-200 bg-white hover:border-[#0a3566] hover:bg-[#f4f7fb]'
+                            }`}
+                          >
+                            {selectedQty > 0 && (
+                              <span
+                                className={`anim-badge-pop num absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-extrabold text-white shadow-sm ${
+                                  isJoinGacoan ? 'bg-rose-600' : 'bg-amber-800'
+                                }`}
+                              >
+                                ×{selectedQty}
+                              </span>
+                            )}
+                            <span className="pr-2 text-[11px] font-extrabold leading-tight text-[#022638]">
+                              {preset.name}
+                            </span>
+                            <span className="num text-[10px] font-bold text-slate-500">
+                              ~{fmtRp(preset.est_price)}
+                            </span>
+                          </button>
+                        );
+                      })}
                   </div>
-                  <p className="text-[10px] text-slate-500">
-                    *Harga menu di atas estimasi dine-in — nominal akhir mengikuti struk/nota asli.
+                  <p className="text-[10px] leading-relaxed text-slate-500">
+                    *Referensi harga dine-in Semarang (bukan API live resmi) — harga akhir dapat berbeda tipis per cabang/pajak kasir.
                   </p>
                 </div>
               )}
@@ -1812,99 +1955,58 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                                 </ul>
                               </div>
 
-                              {/* Receipt Thumbnail (clickable zoom!) + Total Editor */}
-                              <div className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-[#f8fafc] p-3 sm:flex-row sm:items-center">
-                                {entry.receipt_url && (
+                              {/* Total Editor (tanpa upload struk agar cepat & ringan) */}
+                              <div className="space-y-2 rounded-xl border border-slate-200 bg-[#f8fafc] p-3">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <label className="flex min-w-[140px] flex-1 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
+                                    <span className="shrink-0 text-[10px] font-bold text-slate-500">Belanja Rp</span>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      step={500}
+                                      value={manualTotals[entry.id] ?? String(entry.item_total || '')}
+                                      onChange={(e) => setManualTotals((prev) => ({ ...prev, [entry.id]: e.target.value }))}
+                                      placeholder={est.estSubtotal > 0 ? String(est.estSubtotal) : '0'}
+                                      className="num w-full min-w-0 bg-transparent text-xs font-extrabold text-[#022638] outline-none"
+                                    />
+                                  </label>
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      setZoomReceipt({
-                                        url: entry.receipt_url,
-                                        title: `Struk · ${buyerName}`
-                                      })
-                                    }
-                                    className="group relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white"
-                                    title="Ketuk untuk zoom foto struk"
+                                    disabled={savingTotalId === entry.id}
+                                    onClick={async () => {
+                                      const raw = manualTotals[entry.id] ?? String(entry.item_total || 0);
+                                      const amt = Math.max(0, parseInt(raw || '0', 10) || 0);
+                                      setSavingTotalId(entry.id);
+                                      try {
+                                        const up = await updateJastipPoolOrder(entry.id, { item_total: amt });
+                                        setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
+                                        playSfx('success');
+                                        onToast?.(`Tagihan ${buyerName}: ${fmtRp(amt)} + ${fmtRp(fee)} = ${fmtRp(amt + fee)}.`, 'success');
+                                      } catch (err) {
+                                        playSfx('alert');
+                                        onToast?.(err?.message || 'Gagal menyimpan total belanja.', 'error');
+                                      } finally {
+                                        setSavingTotalId('');
+                                      }
+                                    }}
+                                    className="anim-press h-8 shrink-0 rounded-lg bg-[#0a3566] px-3 text-[11px] font-extrabold text-[#f7ca14] disabled:opacity-60"
                                   >
-                                    <img
-                                      src={entry.receipt_url}
-                                      alt={`Struk ${buyerName}`}
-                                      className="h-full w-full object-cover"
-                                    />
-                                    <span className="absolute inset-0 flex items-center justify-center bg-[#022638]/40 text-[9px] font-extrabold text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100">
-                                      Zoom
-                                    </span>
+                                    {savingTotalId === entry.id ? '...' : 'Simpan'}
                                   </button>
-                                )}
+                                </div>
 
-                                <div className="min-w-0 flex-1 space-y-2">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <label className="flex min-w-[140px] flex-1 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
-                                      <span className="shrink-0 text-[10px] font-bold text-slate-500">Belanja Rp</span>
-                                      <input
-                                        type="number"
-                                        min={0}
-                                        step={500}
-                                        value={manualTotals[entry.id] ?? String(entry.item_total || '')}
-                                        onChange={(e) => setManualTotals((prev) => ({ ...prev, [entry.id]: e.target.value }))}
-                                        placeholder={est.estSubtotal > 0 ? String(est.estSubtotal) : '0'}
-                                        className="num w-full min-w-0 bg-transparent text-xs font-extrabold text-[#022638] outline-none"
-                                      />
-                                    </label>
-                                    <button
-                                      type="button"
-                                      disabled={savingTotalId === entry.id}
-                                      onClick={async () => {
-                                        const raw = manualTotals[entry.id] ?? String(entry.item_total || 0);
-                                        const amt = Math.max(0, parseInt(raw || '0', 10) || 0);
-                                        setSavingTotalId(entry.id);
-                                        try {
-                                          const up = await updateJastipPoolOrder(entry.id, { item_total: amt });
-                                          setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
-                                          onToast?.(`Tagihan ${buyerName}: ${fmtRp(amt)} + ${fmtRp(fee)} = ${fmtRp(amt + fee)}.`, 'success');
-                                        } catch (err) {
-                                          onToast?.(err?.message || 'Gagal menyimpan total belanja.', 'error');
-                                        } finally {
-                                          setSavingTotalId('');
-                                        }
-                                      }}
-                                      className="anim-press h-8 shrink-0 rounded-lg bg-[#0a3566] px-3 text-[11px] font-extrabold text-[#f7ca14] disabled:opacity-60"
-                                    >
-                                      {savingTotalId === entry.id ? '...' : 'Simpan'}
-                                    </button>
-                                  </div>
-
-                                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                                    <span className="num font-bold text-[#0a3566]">
-                                      {finalGoods > 0 ? (
-                                        <>
-                                          {fmtRp(finalGoods)} + {isPoPerItemMode(managedPool) ? `${qtyCount}×${fmtRp(managedPool.fee_per_item)}` : 'jasa'} ({fmtRp(fee)}) = <strong>{fmtRp(finalGoods + fee)}</strong>
-                                        </>
-                                      ) : est.estSubtotal > 0 ? (
-                                        <span className="text-slate-500">
-                                          Est. ~{fmtRp(billTotal)} (belum struk)
-                                        </span>
-                                      ) : (
-                                        <span className="text-slate-500">Biaya {fmtRp(fee)} + struk</span>
-                                      )}
+                                <div className="num text-[11px] font-bold text-[#0a3566]">
+                                  {finalGoods > 0 ? (
+                                    <>
+                                      {fmtRp(finalGoods)} + {isPoPerItemMode(managedPool) ? `${qtyCount}×${fmtRp(managedPool.fee_per_item)}` : 'jasa'} ({fmtRp(fee)}) = <strong>{fmtRp(finalGoods + fee)}</strong>
+                                    </>
+                                  ) : est.estSubtotal > 0 ? (
+                                    <span className="text-slate-500">
+                                      Est. ~{fmtRp(billTotal)} (menunggu konfirmasi belanja host)
                                     </span>
-
-                                    <label className="anim-press inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-[#0a3566]/20 bg-white px-2.5 text-[10px] font-bold text-[#0a3566] hover:bg-[#eef3f8]">
-                                      <ReceiptText className="h-3 w-3" />
-                                      {ocrBusyId === entry.id ? 'Membaca...' : entry.receipt_url ? 'Ganti struk' : 'Upload / Scan struk'}
-                                      <input
-                                        type="file"
-                                        accept="image/*"
-                                        hidden
-                                        disabled={ocrBusyId === entry.id}
-                                        onChange={(e) => {
-                                          const f = e.target.files?.[0];
-                                          if (f) void handleParticipantReceipt(entry, f);
-                                          e.target.value = '';
-                                        }}
-                                      />
-                                    </label>
-                                  </div>
+                                  ) : (
+                                    <span className="text-slate-500">Biaya {fmtRp(fee)} + harga belanja asli</span>
+                                  )}
                                 </div>
                               </div>
 
@@ -1914,16 +2016,17 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                                   <>
                                     <button
                                       type="button"
-                                      onClick={() => void handleCancelMyJoin(entry, managedPool)}
+                                      onClick={() => void handleHostCancelBuyer(entry, managedPool)}
                                       className="text-[11px] font-bold text-rose-600 hover:underline"
                                     >
-                                      Batalkan (stok habis)
+                                      Tutup (stok habis)
                                     </button>
                                     <button
                                       type="button"
                                       onClick={async () => {
                                         const up = await updateJastipPoolOrder(entry.id, { status: 'bought' });
                                         setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
+                                        playSfx('success');
                                         onToast?.(`Pesanan ${buyerName} ditandai sudah dibeli.`, 'success');
                                       }}
                                       className="anim-press h-9 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638]"
@@ -1962,12 +2065,156 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
         </div>
       )}
 
-      {zoomReceipt && (
-        <ReceiptZoomModal
-          url={zoomReceipt.url}
-          title={zoomReceipt.title}
-          onClose={() => setZoomReceipt(null)}
-        />
+      {/* Dialog Konfirmasi Lapis 2 (sebelum titipan benar-benar dikirim) */}
+      {confirmJoinOpen && joinTarget && (
+        <div
+          onClick={(e) => e.target === e.currentTarget && !joinBusy && setConfirmJoinOpen(false)}
+          className="anim-fade fixed inset-0 z-[120] flex items-end justify-center bg-[#022638]/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-[2px] sm:items-center sm:p-4"
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            className="anim-dialog w-full max-w-md space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl"
+          >
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-800">
+                <AlertTriangle className="h-5 w-5" />
+              </span>
+              <div className="space-y-1">
+                <h4 className="text-base font-extrabold leading-snug">Konfirmasi akhir titipan</h4>
+                <p className="text-xs leading-relaxed text-slate-600">
+                  Cek sekali lagi sebelum dikirim. Setelah masuk ke <strong>{joinTarget.place_name}</strong>, titipan <strong>tidak dapat dibatalkan sendiri</strong> (hanya bisa lapor bila ada kendala).
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 rounded-2xl border border-slate-200 bg-[#f8fafc] p-3.5 text-xs">
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Jumlah item</span>
+                <strong className="num">{joinSummary.totalQty} pcs</strong>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Titik antar</span>
+                <strong className="max-w-[65%] truncate text-right">{joinDropoff}</strong>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Pembayaran</span>
+                <strong>{joinPay === 'qris' ? 'QRIS' : 'Tunai (COD)'}</strong>
+              </div>
+              <div className="flex justify-between gap-2 border-t border-slate-200 pt-1.5 text-sm font-extrabold text-[#0a3566]">
+                <span>Perkiraan total</span>
+                <span className="num">
+                  {joinSummary.estSubtotal > 0 ? `~${fmtRp(joinSummary.estTotal)}` : `${fmtRp(joinSummary.serviceFee)} + belanja`}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                disabled={joinBusy}
+                onClick={() => setConfirmJoinOpen(false)}
+                className="anim-press h-11 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              >
+                Cek lagi
+              </button>
+              <button
+                type="button"
+                disabled={joinBusy}
+                onClick={() => void executeJoinSubmit()}
+                className="anim-press h-11 flex-1 rounded-xl bg-[#0a3566] px-4 text-sm font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:opacity-60"
+              >
+                {joinBusy ? 'Mengirim...' : 'Ya, kirim titipan'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Laporan Kendala Open PO */}
+      {reportTarget && (
+        <div
+          onClick={(e) => e.target === e.currentTarget && !reportBusy && setReportTarget(null)}
+          className="anim-fade fixed inset-0 z-[125] flex items-end justify-center bg-[#022638]/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-[2px] sm:items-center sm:p-4"
+        >
+          <form
+            onSubmit={handleSubmitPoReport}
+            className="anim-dialog w-full max-w-md space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-1">
+                <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-extrabold text-rose-700">
+                  <Flag className="h-3 w-3" /> Laporan Open PO
+                </span>
+                <h4 className="text-base font-extrabold">Laporkan kendala ke admin</h4>
+                <p className="text-xs text-slate-500">
+                  PO: <strong>{reportTarget.pool.place_name}</strong> · Host: {formatDisplayName(reportTarget.pool.host_name)}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={reportBusy}
+                onClick={() => setReportTarget(null)}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <span className="block font-bold">Pilih alasan laporan</span>
+              <div className="space-y-1.5">
+                {PO_REPORT_REASONS.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setReportReason(r)}
+                    className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left font-semibold ${
+                      reportReason === r
+                        ? 'border-rose-400 bg-rose-50 text-rose-900'
+                        : 'border-slate-200 bg-[#f8fafc] text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    <span>{r}</span>
+                    {reportReason === r && <Check className="h-3.5 w-3.5 shrink-0 text-rose-600" />}
+                  </button>
+                ))}
+              </div>
+
+              <label className="block space-y-1 pt-1">
+                <span className="font-bold">
+                  Penjelasan {reportReason === 'Lainnya' ? '(wajib min. 10 karakter)' : '(opsional)'}
+                </span>
+                <textarea
+                  rows={3}
+                  value={reportDetails}
+                  onChange={(e) => setReportDetails(e.target.value)}
+                  required={reportReason === 'Lainnya'}
+                  placeholder="Tulis kronologi singkat agar admin mudah membantu..."
+                  className="w-full rounded-xl border border-slate-300 bg-[#f8fafc] p-2.5 text-xs outline-none focus:border-[#0a3566] focus:bg-white"
+                />
+              </label>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={reportBusy}
+                onClick={() => setReportTarget(null)}
+                className="anim-press h-10 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-600"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={reportBusy}
+                className="anim-press h-10 flex-1 rounded-xl bg-rose-600 px-4 text-xs font-extrabold text-white hover:bg-rose-700 disabled:opacity-60"
+              >
+                {reportBusy ? 'Mengirim...' : 'Kirim laporan ke admin'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {zoomMap && (

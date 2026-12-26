@@ -164,6 +164,7 @@ export function App() {
   });
   const [waGate, setWaGate] = useState({ open: false, context: 'general' });
   const [waModalMounted, setWaModalMounted] = useState(false);
+  const [openPoCount, setOpenPoCount] = useState(0);
   const dismissedTakenIdsRef = useRef(new Set());
   const waGateActionRef = useRef(null);
   const autoPromptedWaRef = useRef(null);
@@ -923,6 +924,38 @@ export function App() {
     [orders]
   );
 
+  // Hitung Open PO aktif realtime agar pill angka di sidebar menyala otomatis
+  useEffect(() => {
+    if (!profile?.id || !supabase) {
+      setOpenPoCount(0);
+      return undefined;
+    }
+    let active = true;
+    const syncPoCount = async () => {
+      try {
+        const { count, error } = await supabase
+          .from('jastip_pools')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'open')
+          .gt('closes_at', new Date().toISOString());
+        if (active && !error && typeof count === 'number') setOpenPoCount(count);
+      } catch {
+        // ignore if Open PO table not migrated yet
+      }
+    };
+    void syncPoCount();
+    const ch = supabase
+      .channel('nesstip-open-po-count')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'jastip_pools' }, () => {
+        void syncPoCount();
+      })
+      .subscribe();
+    return () => {
+      active = false;
+      supabase.removeChannel(ch);
+    };
+  }, [profile?.id]);
+
   const activeDrivers = useMemo(() => {
     const doneMap = {};
     for (const o of orders) {
@@ -1061,6 +1094,7 @@ export function App() {
         onOpenQna={() => navigatePath('/qna')}
         onSignOut={() => setLogoutOpen(true)}
         openCount={openOrderCount}
+        openPoCount={openPoCount}
         onlineCount={onlineCount}
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebar}
@@ -1461,6 +1495,7 @@ export function App() {
           <OpenPoPanel
             profile={profile}
             onRequireWa={openWaGate}
+            onOpenCountChange={setOpenPoCount}
             onToast={showToast}
           />
         )}
