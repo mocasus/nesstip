@@ -1129,7 +1129,7 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                 />
               </label>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <span className="font-bold">Metode bayar</span>
                 <SlidingSegmented
                   ariaLabel="Metode bayar Open PO"
@@ -1149,21 +1149,6 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                     { value: 'cod', label: 'Tunai', icon: Wallet }
                   ]}
                 />
-                <p
-                  key={joinPay}
-                  className="anim-hint-swap flex items-center gap-1 text-[10px] font-semibold text-slate-500"
-                >
-                  <span
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                      joinPay === 'qris' ? 'bg-[#0a3566]' : 'bg-emerald-500'
-                    }`}
-                  />
-                  <span>
-                    {joinPay === 'qris'
-                      ? 'Transfer via QRIS setelah host mengunggah foto struk.'
-                      : 'Bayar tunai langsung ke host saat pesanan diterima.'}
-                  </span>
-                </p>
               </div>
 
               {/* Transparent Estimate Breakdown */}

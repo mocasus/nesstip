@@ -506,7 +506,7 @@ export function CreateOrderModal({
               {initialOrder ? 'Pesan Lagi' : 'Buat Pesanan'}
             </h2>
             <div className="flex items-center gap-2">
-              <div className="w-[128px]">
+              <div className="w-[114px]">
                 <SlidingSegmented
                   size="sm"
                   rounded="full"
@@ -942,9 +942,10 @@ export function CreateOrderModal({
                   )}
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <span className="block text-[11px] font-bold text-[#022638]">Bayar pakai</span>
                   <SlidingSegmented
+                    size="lg"
                     ariaLabel="Metode pembayaran"
                     value={paymentMethod}
                     onChange={(next) => {
@@ -962,21 +963,6 @@ export function CreateOrderModal({
                       { value: 'cod', label: 'Tunai', icon: Wallet }
                     ]}
                   />
-                  <p
-                    key={paymentMethod}
-                    className="anim-hint-swap flex items-center gap-1 text-[10px] font-semibold text-slate-500"
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                        paymentMethod === 'qris' ? 'bg-[#0a3566]' : 'bg-emerald-500'
-                      }`}
-                    />
-                    <span>
-                      {paymentMethod === 'qris'
-                        ? 'QRIS Dinamis aktif otomatis begitu driver mengambil order.'
-                        : 'Bayar langsung ke driver saat sampai / barang tiba.'}
-                    </span>
-                  </p>
                 </div>
               </div>
 

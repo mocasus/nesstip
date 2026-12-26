@@ -865,7 +865,8 @@ export function OrderDetailModal({
             <div className="mt-3">
               <SlidingSegmented
                 tone="navy"
-                rounded="2xl"
+                rounded="xl"
+                size="md"
                 ariaLabel="Bagian pesanan"
                 value={effectiveTab}
                 onChange={setActiveTab}
