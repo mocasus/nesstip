@@ -8,9 +8,14 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Nesstip" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta
       name="description"
       content="Nesstip — Layanan antar jemput (anjem) dan jasa titip (jastip) mahasiswa UNNES Sekaran dengan peta kampus, tarif otomatis, QRIS dinamis, dan chat driver."
+    />
+    <meta
+      name="keywords"
+      content="nesstip, nesstip unnes, anjem unnes, jastip unnes, antar jemput unnes, ojek mahasiswa sekaran, open po unnes, menfess unnes"
     />
 
     <!-- Favicon & Web Search Logo -->
@@ -45,17 +50,83 @@
     />
     <meta name="twitter:image" content="https://nesstip.my.id/og-image.png" />
 
-    <!-- Structured Data (Logo for Web Search) -->
+    <!-- Structured Data (Site Name, Logo, Local Area & FAQ for Google Search) -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "WebApplication",
-        "name": "Nesstip — Anjem & Jastip UNNES",
-        "url": "https://nesstip.my.id",
-        "applicationCategory": "LifestyleApplication",
-        "operatingSystem": "Web",
-        "description": "Marketplace antar jemput dan jasa titip mahasiswa Universitas Negeri Semarang (UNNES) dengan peta kampus dan QRIS dinamis.",
-        "image": "https://nesstip.my.id/logo-unnes-icon-512.png"
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://nesstip.my.id/#website",
+            "name": "Nesstip",
+            "alternateName": ["Nesstip UNNES", "Nesstip Anjem & Jastip UNNES"],
+            "url": "https://nesstip.my.id/",
+            "inLanguage": "id-ID"
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://nesstip.my.id/#organization",
+            "name": "Nesstip UNNES",
+            "url": "https://nesstip.my.id/",
+            "logo": "https://nesstip.my.id/logo-unnes-icon-512.png"
+          },
+          {
+            "@type": "WebApplication",
+            "name": "Nesstip — Anjem & Jastip UNNES",
+            "url": "https://nesstip.my.id/",
+            "applicationCategory": "LifestyleApplication",
+            "operatingSystem": "Web",
+            "inLanguage": "id-ID",
+            "description": "Marketplace antar jemput (anjem) dan jasa titip (jastip) mahasiswa Universitas Negeri Semarang (UNNES) Sekaran dengan peta kampus, acuan tarif otomatis, QRIS dinamis, dan Open PO.",
+            "image": "https://nesstip.my.id/logo-unnes-icon-512.png",
+            "areaServed": {
+              "@type": "Place",
+              "name": "Sekaran, Gunungpati, Semarang — Universitas Negeri Semarang (UNNES)"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "IDR"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Apa itu Nesstip?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Nesstip adalah platform antar jemput (anjem), jasa titip (jastip), Open PO bareng, dan menfess khusus mahasiswa Universitas Negeri Semarang (UNNES) di kawasan Sekaran, Gunungpati, Semarang."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Bagaimana cara memesan anjem atau jastip di Nesstip?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Login di nesstip.my.id, lengkapi nomor WhatsApp aktif, pilih layanan Anjem atau Jastip, tentukan titik jemput dan tujuan lewat mode Ketik atau Peta Sekaran, lalu kirim pesanan. Driver online akan menerima notifikasi otomatis."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Metode pembayaran apa yang tersedia di Nesstip?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Nesstip mendukung pembayaran Tunai (COD) dan QRIS dinamis dengan nominal otomatis sesuai total jasa dan belanja yang dikonfirmasi driver."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Apakah tarif di Nesstip bersifat tetap?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Tarif yang tampil merupakan acuan jasa berdasarkan jarak di sekitar kampus UNNES. Untuk jastip, total akhir dapat menyesuaikan struk belanja asli yang dikirim driver."
+                }
+              }
+            ]
+          }
+        ]
       }
     </script>
 
@@ -69,6 +140,20 @@
   </head>
   <body class="bg-[#f5f7fa] text-[#022638] antialiased">
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:680px;margin:2rem auto;padding:1rem;font-family:sans-serif;line-height:1.6">
+        <h1>Nesstip — Anjem &amp; Jastip Mahasiswa UNNES</h1>
+        <p>
+          Platform antar jemput (anjem), jasa titip (jastip), Open PO, dan menfess khusus mahasiswa Universitas Negeri Semarang (UNNES) di kawasan Sekaran, Gunungpati, Semarang. Dilengkapi peta kampus, acuan tarif otomatis, QRIS dinamis, dan notifikasi driver realtime.
+        </p>
+        <nav aria-label="Tautan utama">
+          <a href="/qna">Panduan &amp; Tanya Jawab (QnA)</a> |
+          <a href="/menfess">Menfess UNNES</a> |
+          <a href="/privacy">Kebijakan Privasi</a> |
+          <a href="/terms">Syarat &amp; Ketentuan</a>
+        </nav>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

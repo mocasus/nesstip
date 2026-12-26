@@ -550,6 +550,41 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  useEffect(() => {
+    const metaByPath = {
+      '/': {
+        title: 'Nesstip — Anjem & Jastip UNNES',
+        description:
+          'Nesstip — Layanan antar jemput (anjem) dan jasa titip (jastip) mahasiswa UNNES Sekaran dengan peta kampus, tarif otomatis, QRIS dinamis, dan chat driver.'
+      },
+      '/qna': {
+        title: 'Panduan & Tanya Jawab — Nesstip UNNES',
+        description:
+          'Cara pesan anjem & jastip UNNES, Open PO bareng, pembayaran QRIS dinamis, panduan driver, dan solusi kendala di Nesstip.'
+      },
+      '/menfess': {
+        title: 'Menfess UNNES — Nesstip',
+        description:
+          'Kirim menfess anonim mahasiswa Universitas Negeri Semarang (UNNES) secara mudah dan terpantau lewat Nesstip.'
+      },
+      '/privacy': {
+        title: 'Kebijakan Privasi — Nesstip UNNES',
+        description: 'Kebijakan privasi dan pengelolaan data pengguna platform Nesstip UNNES.'
+      },
+      '/terms': {
+        title: 'Syarat & Ketentuan — Nesstip UNNES',
+        description: 'Syarat dan ketentuan penggunaan layanan anjem, jastip, dan Open PO di Nesstip UNNES.'
+      }
+    };
+    const meta = metaByPath[pathname] || metaByPath['/'];
+    document.title = meta.title;
+    const descEl = document.querySelector('meta[name="description"]');
+    if (descEl) descEl.setAttribute('content', meta.description);
+    const canonicalEl = document.querySelector('link[rel="canonical"]');
+    const canonicalPath = metaByPath[pathname] ? pathname : '/';
+    if (canonicalEl) canonicalEl.setAttribute('href', `https://nesstip.my.id${canonicalPath}`);
+  }, [pathname]);
+
   const navigatePath = useCallback((nextPath) => {
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
