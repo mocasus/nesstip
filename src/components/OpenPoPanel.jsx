@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import {
   aggregatePoShoppingList,
+  buildWaUrl,
   calcPoItemsEstimate,
   calcPoServiceFee,
   fmtRp,
@@ -35,6 +36,7 @@ import {
   hasValidWaPhone,
   isGacoanPlace,
   isPoPerItemMode,
+  isValidWaPhone,
   parsePoItemsFromEntry,
   POPULAR_JASTIP_SPOTS,
   UNNES_SPOTS
@@ -49,7 +51,9 @@ import {
 } from '../lib/nesstipApi';
 import { scanReceiptTotalFromFile } from '../lib/receiptOcr';
 import { supabase } from '../lib/supabase';
+import { formatPhonePretty, parseCoordsFromText, PoMapZoomModal, ReceiptZoomModal } from './PoBuyerTools';
 import { SlidingSegmented } from './SlidingSegmented';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 const POOL_ORDER_STATUS = {
   joined: { label: 'Menunggu', cls: 'bg-amber-50 text-amber-900 border-amber-200' },
@@ -125,6 +129,10 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
   // Manage hosted PO modal
   const [managePoolId, setManagePoolId] = useState('');
   const [manageTab, setManageTab] = useState('aggregate'); // 'aggregate' | 'buyers'
+  const [buyerFilter, setBuyerFilter] = useState('all'); // 'all' | 'joined' | 'bought' | 'delivered'
+  const [buyerProfiles, setBuyerProfiles] = useState({});
+  const [zoomReceipt, setZoomReceipt] = useState(null); // { url, title }
+  const [zoomMap, setZoomMap] = useState(null); // { lat, lng, label, buyerName }
   const [checkedItems, setCheckedItems] = useState(() => new Set());
   const [copiedId, setCopiedId] = useState('');
   const [ocrBusyId, setOcrBusyId] = useState('');
@@ -210,6 +218,7 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
     if (managePoolId) {
       setCheckedItems(readCheckedKeys(managePoolId));
       setManageTab('aggregate');
+      setBuyerFilter('all');
     }
   }, [managePoolId]);
 
@@ -217,13 +226,14 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
     if (!createOpen && !joinTarget && !managePoolId) return undefined;
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
+      if (zoomReceipt || zoomMap) return;
       if (createOpen && !createBusy) setCreateOpen(false);
       else if (joinTarget && !joinBusy) setJoinTarget(null);
       else if (managePoolId) setManagePoolId('');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [createOpen, createBusy, joinTarget, joinBusy, managePoolId]);
+  }, [createOpen, createBusy, joinTarget, joinBusy, managePoolId, zoomReceipt, zoomMap]);
 
   const ordersByPool = useMemo(() => {
     const map = {};
@@ -261,6 +271,66 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
     () => aggregatePoShoppingList(managedActiveOrders),
     [managedActiveOrders]
   );
+
+  // Ambil nomor WA & avatar pemesan khusus saat Host/Admin membuka modal Kelola Peserta
+  useEffect(() => {
+    if (!managedPool || !supabase) return undefined;
+    const canSeeBuyers = managedPool.host_id === profile?.id || profile?.role === 'admin';
+    if (!canSeeBuyers) return undefined;
+    const ids = [...new Set(managedActiveOrders.map((o) => o.customer_id).filter(Boolean))];
+    if (ids.length === 0) return undefined;
+    let active = true;
+    supabase
+      .from('profiles')
+      .select('id,phone,full_name,avatar_url')
+      .in('id', ids)
+      .then(({ data }) => {
+        if (!active || !Array.isArray(data)) return;
+        setBuyerProfiles((prev) => {
+          const next = { ...prev };
+          for (const row of data) {
+            if (row?.id) next[row.id] = row;
+          }
+          return next;
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, [managedPool, managedActiveOrders, profile?.id, profile?.role]);
+
+  const managedBuyerStats = useMemo(() => {
+    if (!managedPool) return { bought: 0, delivered: 0, totalBill: 0 };
+    let bought = 0;
+    let delivered = 0;
+    let totalBill = 0;
+    for (const o of managedActiveOrders) {
+      if (o.status === 'bought') bought += 1;
+      if (o.status === 'delivered') delivered += 1;
+      const items = parsePoItemsFromEntry(o);
+      const est = calcPoItemsEstimate(items);
+      const fee = calcPoServiceFee(managedPool, est.totalQty || o.item_count || 1);
+      const goods = Number(o.item_total || 0) > 0 ? Number(o.item_total) : est.estSubtotal;
+      totalBill += goods + fee;
+    }
+    return { bought, delivered, totalBill };
+  }, [managedPool, managedActiveOrders]);
+
+  const filteredManagedOrders = useMemo(
+    () => managedActiveOrders.filter((o) => (buyerFilter === 'all' ? true : o.status === buyerFilter)),
+    [managedActiveOrders, buyerFilter]
+  );
+
+  const copyPlainText = async (text, key, msg) => {
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopiedId(key);
+      onToast?.(msg, 'success');
+      setTimeout(() => setCopiedId(''), 1500);
+    } catch {
+      onToast?.('Gagal menyalin otomatis.', 'warning');
+    }
+  };
 
   const joinSummary = useMemo(() => {
     const { totalQty, estSubtotal } = calcPoItemsEstimate(joinItems);
@@ -1399,7 +1469,7 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
           onClick={(e) => e.target === e.currentTarget && setManagePoolId('')}
           className="anim-fade fixed inset-0 z-50 flex items-end justify-center bg-[#022638]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
         >
-          <div className="anim-dialog flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl bg-white text-[#022638] shadow-2xl sm:rounded-3xl">
+          <div className="anim-dialog flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white text-[#022638] shadow-2xl sm:rounded-3xl">
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
               <div className="min-w-0">
                 <h3 className="truncate text-base font-extrabold">{managedPool.place_name}</h3>
@@ -1506,15 +1576,57 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                   </div>
                 )
               ) : (
-                <div className="space-y-3">
-                  <div className="flex justify-end">
+                <div className="space-y-3.5">
+                  {/* Summary Strip */}
+                  {managedActiveOrders.length > 0 && (
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="rounded-xl border border-slate-200 bg-[#f8fafc] px-3 py-2">
+                        <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Pemesan</div>
+                        <div className="num text-base font-extrabold text-[#022638]">{managedActiveOrders.length}</div>
+                      </div>
+                      <div className="rounded-xl border border-slate-200 bg-[#f8fafc] px-3 py-2">
+                        <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Est. Tagihan</div>
+                        <div className="num truncate text-sm font-extrabold text-[#0a3566] sm:text-base">{fmtRp(managedBuyerStats.totalBill)}</div>
+                      </div>
+                      <div className="rounded-xl border border-slate-200 bg-[#f8fafc] px-3 py-2">
+                        <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Progress</div>
+                        <div className="num text-xs font-extrabold text-emerald-700 sm:text-sm">
+                          {managedBuyerStats.bought} beli · {managedBuyerStats.delivered} beres
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Filter + Copy row */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { id: 'all', label: `Semua (${managedActiveOrders.length})` },
+                        { id: 'joined', label: 'Menunggu' },
+                        { id: 'bought', label: 'Dibeli' },
+                        { id: 'delivered', label: 'Diterima' }
+                      ].map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setBuyerFilter(f.id)}
+                          className={`anim-press rounded-full border px-2.5 py-1 text-[10px] font-bold ${
+                            buyerFilter === f.id
+                              ? 'border-[#0a3566] bg-[#0a3566] text-[#f7ca14]'
+                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
                     <button
                       type="button"
                       onClick={() => handleCopyShoppingList(managedPool)}
-                      className="anim-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#0a3566]/20 bg-[#eef3f8] px-3 text-[11px] font-extrabold text-[#0a3566]"
+                      className="anim-press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#0a3566]/20 bg-[#eef3f8] px-3 text-[11px] font-extrabold text-[#0a3566]"
                     >
                       {copiedId === managedPool.id ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                      Salin per Pemesan
+                      Salin semua
                     </button>
                   </div>
 
@@ -1522,142 +1634,323 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                     <p className="rounded-2xl border border-dashed border-slate-200 bg-[#f8fafc] p-6 text-center text-xs text-slate-500">
                       Belum ada yang ikut nitip di PO ini.
                     </p>
+                  ) : filteredManagedOrders.length === 0 ? (
+                    <p className="rounded-2xl border border-dashed border-slate-200 bg-[#f8fafc] p-6 text-center text-xs text-slate-500">
+                      Tidak ada pemesan dengan status ini.
+                    </p>
                   ) : (
-                    <div className="space-y-2.5">
-                      {managedActiveOrders.map((entry) => {
+                    <div className="space-y-3">
+                      {filteredManagedOrders.map((entry) => {
                         const st = POOL_ORDER_STATUS[entry.status] || POOL_ORDER_STATUS.joined;
                         const items = parsePoItemsFromEntry(entry);
                         const est = calcPoItemsEstimate(items);
-                        const fee = calcPoServiceFee(managedPool, est.totalQty || entry.item_count || 1);
+                        const qtyCount = est.totalQty || entry.item_count || 1;
+                        const fee = calcPoServiceFee(managedPool, qtyCount);
+                        const finalGoods = Number(entry.item_total || 0);
+                        const billGoods = finalGoods > 0 ? finalGoods : est.estSubtotal;
+                        const billTotal = billGoods + fee;
+                        const buyerName = formatDisplayName(entry.customer_name);
+                        const buyerProf = buyerProfiles[entry.customer_id];
+                        const buyerPhone = buyerProf?.phone || '';
+                        const hasWa = isValidWaPhone(buyerPhone);
+                        const waMessage = [
+                          `Halo ${buyerName}, ini host Open PO *${managedPool.place_name}* dari Nesstip.`,
+                          `Pesananmu (${qtyCount} item): ${entry.items_text}`,
+                          finalGoods > 0
+                            ? `Total akhir: *${fmtRp(finalGoods + fee)}* (belanja ${fmtRp(finalGoods)} + biaya ${fmtRp(fee)})`
+                            : est.estSubtotal > 0
+                              ? `Estimasi sementara: *~${fmtRp(billTotal)}* (tunggu struk asli)`
+                              : `Biaya titip: *${fmtRp(fee)}* + total sesuai struk asli`,
+                          `Titik antar: ${entry.dropoff_detail}`
+                        ].join('\n');
+                        const waUrl = hasWa ? buildWaUrl(buyerPhone, waMessage) : '';
+                        const coords = parseCoordsFromText(entry.dropoff_detail);
+                        const gmapsUrl = coords
+                          ? `https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lng}`
+                          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(entry.dropoff_detail)}`;
+
                         return (
-                          <div key={entry.id} className="space-y-2 rounded-2xl border border-slate-200 bg-[#f8fafc] p-3.5 text-xs">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="min-w-0">
-                                <span className="font-extrabold text-[#022638]">{formatDisplayName(entry.customer_name)}</span>
-                                <span className="ml-1.5 text-[11px] text-slate-500">· {est.totalQty || 1} pcs</span>
+                          <article
+                            key={entry.id}
+                            className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs"
+                          >
+                            {/* Card Header */}
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-[#f8fafc] px-4 py-3">
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]">
+                                  {buyerProf?.avatar_url ? (
+                                    <img
+                                      src={buyerProf.avatar_url}
+                                      alt={buyerName}
+                                      referrerPolicy="no-referrer"
+                                      className="h-full w-full object-cover"
+                                    />
+                                  ) : (
+                                    buyerName.charAt(0).toUpperCase()
+                                  )}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="truncate text-sm font-extrabold text-[#022638]">{buyerName}</div>
+                                  <div className="num text-[11px] font-semibold text-slate-500">
+                                    {qtyCount} item · {entry.payment_method === 'qris' ? 'QRIS' : 'Tunai (COD)'}
+                                  </div>
+                                </div>
                               </div>
-                              <div className="flex shrink-0 items-center gap-1.5">
-                                <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-[#0a3566]">
-                                  {entry.payment_method === 'qris' ? 'QRIS' : 'Tunai'}
-                                </span>
-                                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${st.cls}`}>{st.label}</span>
-                              </div>
-                            </div>
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-                              <span className="inline-flex min-w-0 items-center gap-1">
-                                <MapPin className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
-                                <span className="truncate">{entry.dropoff_detail}</span>
+                              <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${st.cls}`}>
+                                {st.label}
                               </span>
-                              <a
-                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(entry.dropoff_detail)}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex shrink-0 items-center gap-1 font-bold text-[#0a3566] hover:underline"
-                              >
-                                Maps <ExternalLink className="h-3 w-3" />
-                              </a>
                             </div>
-                            <ul className="space-y-0.5 rounded-xl bg-white px-3 py-2 text-[11px] text-slate-700">
-                              {items.map((it, idx) => (
-                                <li key={idx} className="break-words">
-                                  <strong className="num text-[#0a3566]">{it.qty}×</strong> {it.name}
-                                  {it.variant ? ` (${it.variant})` : ''}
-                                  {it.note ? ` — ${it.note}` : ''}
-                                </li>
-                              ))}
-                            </ul>
-                            {entry.receipt_url && (
-                              <a
-                                href={entry.receipt_url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0a3566] hover:underline"
-                              >
-                                <ReceiptText className="h-3.5 w-3.5" /> Lihat foto struk
-                              </a>
-                            )}
-                            <div className="flex flex-wrap items-center gap-2">
-                              <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1">
-                                <span className="shrink-0 text-[10px] font-bold text-slate-500">Belanja Rp</span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  step={500}
-                                  value={manualTotals[entry.id] ?? String(entry.item_total || '')}
-                                  onChange={(e) => setManualTotals((prev) => ({ ...prev, [entry.id]: e.target.value }))}
-                                  placeholder={est.estSubtotal > 0 ? String(est.estSubtotal) : '0'}
-                                  className="num w-full min-w-0 bg-transparent text-xs font-bold text-[#022638] outline-none"
-                                />
-                              </label>
-                              <button
-                                type="button"
-                                disabled={savingTotalId === entry.id}
-                                onClick={async () => {
-                                  const raw = manualTotals[entry.id] ?? String(entry.item_total || 0);
-                                  const amt = Math.max(0, parseInt(raw || '0', 10) || 0);
-                                  setSavingTotalId(entry.id);
-                                  try {
-                                    const up = await updateJastipPoolOrder(entry.id, { item_total: amt });
-                                    setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
-                                    onToast?.(`Total belanja disimpan: ${fmtRp(amt)} + Jasa ${fmtRp(fee)} = ${fmtRp(amt + fee)}.`, 'success');
-                                  } catch (err) {
-                                    onToast?.(err?.message || 'Gagal menyimpan total belanja.', 'error');
-                                  } finally {
-                                    setSavingTotalId('');
-                                  }
-                                }}
-                                className="anim-press h-8 shrink-0 rounded-lg bg-[#eef3f8] px-2.5 text-[11px] font-extrabold text-[#0a3566] disabled:opacity-60"
-                              >
-                                {savingTotalId === entry.id ? '...' : 'Simpan'}
-                              </button>
-                            </div>
-                            {entry.item_total > 0 && (
-                              <div className="num text-[11px] font-bold text-[#0a3566]">
-                                Belanja {fmtRp(entry.item_total)} + {isPoPerItemMode(managedPool) ? `Biaya ${est.totalQty || 1}×${fmtRp(managedPool.fee_per_item)}` : 'Jasa'} {fmtRp(fee)} = {fmtRp(entry.item_total + fee)}
+
+                            <div className="space-y-3 p-4 text-xs">
+                              {/* Contact & Location (2 clean cards) */}
+                              <div className="grid gap-2 sm:grid-cols-2">
+                                {/* WhatsApp Block */}
+                                <div className="flex flex-col justify-between gap-2 rounded-xl border border-emerald-100 bg-emerald-50/40 p-2.5">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wide text-emerald-800">
+                                      <WhatsAppIcon className="h-3.5 w-3.5 text-[#16A34A]" />
+                                      WhatsApp Pemesan
+                                    </span>
+                                    {hasWa && (
+                                      <button
+                                        type="button"
+                                        onClick={() => copyPlainText(buyerPhone, `wa-${entry.id}`, 'Nomor WA disalin!')}
+                                        className="text-[10px] font-bold text-emerald-700 hover:underline"
+                                      >
+                                        {copiedId === `wa-${entry.id}` ? 'Disalin' : 'Salin'}
+                                      </button>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="num truncate font-extrabold text-[#022638]">
+                                      {hasWa ? formatPhonePretty(buyerPhone) : 'Belum tercantum'}
+                                    </span>
+                                    {waUrl && (
+                                      <a
+                                        href={waUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="anim-press inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-[#16A34A] px-2.5 text-[10px] font-extrabold text-white hover:bg-[#128C7E]"
+                                      >
+                                        Chat WA
+                                      </a>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* Location Block */}
+                                <div className="flex flex-col justify-between gap-2 rounded-xl border border-slate-200/80 bg-[#f8fafc] p-2.5">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wide text-slate-500">
+                                      <MapPin className="h-3.5 w-3.5 text-[#0a3566]" />
+                                      Lokasi Antar
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => copyPlainText(entry.dropoff_detail, `loc-${entry.id}`, 'Alamat antar disalin!')}
+                                      className="text-[10px] font-bold text-[#0a3566] hover:underline"
+                                    >
+                                      {copiedId === `loc-${entry.id}` ? 'Disalin' : 'Salin'}
+                                    </button>
+                                  </div>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="truncate font-bold text-[#022638]" title={entry.dropoff_detail}>
+                                      {coords ? coords.label : entry.dropoff_detail}
+                                    </span>
+                                    <div className="flex shrink-0 items-center gap-1">
+                                      {coords && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setZoomMap({
+                                              lat: coords.lat,
+                                              lng: coords.lng,
+                                              label: coords.label,
+                                              buyerName
+                                            })
+                                          }
+                                          className="anim-press inline-flex h-7 items-center gap-1 rounded-lg bg-[#0a3566] px-2 text-[10px] font-extrabold text-[#f7ca14]"
+                                        >
+                                          Zoom
+                                        </button>
+                                      )}
+                                      <a
+                                        href={gmapsUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        aria-label="Buka di Google Maps"
+                                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-[10px] font-bold text-[#0a3566] hover:bg-slate-50"
+                                      >
+                                        Maps <ExternalLink className="h-2.5 w-2.5" />
+                                      </a>
+                                    </div>
+                                  </div>
+                                </div>
                               </div>
-                            )}
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <label className="anim-press inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[#0a3566]/20 bg-white px-2.5 text-[11px] font-bold text-[#0a3566]">
-                                <ReceiptText className="h-3.5 w-3.5" />
-                                {ocrBusyId === entry.id ? 'Membaca struk...' : entry.receipt_url ? 'Ganti struk' : 'Scan struk'}
-                                <input
-                                  type="file"
-                                  accept="image/*"
-                                  hidden
-                                  disabled={ocrBusyId === entry.id}
-                                  onChange={(e) => {
-                                    const f = e.target.files?.[0];
-                                    if (f) void handleParticipantReceipt(entry, f);
-                                    e.target.value = '';
-                                  }}
-                                />
-                              </label>
-                              {entry.status === 'joined' && (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    const up = await updateJastipPoolOrder(entry.id, { status: 'bought' });
-                                    setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
-                                  }}
-                                  className="anim-press h-8 rounded-lg bg-[#0a3566] px-2.5 text-[11px] font-bold text-[#f7ca14]"
-                                >
-                                  Tandai dibeli
-                                </button>
-                              )}
-                              {entry.status === 'bought' && (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    const up = await updateJastipPoolOrder(entry.id, { status: 'delivered' });
-                                    setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
-                                  }}
-                                  className="anim-press inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-bold text-white"
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5" /> Diterima
-                                </button>
-                              )}
+
+                              {/* Items Box */}
+                              <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2.5">
+                                <ul className="space-y-1 text-[11px] text-slate-700">
+                                  {items.map((it, idx) => (
+                                    <li key={idx} className="flex items-start justify-between gap-2">
+                                      <span className="break-words">
+                                        <strong className="num text-[#0a3566]">{it.qty}×</strong> {it.name}
+                                        {it.variant && (
+                                          <span className="ml-1 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">
+                                            {it.variant}
+                                          </span>
+                                        )}
+                                        {it.note && <span className="text-slate-500"> — {it.note}</span>}
+                                      </span>
+                                      {it.est_price > 0 && (
+                                        <span className="num shrink-0 text-[10px] font-semibold text-slate-500">
+                                          ~{fmtRp(it.est_price * it.qty)}
+                                        </span>
+                                      )}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+
+                              {/* Receipt Thumbnail (clickable zoom!) + Total Editor */}
+                              <div className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-[#f8fafc] p-3 sm:flex-row sm:items-center">
+                                {entry.receipt_url && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setZoomReceipt({
+                                        url: entry.receipt_url,
+                                        title: `Struk · ${buyerName}`
+                                      })
+                                    }
+                                    className="group relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white"
+                                    title="Ketuk untuk zoom foto struk"
+                                  >
+                                    <img
+                                      src={entry.receipt_url}
+                                      alt={`Struk ${buyerName}`}
+                                      className="h-full w-full object-cover"
+                                    />
+                                    <span className="absolute inset-0 flex items-center justify-center bg-[#022638]/40 text-[9px] font-extrabold text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100">
+                                      Zoom
+                                    </span>
+                                  </button>
+                                )}
+
+                                <div className="min-w-0 flex-1 space-y-2">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <label className="flex min-w-[140px] flex-1 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
+                                      <span className="shrink-0 text-[10px] font-bold text-slate-500">Belanja Rp</span>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        step={500}
+                                        value={manualTotals[entry.id] ?? String(entry.item_total || '')}
+                                        onChange={(e) => setManualTotals((prev) => ({ ...prev, [entry.id]: e.target.value }))}
+                                        placeholder={est.estSubtotal > 0 ? String(est.estSubtotal) : '0'}
+                                        className="num w-full min-w-0 bg-transparent text-xs font-extrabold text-[#022638] outline-none"
+                                      />
+                                    </label>
+                                    <button
+                                      type="button"
+                                      disabled={savingTotalId === entry.id}
+                                      onClick={async () => {
+                                        const raw = manualTotals[entry.id] ?? String(entry.item_total || 0);
+                                        const amt = Math.max(0, parseInt(raw || '0', 10) || 0);
+                                        setSavingTotalId(entry.id);
+                                        try {
+                                          const up = await updateJastipPoolOrder(entry.id, { item_total: amt });
+                                          setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
+                                          onToast?.(`Tagihan ${buyerName}: ${fmtRp(amt)} + ${fmtRp(fee)} = ${fmtRp(amt + fee)}.`, 'success');
+                                        } catch (err) {
+                                          onToast?.(err?.message || 'Gagal menyimpan total belanja.', 'error');
+                                        } finally {
+                                          setSavingTotalId('');
+                                        }
+                                      }}
+                                      className="anim-press h-8 shrink-0 rounded-lg bg-[#0a3566] px-3 text-[11px] font-extrabold text-[#f7ca14] disabled:opacity-60"
+                                    >
+                                      {savingTotalId === entry.id ? '...' : 'Simpan'}
+                                    </button>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                    <span className="num font-bold text-[#0a3566]">
+                                      {finalGoods > 0 ? (
+                                        <>
+                                          {fmtRp(finalGoods)} + {isPoPerItemMode(managedPool) ? `${qtyCount}×${fmtRp(managedPool.fee_per_item)}` : 'jasa'} ({fmtRp(fee)}) = <strong>{fmtRp(finalGoods + fee)}</strong>
+                                        </>
+                                      ) : est.estSubtotal > 0 ? (
+                                        <span className="text-slate-500">
+                                          Est. ~{fmtRp(billTotal)} (belum struk)
+                                        </span>
+                                      ) : (
+                                        <span className="text-slate-500">Biaya {fmtRp(fee)} + struk</span>
+                                      )}
+                                    </span>
+
+                                    <label className="anim-press inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-[#0a3566]/20 bg-white px-2.5 text-[10px] font-bold text-[#0a3566] hover:bg-[#eef3f8]">
+                                      <ReceiptText className="h-3 w-3" />
+                                      {ocrBusyId === entry.id ? 'Membaca...' : entry.receipt_url ? 'Ganti struk' : 'Upload / Scan struk'}
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        hidden
+                                        disabled={ocrBusyId === entry.id}
+                                        onChange={(e) => {
+                                          const f = e.target.files?.[0];
+                                          if (f) void handleParticipantReceipt(entry, f);
+                                          e.target.value = '';
+                                        }}
+                                      />
+                                    </label>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Action Footer */}
+                              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                                {entry.status === 'joined' ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleCancelMyJoin(entry, managedPool)}
+                                      className="text-[11px] font-bold text-rose-600 hover:underline"
+                                    >
+                                      Batalkan (stok habis)
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        const up = await updateJastipPoolOrder(entry.id, { status: 'bought' });
+                                        setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
+                                        onToast?.(`Pesanan ${buyerName} ditandai sudah dibeli.`, 'success');
+                                      }}
+                                      className="anim-press h-9 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638]"
+                                    >
+                                      Tandai sudah dibeli
+                                    </button>
+                                  </>
+                                ) : entry.status === 'bought' ? (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const up = await updateJastipPoolOrder(entry.id, { status: 'delivered' });
+                                      setPoolOrders((prev) => prev.map((x) => (x.id === entry.id ? up : x)));
+                                      onToast?.(`Pesanan ${buyerName} selesai diterima!`, 'success');
+                                    }}
+                                    className="anim-press ml-auto inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white hover:bg-emerald-700"
+                                  >
+                                    <CheckCircle2 className="h-3.5 w-3.5" /> Tandai diterima
+                                  </button>
+                                ) : (
+                                  <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+                                    <CheckCircle2 className="h-3.5 w-3.5" /> Selesai diserahkan
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                          </div>
+                          </article>
                         );
                       })}
                     </div>
@@ -1667,6 +1960,24 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
             </div>
           </div>
         </div>
+      )}
+
+      {zoomReceipt && (
+        <ReceiptZoomModal
+          url={zoomReceipt.url}
+          title={zoomReceipt.title}
+          onClose={() => setZoomReceipt(null)}
+        />
+      )}
+
+      {zoomMap && (
+        <PoMapZoomModal
+          lat={zoomMap.lat}
+          lng={zoomMap.lng}
+          label={zoomMap.label}
+          buyerName={zoomMap.buyerName}
+          onClose={() => setZoomMap(null)}
+        />
       )}
     </div>
   );
