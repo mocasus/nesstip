@@ -50,7 +50,7 @@ begin
   from public.orders
   where customer_id = new.customer_id
     and created_at >= now() - interval '15 minutes'
-    and coalesce(cancelled_by, 'customer') not in ('driver', 'admin', 'system');
+    and coalesce(nullif(cancelled_by, ''), 'customer') not in ('driver', 'admin', 'system');
   if v_created_15m >= 2 then
     raise exception 'Batas pesan tercapai (maks. 2 pesanan per 15 menit per akun). Tunggu sebentar ya.';
   end if;
@@ -71,7 +71,7 @@ begin
   from public.orders
   where customer_id = new.customer_id
     and status = 'cancelled'
-    and coalesce(cancelled_by, 'customer') = 'customer'
+    and coalesce(nullif(cancelled_by, ''), 'customer') = 'customer'
     and updated_at >= now() - interval '24 hours';
 
   if v_cancel_1h >= 2 then
@@ -103,7 +103,7 @@ begin
   if new.status <> 'cancelled' or old.status = 'cancelled' then
     return new;
   end if;
-  if coalesce(new.cancelled_by, 'customer') <> 'customer' or new.customer_id is null then
+  if coalesce(nullif(new.cancelled_by, ''), 'customer') <> 'customer' or new.customer_id is null then
     return new;
   end if;
   if auth.uid() is not null and public.is_admin() then
@@ -117,7 +117,7 @@ begin
   from public.orders
   where customer_id = new.customer_id
     and status = 'cancelled'
-    and coalesce(cancelled_by, 'customer') = 'customer'
+    and coalesce(nullif(cancelled_by, ''), 'customer') = 'customer'
     and updated_at >= now() - interval '24 hours';
 
   if v_cancel_24h >= 3 then
