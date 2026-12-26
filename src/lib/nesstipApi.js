@@ -360,13 +360,13 @@ export async function fetchAllOrderMessages(limit = 500) {
 
 export async function createOrder(payload) {
   requireSupabase();
+  // Biarkan PostgreSQL default now() menetapkan created_at agar jam HP tidak bisa memperpendek jeda batal 75 dtk
   const row = {
     id: makeId('ns'),
     ...payload,
     status: 'open',
     payment_status: 'unpaid',
     payment_proof_url: '',
-    created_at: new Date().toISOString(),
     updated_at: new Date().toISOString()
   };
 
@@ -404,6 +404,24 @@ export async function createOrder(payload) {
 
 export async function updateOrder(orderId, patch) {
   requireSupabase();
+  if (
+    patch?.status === 'cancelled' &&
+    (!patch.cancelled_by || patch.cancelled_by === 'customer')
+  ) {
+    const checkRes = await supabase
+      .from('orders')
+      .select('created_at')
+      .eq('id', orderId)
+      .maybeSingle();
+    const createdMs = checkRes?.data?.created_at ? new Date(checkRes.data.created_at).getTime() : 0;
+    if (createdMs && !Number.isNaN(createdMs)) {
+      const elapsed = Math.max(0, Date.now() - createdMs);
+      if (elapsed < 75_000) {
+        const waitSec = Math.max(1, Math.ceil((75_000 - elapsed) / 1000));
+        throw new Error(`Pesanan baru bisa dibatalkan setelah 1 menit 15 detik (tunggu ${waitSec} detik lagi).`);
+      }
+    }
+  }
   const nextPatch = { ...patch, updated_at: new Date().toISOString() };
   const res = await runWithMissingColumnRetry(nextPatch, (p) =>
     supabase.from('orders').update(p).eq('id', orderId).select('*').maybeSingle()

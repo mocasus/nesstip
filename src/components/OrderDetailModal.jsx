@@ -139,9 +139,11 @@ export function OrderDetailModal({
   const [showProofFullscreen, setShowProofFullscreen] = useState(false);
   const [cancelWaitSec, setCancelWaitSec] = useState(() => {
     const createdMs = order?.created_at ? new Date(order.created_at).getTime() : 0;
-    if (!createdMs || Number.isNaN(createdMs) || order?.status !== 'open') return 0;
-    const diff = 75000 - (Date.now() - createdMs);
-    return diff > 0 ? Math.ceil(diff / 1000) : 0;
+    if (!createdMs || Number.isNaN(createdMs)) return 0;
+    if (!['open', 'accepted', 'heading', 'in_progress'].includes(order?.status)) return 0;
+    const elapsed = Math.max(0, Date.now() - createdMs);
+    const diff = 75000 - elapsed;
+    return diff > 0 ? Math.min(75, Math.ceil(diff / 1000)) : 0;
   });
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState('Order fiktif / troll');
@@ -223,17 +225,22 @@ export function OrderDetailModal({
     };
   }, [order?.id]);
 
-  // 1m 15s (75s) cooldown before customer can cancel an open order (anti-troll)
+  // 1m 15s (75s) cooldown before customer can cancel ANY active order (anti-troll)
   useEffect(() => {
-    if (!order?.id || !isCustomer || order.status !== 'open') {
+    if (
+      !order?.id ||
+      !isCustomer ||
+      !['open', 'accepted', 'heading', 'in_progress'].includes(order.status)
+    ) {
       setCancelWaitSec(0);
       return undefined;
     }
     const createdMs = order.created_at ? new Date(order.created_at).getTime() : 0;
     const calcLeft = () => {
       if (!createdMs || Number.isNaN(createdMs)) return 0;
-      const diff = 75000 - (Date.now() - createdMs);
-      return diff > 0 ? Math.ceil(diff / 1000) : 0;
+      const elapsed = Math.max(0, Date.now() - createdMs);
+      const diff = 75000 - elapsed;
+      return diff > 0 ? Math.min(75, Math.ceil(diff / 1000)) : 0;
     };
     setCancelWaitSec(calcLeft());
     const t = setInterval(() => {
@@ -1837,7 +1844,7 @@ export function OrderDetailModal({
                     disabled={cancelWaitSec > 0}
                     onClick={() => {
                       const createdMs = order.created_at ? new Date(order.created_at).getTime() : 0;
-                      if (createdMs && Date.now() - createdMs < 75000) {
+                      if (createdMs && !Number.isNaN(createdMs) && Math.max(0, Date.now() - createdMs) < 75000) {
                         onToast?.('Tunggu 1 menit 15 detik setelah order dibuat sebelum membatalkan.', 'warning');
                         return;
                       }
@@ -1847,7 +1854,14 @@ export function OrderDetailModal({
                           'Peringatan: pesanan terbuka ini akan langsung dihapus dari papan order. Membatalkan order secara sembarangan dapat merugikan driver yang sudah bersiap dan tercatat oleh admin.',
                         confirmLabel: 'Ya, tetap batalkan',
                         tone: 'rose',
-                        run: () => onUpdateOrder(order.id, { status: 'cancelled', cancelled_by: 'customer', cancel_reason: 'Dibatalkan pemesan sebelum diambil driver' }).then(() => onToast?.('Pesanan dibatalkan.', 'warning'))
+                        run: () => {
+                          const ms = order.created_at ? new Date(order.created_at).getTime() : 0;
+                          if (ms && !Number.isNaN(ms) && Math.max(0, Date.now() - ms) < 75000) {
+                            onToast?.('Tunggu 1 menit 15 detik setelah order dibuat sebelum membatalkan.', 'warning');
+                            return Promise.resolve();
+                          }
+                          return onUpdateOrder(order.id, { status: 'cancelled', cancelled_by: 'customer', cancel_reason: 'Dibatalkan pemesan sebelum diambil driver' }).then(() => onToast?.('Pesanan dibatalkan.', 'warning'));
+                        }
                       });
                     }}
                     className="anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-60"
@@ -1871,17 +1885,26 @@ export function OrderDetailModal({
                 order.payment_status !== 'paid' && (
                   <button
                     type="button"
+                    disabled={isCustomer && !isAssignedDriver && !isAdmin && cancelWaitSec > 0}
                     onClick={() => {
+                      if (isCustomer && !isAssignedDriver && !isAdmin && cancelWaitSec > 0) {
+                        onToast?.('Tunggu 1 menit 15 detik setelah order dibuat sebelum membatalkan.', 'warning');
+                        return;
+                      }
                       setPriceCancelReason(
                         isAssignedDriver ? 'Toko / tempat tutup' : 'Ongkir terlalu tinggi'
                       );
                       setPriceCancelNote('');
                       setPriceCancelOpen(true);
                     }}
-                    className="anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-[#fff9db] px-3 text-xs font-extrabold text-[#755800] hover:bg-[#fff3bf]"
+                    className="anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-[#fff9db] px-3 text-xs font-extrabold text-[#755800] hover:bg-[#fff3bf] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
-                    {isAssignedDriver || isAdmin ? 'Batalkan order (toko tutup / harga)' : 'Batalkan (harga tak cocok)'}
+                    {isAssignedDriver || isAdmin
+                      ? 'Batalkan order (toko tutup / harga)'
+                      : cancelWaitSec > 0
+                        ? `Batalkan (harga tak cocok) (${fmtCancelWait(cancelWaitSec)})`
+                        : 'Batalkan (harga tak cocok)'}
                   </button>
                 )}
             </div>
@@ -2133,7 +2156,8 @@ export function OrderDetailModal({
       {/* Cancel / Release Order Dialog (fair: no penalty for closed shop / stale order!) */}
       {priceCancelOpen && typeof document !== 'undefined' && (() => {
         const isForceCancel = (isAssignedDriver || (isAdmin && !isCustomer)) && DRIVER_NO_PENALTY_REASONS.includes(priceCancelReason);
-        const effectiveCd = isForceCancel ? 0 : priceCancelCd;
+        const customerCancelBlock = isCustomer && !isAssignedDriver && !isAdmin ? cancelWaitSec : 0;
+        const effectiveCd = isForceCancel ? 0 : Math.max(priceCancelCd, customerCancelBlock);
         const reasonList = isAssignedDriver || (isAdmin && !isCustomer)
           ? [
               ...DRIVER_NO_PENALTY_REASONS,
@@ -2158,6 +2182,13 @@ export function OrderDetailModal({
             onSubmit={async (e) => {
               e.preventDefault();
               if (effectiveCd > 0) return;
+              if (isCustomer && !isAssignedDriver && !isAdmin) {
+                const ms = order.created_at ? new Date(order.created_at).getTime() : 0;
+                if (ms && !Number.isNaN(ms) && Math.max(0, Date.now() - ms) < 75000) {
+                  onToast?.('Tunggu 1 menit 15 detik setelah order dibuat sebelum membatalkan.', 'warning');
+                  return;
+                }
+              }
               setPriceCancelBusy(true);
               const reasonFull = [priceCancelReason, priceCancelNote.trim()].filter(Boolean).join(' — ');
               try {
