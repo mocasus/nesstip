@@ -423,6 +423,16 @@ export function DriverPanel({
                               {o.distance_km} km · ~{estimateEtaMinutes(o.distance_km, o.service_type)} mnt
                             </span>
                           )}
+                          {(() => {
+                            const refMs = new Date(o.scheduled_at || o.created_at || 0).getTime();
+                            const ageHrs = refMs > 0 ? Math.floor((nowTick - refMs) / 3600_000) : 0;
+                            if (ageHrs < 3) return null;
+                            return (
+                              <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                                Order lama ({ageHrs >= 24 ? `${Math.floor(ageHrs / 24)}h+` : `${ageHrs}j lalu`})
+                              </span>
+                            );
+                          })()}
                         </div>
                         <span className="text-[11px] text-slate-400">{fmtDateRelative(o.created_at)}</span>
                       </div>

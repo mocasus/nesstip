@@ -90,6 +90,13 @@ function getQuickTemplates({ isCustomer, isJastip }) {
       ];
 }
 
+const DRIVER_NO_PENALTY_REASONS = [
+  'Toko / tempat tutup',
+  'Order lama / sudah tak berlaku',
+  'Barang / menu habis semua',
+  'Pemesan tak merespons / minta batal'
+];
+
 const STEPS = [
   { id: 'open', label: 'Mencari' },
   { id: 'accepted', label: 'Diterima' },
@@ -1872,14 +1879,14 @@ export function OrderDetailModal({
                 </div>
               )}
 
-              {(isCustomer || isAssignedDriver) &&
+              {(isCustomer || isAssignedDriver || (isAdmin && !isCustomer)) &&
                 ['accepted', 'heading', 'in_progress'].includes(order.status) &&
                 order.payment_status !== 'paid' && (
                   <button
                     type="button"
                     onClick={() => {
                       setPriceCancelReason(
-                        isAssignedDriver ? 'Harga belanja / ongkir tidak sepakat' : 'Ongkir terlalu tinggi'
+                        isAssignedDriver ? 'Toko / tempat tutup' : 'Ongkir terlalu tinggi'
                       );
                       setPriceCancelNote('');
                       setPriceCancelOpen(true);
@@ -1887,7 +1894,7 @@ export function OrderDetailModal({
                     className="anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-[#fff9db] px-3 text-xs font-extrabold text-[#755800] hover:bg-[#fff3bf]"
                   >
                     <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
-                    Batalkan (harga tak cocok)
+                    {isAssignedDriver || isAdmin ? 'Batalkan order (toko tutup / harga)' : 'Batalkan (harga tak cocok)'}
                   </button>
                 )}
             </div>
@@ -2018,8 +2025,8 @@ export function OrderDetailModal({
           </div>
         )}
 
-        {/* Persistent Slim Bottom Quick-Switch Bar on Ringkasan tab (after driver matched) */}
-        {showPostAcceptTabs && effectiveTab === 'overview' && order.status !== 'cancelled' && (
+        {/* Persistent Slim Bottom Quick-Switch Bar on Ringkasan tab (only after driver is matched & not open) */}
+        {Boolean(order.driver_id) && order.status !== 'open' && effectiveTab === 'overview' && order.status !== 'cancelled' && (
           <div className="flex shrink-0 items-center gap-2 border-t border-slate-200 bg-white px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
@@ -2136,8 +2143,25 @@ export function OrderDetailModal({
         document.body
       )}
 
-      {/* Price Mismatch Cancel Dialog with Sanction + 5s Anti-Troll Countdown */}
-      {priceCancelOpen && typeof document !== 'undefined' && createPortal(
+      {/* Cancel / Release Order Dialog (fair: no penalty for closed shop / stale order!) */}
+      {priceCancelOpen && typeof document !== 'undefined' && (() => {
+        const isForceCancel = (isAssignedDriver || (isAdmin && !isCustomer)) && DRIVER_NO_PENALTY_REASONS.includes(priceCancelReason);
+        const effectiveCd = isForceCancel ? 0 : priceCancelCd;
+        const reasonList = isAssignedDriver || (isAdmin && !isCustomer)
+          ? [
+              ...DRIVER_NO_PENALTY_REASONS,
+              'Harga belanja / ongkir tidak sepakat',
+              'Tarif jauh dari acuan',
+              'Lainnya'
+            ]
+          : [
+              'Ongkir terlalu tinggi',
+              'Harga belanja / ongkir tidak sepakat',
+              'Tarif jauh dari acuan',
+              'Lainnya'
+            ];
+
+        return createPortal(
         <div
           onClick={() => !priceCancelBusy && setPriceCancelOpen(false)}
           className="anim-fade fixed inset-0 z-[135] flex items-end justify-center bg-[#022638]/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4"
@@ -2146,11 +2170,18 @@ export function OrderDetailModal({
             onClick={(e) => e.stopPropagation()}
             onSubmit={async (e) => {
               e.preventDefault();
-              if (priceCancelCd > 0) return;
+              if (effectiveCd > 0) return;
               setPriceCancelBusy(true);
               const reasonFull = [priceCancelReason, priceCancelNote.trim()].filter(Boolean).join(' — ');
               try {
-                if (isAssignedDriver) {
+                if (isForceCancel) {
+                  await onUpdateOrder(order.id, {
+                    status: 'cancelled',
+                    cancel_reason: `[Batal driver] ${reasonFull}`,
+                    cancelled_by: isAdmin && !isAssignedDriver ? 'admin' : 'driver'
+                  });
+                  onToast?.('Pesanan dibatalkan & ditutup agar tidak diambil driver lain (tanpa sanksi).', 'success');
+                } else if (isAssignedDriver) {
                   await onUpdateOrder(order.id, {
                     status: 'open',
                     driver_id: null,
@@ -2176,7 +2207,7 @@ export function OrderDetailModal({
                 setPriceCancelOpen(false);
               } catch (err) {
                 onToast?.(
-                  err?.message || 'Gagal membatalkan. Pastikan migrate_v12_cancel_sanctions.sql sudah dijalankan.',
+                  err?.message || 'Gagal membatalkan. Pastikan migrate_v19 / v21 sudah dijalankan di Supabase.',
                   'error'
                 );
               } finally {
@@ -2188,13 +2219,15 @@ export function OrderDetailModal({
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-0.5">
                 <h3 className="flex items-center gap-2 text-base font-extrabold">
-                  <AlertTriangle className="h-4 w-4 text-amber-600" />
-                  Batalkan karena harga tak cocok?
+                  <AlertTriangle className={`h-4 w-4 ${isForceCancel ? 'text-rose-600' : 'text-amber-600'}`} />
+                  {isForceCancel ? 'Batalkan & tutup pesanan?' : isAssignedDriver ? 'Lepas atau batalkan pesanan?' : 'Batalkan karena harga tak cocok?'}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {isAssignedDriver
-                    ? 'Order akan dilepas kembali agar driver lain bisa mengambil.'
-                    : 'Pesanan ini akan dibatalkan dan tidak dilanjutkan.'}
+                  {isForceCancel
+                    ? 'Pesanan langsung ditutup (tidak dilempar ke driver lain) dan kamu TIDAK kena sanksi jeda.'
+                    : isAssignedDriver
+                      ? 'Order akan dilepas kembali agar driver lain bisa mengambil.'
+                      : 'Pesanan ini akan dibatalkan dan tidak dilanjutkan.'}
                 </p>
               </div>
               <button
@@ -2207,27 +2240,30 @@ export function OrderDetailModal({
               </button>
             </div>
 
-            <div className="rounded-2xl border border-amber-300 bg-[#fff9db] p-3 text-xs leading-relaxed text-[#6b5000]">
-              <strong>Sanksi anti-iseng:</strong>{' '}
-              {isAssignedDriver
-                ? 'Kamu akan terkena jeda 5 menit tidak bisa mengambil order baru, dan tercatat di riwayat evaluasi admin.'
-                : 'Kamu akan terkena jeda 3 menit tidak bisa membuat order baru, dan tercatat di riwayat evaluasi admin.'}
-            </div>
+            {isForceCancel ? (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-900">
+                <strong>Tanpa sanksi:</strong> Alasan seperti <em>toko tutup</em>, <em>order lama dari kemarin</em>, atau <em>pemesan tak merespons</em> tidak terkena jeda 5 menit.
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-amber-300 bg-[#fff9db] p-3 text-xs leading-relaxed text-[#6b5000]">
+                <strong>Sanksi anti-iseng:</strong>{' '}
+                {isAssignedDriver
+                  ? 'Kamu akan terkena jeda 5 menit tidak bisa mengambil order baru, dan tercatat di riwayat evaluasi admin.'
+                  : 'Kamu akan terkena jeda 3 menit tidak bisa membuat order baru, dan tercatat di riwayat evaluasi admin.'}
+              </div>
+            )}
 
             <div className="flex flex-wrap gap-1.5">
-              {[
-                'Ongkir terlalu tinggi',
-                'Harga belanja / ongkir tidak sepakat',
-                'Tarif jauh dari acuan',
-                'Lainnya'
-              ].map((preset) => (
+              {reasonList.map((preset) => (
                 <button
                   key={preset}
                   type="button"
                   onClick={() => setPriceCancelReason(preset)}
                   className={`rounded-full px-3 py-1.5 text-xs font-bold ${
                     priceCancelReason === preset
-                      ? 'bg-[#0a3566] text-[#f7ca14]'
+                      ? DRIVER_NO_PENALTY_REASONS.includes(preset)
+                        ? 'bg-emerald-700 text-white'
+                        : 'bg-[#0a3566] text-[#f7ca14]'
                       : 'border border-slate-200 bg-slate-50 text-slate-700'
                   }`}
                 >
@@ -2240,7 +2276,7 @@ export function OrderDetailModal({
               maxLength={200}
               value={priceCancelNote}
               onChange={(e) => setPriceCancelNote(e.target.value)}
-              placeholder="Catatan tambahan opsional..."
+              placeholder={isForceCancel ? 'Info singkat (cth: toko sudah tutup sejak jam 21.00)...' : 'Catatan tambahan opsional...'}
               className="h-10 w-full rounded-xl border border-slate-300 bg-[#f8fafc] px-3 text-xs outline-none focus:border-[#0a3566] focus:bg-white"
             />
 
@@ -2255,22 +2291,25 @@ export function OrderDetailModal({
               </button>
               <button
                 type="submit"
-                disabled={priceCancelBusy || priceCancelCd > 0}
+                disabled={priceCancelBusy || effectiveCd > 0}
                 className="anim-press h-10 flex-1 rounded-xl bg-rose-600 text-xs font-extrabold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-55"
               >
                 {priceCancelBusy
                   ? 'Memproses...'
-                  : priceCancelCd > 0
-                    ? `Tunggu ${priceCancelCd} dtk`
-                    : isAssignedDriver
-                      ? 'Lepas order'
-                      : 'Batalkan order'}
+                  : effectiveCd > 0
+                    ? `Tunggu ${effectiveCd} dtk`
+                    : isForceCancel
+                      ? 'Batalkan & tutup order'
+                      : isAssignedDriver
+                        ? 'Lepas order'
+                        : 'Batalkan order'}
               </button>
             </div>
           </form>
         </div>,
         document.body
-      )}
+        );
+      })()}
 
       {/* Report Modal (Driver / Customer Abuse Protection) */}
       {reportOpen && typeof document !== 'undefined' && createPortal(
