@@ -246,14 +246,6 @@ export function isPoPerItemMode(pool) {
   return Number(pool?.fee_per_person || 0) === 0 && Number(pool?.fee_per_item || 0) > 0;
 }
 
-export function getPoShareCode(poolId) {
-  const raw = String(poolId || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
-  if (!raw) return 'PO-NESSTIP';
-  const core = raw.replace(/^PO/, '');
-  const tail = (core.length >= 6 ? core.slice(-6) : core.padStart(6, 'X'));
-  return `PO-${tail}`;
-}
-
 export function buildPoShareUrl(poolId) {
   const origin =
     typeof window !== 'undefined' && window.location?.origin
@@ -285,7 +277,6 @@ export function formatPoCloseTimeWib(value) {
 
 export function buildPoShareMessage(pool) {
   if (!pool?.id) return '';
-  const code = getPoShareCode(pool.id);
   const url = buildPoShareUrl(pool.id);
   const feeLabel = formatPoFeeLabel(pool);
   const closeTxt = formatPoCloseTimeWib(pool.closes_at);
@@ -294,7 +285,6 @@ export function buildPoShareMessage(pool) {
     `Host: ${formatDisplayName(pool.host_name)}`,
     `Biaya: *${feeLabel}* · Slot maks. ${pool.max_slots || 5} orang`,
     closeTxt ? `Tutup: ${closeTxt}` : null,
-    `Kode unik: *${code}*`,
     '',
     `Ikut nitip langsung di sini:\n${url}`
   ].filter((l) => l !== null).join('\n');

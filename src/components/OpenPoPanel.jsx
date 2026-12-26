@@ -41,7 +41,6 @@ import {
   formatPoItemsText,
   GACOAN_LEVELS,
   GACOAN_MENU_PRESETS,
-  getPoShareCode,
   hasValidWaPhone,
   isGacoanPlace,
   isKopiKenanganPlace,
@@ -341,10 +340,9 @@ export function OpenPoPanel({
         if (!q) return false;
       }
       if (!q) return true;
-      const code = getPoShareCode(p.id).toLowerCase();
       return (
-        code.includes(q) ||
         String(p.id || '').toLowerCase().includes(q) ||
+        buildPoShareUrl(p.id).toLowerCase().includes(q) ||
         String(p.place_name || '').toLowerCase().includes(q) ||
         String(p.host_name || '').toLowerCase().includes(q)
       );
@@ -519,7 +517,7 @@ export function OpenPoPanel({
       setShareModalPool(created);
       playSfx('success');
       onToast?.(
-        `Open PO "${created.place_name}" aktif (${formatPoFeeLabel(created)}). Kode: ${getPoShareCode(created.id)}`,
+        `Open PO "${created.place_name}" aktif (${formatPoFeeLabel(created)})!`,
         'success'
       );
     } catch (err) {
@@ -921,7 +919,7 @@ export function OpenPoPanel({
           <input
             value={searchPo}
             onChange={(e) => setSearchPo(e.target.value)}
-            placeholder="Cari kode PO-XXXXXX / tempat..."
+            placeholder="Cari tempat / host / link PO..."
             className="h-9 w-full rounded-full border border-slate-200 bg-white pl-8 pr-3 text-xs outline-none placeholder:text-slate-400 focus:border-[#0a3566]"
           />
         </label>
@@ -1019,17 +1017,17 @@ export function OpenPoPanel({
                     <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
                       <button
                         type="button"
-                        onClick={() => copyPlainText(getPoShareCode(pool.id), `code-${pool.id}`, `Kode ${getPoShareCode(pool.id)} disalin!`)}
-                        title="Salin kode unik PO"
-                        className="num inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-extrabold text-[#0a3566] hover:bg-[#eef3f8]"
+                        onClick={() => copyPlainText(buildPoShareUrl(pool.id), `url-${pool.id}`, 'Link Open PO disalin!')}
+                        title="Salin link Open PO"
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-bold text-[#0a3566] hover:bg-[#eef3f8]"
                       >
-                        {copiedId === `code-${pool.id}` ? <Check className="h-2.5 w-2.5 text-emerald-600" /> : <Copy className="h-2.5 w-2.5" />}
-                        {getPoShareCode(pool.id)}
+                        {copiedId === `url-${pool.id}` ? <Check className="h-2.5 w-2.5 text-emerald-600" /> : <Copy className="h-2.5 w-2.5" />}
+                        {copiedId === `url-${pool.id}` ? 'Link disalin' : 'Salin link'}
                       </button>
                       <button
                         type="button"
                         onClick={() => setShareModalPool(pool)}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#0a3566]/20 bg-[#eef3f8] px-1.5 py-0.5 font-bold text-[#0a3566] hover:bg-[#dce6f2]"
+                        className="inline-flex items-center gap-1 rounded-md border border-[#0a3566]/20 bg-[#eef3f8] px-2 py-0.5 font-bold text-[#0a3566] hover:bg-[#dce6f2]"
                       >
                         <Share2 className="h-2.5 w-2.5" />
                         Bagikan
@@ -1808,7 +1806,7 @@ export function OpenPoPanel({
               <div className="min-w-0">
                 <h3 className="truncate text-base font-extrabold">{managedPool.place_name}</h3>
                 <p className="text-xs text-slate-500">
-                  {getPoShareCode(managedPool.id)} · {managedActiveOrders.length}/{managedPool.max_slots} slot · {managedAggregate.totalQty} pcs · {formatPoFeeLabel(managedPool)}
+                  {managedActiveOrders.length}/{managedPool.max_slots} slot · {managedAggregate.totalQty} pcs · {formatPoFeeLabel(managedPool)}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
@@ -2437,8 +2435,8 @@ export function OpenPoPanel({
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <span className="num inline-flex items-center gap-1 rounded-full bg-[#fff6cf] px-2.5 py-0.5 text-[10px] font-extrabold text-[#755800]">
-                    {getPoShareCode(detailPool.id)} · Open PO
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#fff6cf] px-2.5 py-0.5 text-[10px] font-extrabold text-[#755800]">
+                    Open PO Jastip
                   </span>
                   <h3 className="text-lg font-extrabold leading-snug">{detailPool.place_name}</h3>
                   <p className="text-xs text-slate-500">
@@ -2523,9 +2521,8 @@ export function OpenPoPanel({
         );
       })()}
 
-      {/* Dialog Bagikan Link & Kode Unik Open PO */}
+      {/* Dialog Bagikan Link Open PO */}
       {shareModalPool && (() => {
-        const shareCode = getPoShareCode(shareModalPool.id);
         const shareUrl = buildPoShareUrl(shareModalPool.id);
         const waShareUrl = `https://wa.me/?text=${encodeURIComponent(buildPoShareMessage(shareModalPool))}`;
         return (
@@ -2541,11 +2538,11 @@ export function OpenPoPanel({
               <div className="flex items-start justify-between gap-2">
                 <div className="space-y-1">
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#eef3f8] px-2.5 py-0.5 text-[10px] font-extrabold text-[#0a3566]">
-                    <Share2 className="h-3 w-3" /> Link &amp; Kode Unik PO
+                    <Share2 className="h-3 w-3" /> Link Open PO
                   </span>
                   <h4 className="text-base font-extrabold">{shareModalPool.place_name}</h4>
                   <p className="text-xs text-slate-500">
-                    Bagikan ke grup WA/IG — saat diklik, dialog PO ini langsung terbuka otomatis!
+                    Bagikan link ini ke grup WA/IG — saat diklik, dialog PO ini langsung terbuka otomatis.
                   </p>
                 </div>
                 <button
@@ -2557,32 +2554,16 @@ export function OpenPoPanel({
                 </button>
               </div>
 
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#f7ca14] bg-[#fffdf2] px-4 py-3">
-                  <div>
-                    <div className="text-[10px] font-bold uppercase tracking-wide text-[#755800]">Kode Unik</div>
-                    <div className="num text-xl font-extrabold tracking-wider text-[#022638]">{shareCode}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => copyPlainText(shareCode, `mcode-${shareModalPool.id}`, `Kode ${shareCode} disalin!`)}
-                    className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0a3566] px-3 text-xs font-extrabold text-[#f7ca14]"
-                  >
-                    {copiedId === `mcode-${shareModalPool.id}` ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    Salin kode
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-[#f8fafc] px-3 py-2">
-                  <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-700">{shareUrl}</span>
-                  <button
-                    type="button"
-                    onClick={() => copyPlainText(shareUrl, `murl-${shareModalPool.id}`, 'Link Open PO disalin!')}
-                    className="anim-press h-8 shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-extrabold text-[#0a3566]"
-                  >
-                    {copiedId === `murl-${shareModalPool.id}` ? 'Disalin' : 'Salin link'}
-                  </button>
-                </div>
+              <div className="flex items-center gap-2 rounded-2xl border border-[#f7ca14] bg-[#fffdf2] p-2.5 pl-3.5">
+                <span className="min-w-0 flex-1 truncate text-xs font-extrabold text-[#022638]">{shareUrl}</span>
+                <button
+                  type="button"
+                  onClick={() => copyPlainText(shareUrl, `murl-${shareModalPool.id}`, 'Link Open PO disalin!')}
+                  className="anim-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#0a3566] px-3 text-xs font-extrabold text-[#f7ca14]"
+                >
+                  {copiedId === `murl-${shareModalPool.id}` ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedId === `murl-${shareModalPool.id}` ? 'Disalin' : 'Salin link'}
+                </button>
               </div>
 
               <div className="flex gap-2">
