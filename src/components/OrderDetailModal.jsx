@@ -1013,9 +1013,12 @@ export function OrderDetailModal({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400">
-                      Total tagihan ({order.payment_method === 'qris' ? 'QRIS Dinamis' : 'Tunai / COD'})
+                      {order.payment_status === 'paid' ? 'Total dibayar' : 'Acuan tagihan'} ({order.payment_method === 'qris' ? 'QRIS Dinamis' : 'Tunai / COD'})
                     </span>
                     <div className="num text-2xl font-extrabold text-[#0a3566]">{fmtRp(order.total_price)}</div>
+                    <p className="mt-0.5 text-[10px] text-slate-500">
+                      Harga dari Nesstip hanya acuan — nominal akhir sesuai kesepakatan bersama driver.
+                    </p>
                   </div>
                   <span className={`rounded-full border px-2.5 py-1 text-[11px] font-extrabold ${payMeta.color}`}>
                     {payMeta.label}
@@ -1443,6 +1446,9 @@ export function OrderDetailModal({
                   {order.item_budget > 0 && ` · Barang ${fmtRp(order.item_budget)}`}
                   {` · Jasa ${fmtRp(order.service_fee)}`}
                 </div>
+                <p className="text-[10px] text-slate-500">
+                  Harga dari Nesstip hanya acuan — tarif akhir bisa disepakati bersama driver.
+                </p>
                 {!showPostAcceptTabs && order.status === 'open' ? (
                   <p className="text-[10px] font-semibold text-slate-400">
                     Pembayaran {order.payment_method === 'qris' ? 'QRIS' : 'tunai'} &amp; chat aktif setelah driver mengambil pesanan.

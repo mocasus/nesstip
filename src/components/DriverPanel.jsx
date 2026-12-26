@@ -385,7 +385,7 @@ export function DriverPanel({
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                   <div className="min-w-0">
-                    <div className="text-[10px] font-bold text-slate-400">Jasa / Total</div>
+                    <div className="text-[10px] font-bold text-slate-400">Acuan jasa / total</div>
                     <div className="num text-sm font-extrabold text-[#0a3566]">{fmtRp(o.service_fee)} <span className="text-xs font-medium text-slate-400">/ {fmtRp(o.total_price)}</span></div>
                   </div>
                   <div className="flex shrink-0 gap-1.5">

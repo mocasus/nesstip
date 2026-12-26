@@ -952,6 +952,10 @@ export function CreateOrderModal({
             />
           )}
 
+          <p className="rounded-xl border border-slate-200 bg-[#f8fafc] px-3 py-2 text-[11px] leading-relaxed text-slate-600">
+            <strong className="text-[#022638]">Catatan tarif:</strong> harga dari Nesstip hanya <strong>acuan awal</strong>. Ongkir akhir bersifat fleksibel dan bisa disepakati bersama driver lewat chat/WA.
+          </p>
+
           {/* Express Submit Button */}
           <button
             type="submit"
@@ -960,7 +964,7 @@ export function CreateOrderModal({
           >
             <span>{busy ? 'Mengirim...' : 'Lanjut konfirmasi'}</span>
             <span className="num text-[#f7ca14]">
-              {fmtRp(serviceFee)}
+              ~{fmtRp(serviceFee)}
               {extraStops > 0 ? ` (+${extraStops})` : ''}
             </span>
           </button>
@@ -1015,11 +1019,14 @@ export function CreateOrderModal({
                 )}
                 <div className="flex items-center justify-between border-t border-slate-200 pt-2">
                   <span className="text-slate-600">
-                    {paymentMethod === 'qris' ? 'QRIS Dinamis' : 'Tunai (COD)'}
+                    Acuan · {paymentMethod === 'qris' ? 'QRIS Dinamis' : 'Tunai (COD)'}
                     {distanceKm > 0 ? ` · ${distanceKm} km` : ` · ${selectedZone?.area_group}`}
                   </span>
                   <strong className="num text-sm font-extrabold text-[#0a3566]">{fmtRp(serviceFee)}</strong>
                 </div>
+                <p className="text-[10px] leading-relaxed text-slate-500">
+                  Harga dari Nesstip hanya acuan — nominal akhir dapat disesuaikan sesuai kesepakatan dengan driver.
+                </p>
               </div>
 
               <p className="rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-[11px] leading-relaxed text-[#755800]">
