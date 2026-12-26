@@ -47,6 +47,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { GeoHelpNotice } from './GeoHelpNotice';
+import { MOTION_GRID_RIPPLE_3X3, MotionGrid, MotionGridCells } from './MotionGrid';
 import { UnnesMapPicker } from './UnnesMapPicker';
 import { VerificationBadges } from './VerificationBadges';
 
@@ -1239,9 +1240,19 @@ export function OrderDetailModal({
           {isCustomer && order.status === 'open' && (
             <div className="space-y-2.5 rounded-2xl border border-[#0a3566]/15 bg-white p-4 shadow-sm">
               <div className="flex items-center gap-3">
-                <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0a3566] text-[#f7ca14]">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0a3566]/30" />
-                  <Bike className="relative h-4 w-4" />
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#0a3566] shadow-sm">
+                  <MotionGrid
+                    gridSize={[3, 3]}
+                    frames={MOTION_GRID_RIPPLE_3X3}
+                    duration={180}
+                    className="gap-1"
+                    aria-hidden="true"
+                  >
+                    <MotionGridCells
+                      className="size-1.5 rounded-full bg-white/25"
+                      activeClassName="bg-[#f7ca14]"
+                    />
+                  </MotionGrid>
                 </span>
                 <div className="min-w-0">
                   <div className="text-sm font-extrabold text-[#022638]">Mencari driver UNNES...</div>

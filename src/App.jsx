@@ -16,6 +16,7 @@ import { LandingView } from './components/LandingView';
 import { LegalPage } from './components/LegalPage';
 import { LobbyFeed } from './components/LobbyFeed';
 import { MenfessPanel } from './components/MenfessPanel';
+import { MOTION_GRID_PULSE_5X5, MotionGrid, MotionGridCells } from './components/MotionGrid';
 import { Navbar } from './components/Navbar';
 import { OrderDetailModal } from './components/OrderDetailModal';
 import { ProfilePanel } from './components/ProfilePanel';
@@ -775,37 +776,51 @@ export function App() {
 
   if (!authReady) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[radial-gradient(circle_at_top,#e9eff6_0%,#f6f8fb_58%,#ffffff_100%)] px-6">
-        <div className="anim-fade flex flex-col items-center gap-5 text-center">
-          <div className="relative flex h-24 w-24 items-center justify-center">
-            <span
-              className="loader-ring absolute inset-0 rounded-[28px] border-[3px] border-[#0a3566]/10 border-t-[#f7ca14] border-r-[#0a3566]"
-              aria-hidden="true"
-            />
-            <div className="loader-emblem flex h-18 w-18 items-center justify-center rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-lg shadow-[#0a3566]/10">
+      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f6f8fb] px-6">
+        <div
+          className="bg-grid-subtle pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_72%)]"
+          aria-hidden="true"
+        />
+        <div className="anim-fade relative flex flex-col items-center gap-6 text-center">
+          <div className="surface-card flex flex-col items-center gap-5 rounded-3xl border border-slate-200/80 bg-white/95 px-10 py-8 backdrop-blur-sm">
+            <MotionGrid
+              gridSize={[5, 5]}
+              frames={MOTION_GRID_PULSE_5X5}
+              duration={155}
+              className="gap-1.5"
+              aria-label="Memuat Nesstip"
+              role="status"
+            >
+              <MotionGridCells
+                className="size-3 rounded-[4px] bg-[#0a3566]/12"
+                getCellClassName={({ col, row, active }) => {
+                  if (!active) return '';
+                  if (col === 2 && row === 2) {
+                    return 'bg-[#f7ca14] shadow-[0_0_12px_rgba(247,202,20,0.55)]';
+                  }
+                  return 'bg-[#0a3566] shadow-[0_2px_8px_rgba(10,53,102,0.28)]';
+                }}
+              />
+            </MotionGrid>
+
+            <div className="flex items-center gap-2.5">
               <img
                 src="/logo-unnes-emblem.png"
-                alt="Nesstip UNNES"
-                className="h-full w-full object-contain"
+                alt="Logo UNNES"
+                className="h-7 w-7 object-contain"
               />
+              <div className="flex items-center gap-1.5">
+                <span className="text-lg font-extrabold tracking-[-0.025em] text-[#022638]">Nesstip</span>
+                <span className="rounded-md bg-[#f7ca14] px-1.5 py-0.5 text-[10px] font-extrabold text-[#022638]">
+                  UNNES
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-center gap-1.5">
-              <span className="text-xl font-extrabold tracking-tight text-[#022638]">Nesstip</span>
-              <span className="rounded-md bg-[#f7ca14] px-1.5 py-0.5 text-[10px] font-extrabold text-[#022638]">
-                UNNES
-              </span>
-            </div>
-            <p className="text-xs font-medium text-slate-500">
-              Menyiapkan akun &amp; peta kampus...
-            </p>
-          </div>
-
-          <div className="relative h-1.5 w-44 overflow-hidden rounded-full bg-[#0a3566]/10" aria-hidden="true">
-            <span className="loader-bar block h-full w-1/2 rounded-full bg-[linear-gradient(90deg,#0a3566_0%,#f7ca14_100%)]" />
-          </div>
+          <p className="text-xs font-medium tracking-wide text-slate-500">
+            Menyiapkan akun &amp; peta kampus...
+          </p>
         </div>
       </div>
     );
@@ -878,22 +893,26 @@ export function App() {
         {activeTab === 'home' && (
           <div className="anim-dialog space-y-6">
             {/* Bold UNNES Navy + Gold Command Hero */}
-            <section className="overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#022638_0%,#0a3566_70%,#0d417d_100%)] p-6 text-white sm:p-8">
-              <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
-                <div className="max-w-xl space-y-2.5">
+            <section className="surface-card relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#022638_0%,#0a3566_68%,#0d417d_100%)] p-6 text-white sm:p-8">
+              <div
+                className="bg-grid-hero pointer-events-none absolute inset-0 opacity-60 [mask-image:radial-gradient(ellipse_at_right,black_10%,transparent_70%)]"
+                aria-hidden="true"
+              />
+              <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+                <div className="max-w-xl space-y-3">
                   <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-                    <span className="rounded-full bg-white/10 px-2.5 py-1 text-[#f7ca14]">
+                    <span className="rounded-full border border-white/10 bg-white/10 px-3 py-1 text-[#f7ca14] backdrop-blur-sm">
                       Halo, {formatDisplayName(profile.full_name)}
                     </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-1 text-emerald-200">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-500/15 px-3 py-1 text-emerald-200">
                       <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                       <span className="num">{Math.max(1, onlineCount)} online</span>
                     </span>
                   </div>
-                  <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+                  <h1 className="text-2xl font-extrabold leading-[1.15] tracking-[-0.025em] sm:text-[2rem]">
                     Mau dijemput atau nitip apa di UNNES hari ini?
                   </h1>
-                  <p className="text-sm text-blue-100/85">
+                  <p className="max-w-[48ch] text-sm leading-relaxed text-blue-100/85">
                     {activeDrivers.length} driver siap bantu area Sekaran, Banaran, Patemon, dan Kampus.
                   </p>
                 </div>
@@ -927,7 +946,7 @@ export function App() {
             )}
 
             <section className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
-              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+              <div className="surface-card space-y-3 rounded-3xl border border-slate-200/80 bg-white p-4">
                 <div className="flex items-center justify-between px-1">
                   <h2 className="text-sm font-extrabold text-[#022638]">Peta area UNNES</h2>
                   <button
