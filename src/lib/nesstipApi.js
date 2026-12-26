@@ -450,6 +450,35 @@ export async function sendOrderMessage({ orderId, sender, body }) {
   return data;
 }
 
+export async function saveProfilePhone(profileId, phone, timeoutMs = 10000) {
+  requireSupabase();
+  if (!profileId) throw new Error('Sesi belum siap. Muat ulang halaman lalu coba lagi.');
+  const nowIso = new Date().toISOString();
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    let query = supabase
+      .from('profiles')
+      .update({ phone, updated_at: nowIso })
+      .eq('id', profileId)
+      .select('id,phone,updated_at');
+    if (controller && typeof query.abortSignal === 'function') {
+      query = query.abortSignal(controller.signal);
+    }
+    const { data, error } = await query.maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('Profil tidak ditemukan. Muat ulang halaman lalu coba lagi.');
+    return data;
+  } catch (err) {
+    if (err?.name === 'AbortError' || /aborted|timeout/i.test(String(err?.message || ''))) {
+      throw new Error('Koneksi ke server lambat (timeout 10 dtk). Periksa sinyal lalu tekan Simpan & lanjut lagi.');
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function updateProfile(profileId, patch) {
   requireSupabase();
   const nextPatch = { ...patch, updated_at: new Date().toISOString() };

@@ -51,6 +51,7 @@ import {
   isProfileSuspended,
   isRecentlyOnline,
   ONLINE_GRACE_MS,
+  saveProfilePhone,
   signInWithEmailOtp,
   signInWithGoogle,
   signOutAccount,
@@ -550,16 +551,20 @@ export function App() {
 
   const handleSaveWaPhone = useCallback(async (cleanPhone) => {
     const activeProf = profileRef.current;
-    if (!activeProf?.id) return;
-    const updated = await handleUpdateProfile(activeProf.id, { phone: cleanPhone });
+    if (!activeProf?.id) throw new Error('Sesi belum siap. Muat ulang halaman.');
+    const saved = await saveProfilePhone(activeProf.id, cleanPhone);
+    const updated = { ...activeProf, phone: saved.phone || cleanPhone, updated_at: saved.updated_at || new Date().toISOString() };
+    profileRef.current = updated;
+    setProfile((cur) => (cur && cur.id === activeProf.id ? { ...cur, phone: updated.phone, updated_at: updated.updated_at } : cur));
+    setProfiles((prev) => prev.map((p) => (p.id === activeProf.id ? { ...p, phone: updated.phone, updated_at: updated.updated_at } : p)));
     const pending = waGateActionRef.current;
     waGateActionRef.current = null;
     setWaGate({ open: false, context: 'general' });
     showToast('No. WhatsApp tersimpan! Sekarang kamu bisa memesan & jadi driver.', 'success');
     if (typeof pending === 'function') {
-      await pending(updated);
+      void Promise.resolve().then(() => pending(updated));
     }
-  }, [handleUpdateProfile, showToast]);
+  }, [showToast]);
 
   const handleUpdateZone = async (zoneId, patch) => {
     const updated = await updateZone(zoneId, patch);

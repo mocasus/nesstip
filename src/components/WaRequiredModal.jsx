@@ -29,16 +29,22 @@ export function WaRequiredModal({
 }) {
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
+  const [slowHint, setSlowHint] = useState(false);
   const [error, setError] = useState('');
   const inputRef = useRef(null);
+  const slowTimerRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
     setPhone(initialPhone || '');
     setError('');
     setBusy(false);
+    setSlowHint(false);
     const t = setTimeout(() => inputRef.current?.focus(), 60);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(slowTimerRef.current);
+    };
   }, [open, initialPhone]);
 
   useEffect(() => {
@@ -63,13 +69,18 @@ export function WaRequiredModal({
       return;
     }
     setBusy(true);
+    setSlowHint(false);
     setError('');
+    clearTimeout(slowTimerRef.current);
+    slowTimerRef.current = setTimeout(() => setSlowHint(true), 2500);
     try {
       const normalizedLocal = formatWaLocal(phone);
       await onSave(normalizedLocal);
     } catch (err) {
       setError(err?.message || 'Gagal menyimpan nomor WhatsApp. Coba lagi.');
     } finally {
+      clearTimeout(slowTimerRef.current);
+      setSlowHint(false);
       setBusy(false);
     }
   };
@@ -142,6 +153,12 @@ export function WaRequiredModal({
               </p>
             )}
           </label>
+
+          {busy && slowHint && (
+            <p className="rounded-xl bg-[#eef3f8] px-3 py-2 text-[11px] font-semibold text-[#0a3566]">
+              Sedang menyimpan ke server, mohon tunggu sebentar...
+            </p>
+          )}
 
           {error && (
             <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
