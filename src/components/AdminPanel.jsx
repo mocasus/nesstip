@@ -21,6 +21,7 @@ import {
   Phone,
   Plus,
   QrCode,
+  Search,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -107,6 +108,10 @@ export function AdminPanel({
   const [liveProfilesCount, setLiveProfilesCount] = useState(0);
   const [liveOrdersCount, setLiveOrdersCount] = useState(0);
   const [orderFilter, setOrderFilter] = useState('all');
+  const [driverFilter, setDriverFilter] = useState('all');
+  const [driverQuery, setDriverQuery] = useState('');
+  const [zoneAreaFilter, setZoneAreaFilter] = useState('all');
+  const [savedZoneId, setSavedZoneId] = useState('');
   const [chatFilter, setChatFilter] = useState('with_chat');
   const [selectedChatOrderId, setSelectedChatOrderId] = useState('');
 
@@ -217,8 +222,35 @@ export function AdminPanel({
   const approvedDrivers = profiles
     .filter((p) => p.driver_status === 'approved' && p.role !== 'admin')
     .sort((a, b) => Number(Boolean(b.is_admin_recommended)) - Number(Boolean(a.is_admin_recommended)));
+  const suspendedDriversCount = approvedDrivers.filter((d) => isProfileSuspended(d)).length;
   const totalPending = pendingDrivers.length + pendingVerify.length;
   const openOrders = orders.filter((o) => o.status === 'open').length;
+
+  const qDriver = driverQuery.trim().toLowerCase();
+  const matchDriver = (d) => {
+    if (!qDriver) return true;
+    return [d.full_name, d.email, d.phone, d.vehicle_info]
+      .filter(Boolean)
+      .some((v) => String(v).toLowerCase().includes(qDriver));
+  };
+  const filteredPendingVerify = pendingVerify.filter(matchDriver);
+  const filteredPendingDrivers = pendingDrivers.filter(matchDriver);
+  const filteredApprovedDrivers = approvedDrivers
+    .filter(matchDriver)
+    .filter((d) => (driverFilter === 'suspended' ? isProfileSuspended(d) : true));
+
+  const zoneAreas = ['all', ...new Set(zones.map((z) => z.area_group).filter(Boolean))];
+  const filteredZones = zones.filter((z) => (zoneAreaFilter === 'all' ? true : z.area_group === zoneAreaFilter));
+
+  const handleSaveZoneField = async (zoneId, patch) => {
+    try {
+      await onUpdateZone(zoneId, patch);
+      setSavedZoneId(zoneId);
+      setTimeout(() => setSavedZoneId((cur) => (cur === zoneId ? '' : cur)), 1600);
+    } catch {
+      // handled upstream
+    }
+  };
 
   const botOnlineFresh =
     botStatus === 'online' &&
@@ -274,56 +306,55 @@ export function AdminPanel({
   ];
 
   return (
-    <div className="anim-dialog min-w-0 max-w-full space-y-6 overflow-x-clip pb-8">
-      {/* Polished Admin Header Card */}
-      <section className="surface-card relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6">
+    <div className="anim-dialog min-w-0 max-w-full space-y-4 overflow-x-clip pb-8">
+      {/* Compact Admin Header & KPI Strip (minimizes vertical scrolling) */}
+      <section className="surface-card relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 sm:px-5 sm:py-4">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#022638_0%,#0a3566_65%,#f7ca14_100%)]" aria-hidden="true" />
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#0a3566] text-[#f7ca14] shadow-sm shadow-[#0a3566]/20">
-                <Shield className="h-5 w-5" />
-              </span>
-              <h1 className="text-xl font-extrabold tracking-[-0.025em] text-[#022638] sm:text-2xl">
-                Panel Admin Nesstip
-              </h1>
-              <span className="max-w-full truncate rounded-full border border-[#0a3566]/10 bg-[#eef3f8] px-2.5 py-0.5 text-[11px] font-bold text-[#0a3566]">
-                {profile?.email || 'Admin'}
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 sm:text-sm">
-              Kelola verifikasi driver, tarif acuan, order aktif, info kampus, laporan, dan bot Saluran WA.
-            </p>
-          </div>
-
-          <div className="inline-flex items-center gap-2 self-start rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-800 lg:self-auto">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+        <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14] shadow-xs">
+              <Shield className="h-4.5 w-4.5" />
             </span>
-            <Users className="h-3.5 w-3.5" />
-            <span className="num">{Math.max(1, onlineCount)} online di web</span>
-          </div>
-        </div>
-
-        {/* Roomy KPI Strip */}
-        <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[
-            { label: 'Menunggu review', value: totalPending, accent: totalPending > 0 ? 'text-[#9a7200] bg-[#fffdf2] border-[#f7ca14]/70' : 'text-[#022638] bg-[#f8fafc] border-slate-200/80' },
-            { label: 'Driver aktif', value: approvedDrivers.length, accent: 'text-[#0a3566] bg-[#f8fafc] border-slate-200/80' },
-            { label: 'Total pesanan', value: Math.max(orders.length, liveOrdersCount, Number(totalOrdersCount || 0)), accent: 'text-[#022638] bg-[#f8fafc] border-slate-200/80' },
-            { label: 'Total pengguna', value: Math.max(profiles.length, liveProfilesCount, Number(totalProfilesCount || 0)), accent: 'text-emerald-800 bg-[#f8fafc] border-slate-200/80' }
-          ].map((stat) => (
-            <div key={stat.label} className={`rounded-2xl border px-4 py-3.5 transition-colors ${stat.accent}`}>
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{stat.label}</div>
-              <div className="num mt-1.5 text-2xl font-extrabold tracking-tight">{stat.value}</div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-base font-extrabold tracking-[-0.02em] text-[#022638] sm:text-lg">
+                  Panel Admin
+                </h1>
+                <span className="max-w-full truncate rounded-full border border-[#0a3566]/10 bg-[#eef3f8] px-2 py-0.5 text-[10px] font-bold text-[#0a3566]">
+                  {profile?.email || 'Admin'}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                  <span className="relative flex h-1.5 w-1.5">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  </span>
+                  <span className="num">{Math.max(1, onlineCount)} online</span>
+                </span>
+              </div>
+              <p className="truncate text-[11px] text-slate-500">
+                Verifikasi driver, tarif acuan, order aktif, chat, laporan &amp; bot Saluran WA.
+              </p>
             </div>
-          ))}
+          </div>
+
+          <div className="grid grid-cols-4 gap-2 lg:shrink-0">
+            {[
+              { label: 'Review', value: totalPending, accent: totalPending > 0 ? 'text-[#9a7200] bg-[#fffdf2] border-[#f7ca14]/70' : 'text-[#022638] bg-[#f8fafc] border-slate-200/80' },
+              { label: 'Driver', value: approvedDrivers.length, accent: 'text-[#0a3566] bg-[#f8fafc] border-slate-200/80' },
+              { label: 'Order', value: Math.max(orders.length, liveOrdersCount, Number(totalOrdersCount || 0)), accent: 'text-[#022638] bg-[#f8fafc] border-slate-200/80' },
+              { label: 'User', value: Math.max(profiles.length, liveProfilesCount, Number(totalProfilesCount || 0)), accent: 'text-emerald-800 bg-[#f8fafc] border-slate-200/80' }
+            ].map((stat) => (
+              <div key={stat.label} className={`rounded-xl border px-2.5 py-1.5 text-center lg:min-w-[74px] ${stat.accent}`}>
+                <div className="num text-base font-extrabold leading-tight sm:text-lg">{stat.value}</div>
+                <div className="text-[9px] font-bold uppercase tracking-wide text-slate-500">{stat.label}</div>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* Scrollable Pill Tabs */}
-      <div className="surface-card flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white p-1.5 [scrollbar-width:none]" role="tablist" aria-label="Menu panel admin">
+      {/* Sticky Compact Pill Tabs */}
+      <div className="surface-card sticky top-14 z-10 flex gap-1 overflow-x-auto rounded-xl border border-slate-200/80 bg-white/95 p-1 backdrop-blur-md [scrollbar-width:none] lg:top-16" role="tablist" aria-label="Menu panel admin">
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -334,16 +365,16 @@ export function AdminPanel({
               role="tab"
               aria-selected={active}
               onClick={() => setTab(t.id)}
-              className={`anim-press inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 text-xs font-extrabold transition-colors ${
+              className={`anim-press inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[11px] font-extrabold transition-colors ${
                 active
-                  ? 'bg-[#0a3566] text-white shadow-xs'
+                  ? 'bg-[#0a3566] text-white shadow-2xs'
                   : 'text-slate-600 hover:bg-[#f1f5f9] hover:text-[#0a3566]'
               }`}
             >
               <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#f7ca14]' : 'text-[#0a3566]'}`} />
               <span>{t.label}</span>
               {t.badge > 0 && (
-                <span className={`num rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${active ? 'bg-[#f7ca14] text-[#022638]' : 'bg-[#eef3f8] text-[#0a3566]'}`}>
+                <span className={`num rounded-full px-1.5 py-0.5 text-[9px] font-extrabold leading-none ${active ? 'bg-[#f7ca14] text-[#022638]' : 'bg-[#eef3f8] text-[#0a3566]'}`}>
                   {t.badge}
                 </span>
               )}
@@ -352,33 +383,60 @@ export function AdminPanel({
         })}
       </div>
 
-      {/* DRIVERS TAB */}
+      {/* DRIVERS TAB (compact toolbar + zero excessive scrolling) */}
       {tab === 'drivers' && (
-        <div className="space-y-6">
-          {pendingVerify.length > 0 && (
-            <section className="space-y-4">
-              {/* Attention Banner */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#f7ca14] bg-[linear-gradient(135deg,#fffdf2_0%,#fff6cf_100%)] px-5 py-3.5">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14]">
-                    <Award className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <h2 className="text-sm font-extrabold text-[#022638] sm:text-base">
-                      {pendingVerify.length} Pengajuan Badge Rekomendasi Admin
-                    </h2>
-                    <p className="text-xs text-[#755800]">
-                      Periksa kesesuaian nama, No. WA, kendaraan, QRIS, dan foto KTM privat sebelum menyetujui.
-                    </p>
-                  </div>
+        <div className="space-y-4">
+          {/* Compact Search & Filter Bar */}
+          <div className="flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+            <label className="relative flex min-w-0 flex-1 items-center">
+              <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-slate-400" />
+              <input
+                value={driverQuery}
+                onChange={(e) => setDriverQuery(e.target.value)}
+                placeholder="Cari nama, email, WA, atau kendaraan..."
+                className="h-9 w-full rounded-xl border border-slate-200 bg-[#f8fafc] pl-8 pr-3 text-xs outline-none focus:border-[#0a3566] focus:bg-white"
+              />
+            </label>
+            <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+              {[
+                { id: 'all', label: `Semua (${totalPending + approvedDrivers.length})` },
+                { id: 'pending', label: `Review (${totalPending})` },
+                { id: 'approved', label: `Aktif (${approvedDrivers.length})` },
+                ...(suspendedDriversCount > 0 ? [{ id: 'suspended', label: `Suspend (${suspendedDriversCount})` }] : [])
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setDriverFilter(f.id)}
+                  className={`anim-press h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold ${
+                    driverFilter === f.id
+                      ? 'bg-[#0a3566] text-[#f7ca14]'
+                      : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {(driverFilter === 'all' || driverFilter === 'pending') && filteredPendingVerify.length > 0 && (
+            <section className="space-y-2.5">
+              {/* Compact Attention Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#f7ca14] bg-[linear-gradient(135deg,#fffdf2_0%,#fff6cf_100%)] px-4 py-2.5">
+                <div className="flex items-center gap-2">
+                  <Award className="h-4 w-4 shrink-0 text-[#0a3566]" />
+                  <h2 className="text-xs font-extrabold text-[#022638] sm:text-sm">
+                    {filteredPendingVerify.length} Pengajuan Badge Rekomendasi Admin
+                  </h2>
                 </div>
-                <span className="rounded-full bg-[#0a3566] px-3 py-1 text-[11px] font-extrabold text-[#f7ca14]">
+                <span className="rounded-full bg-[#0a3566] px-2.5 py-0.5 text-[10px] font-extrabold text-[#f7ca14]">
                   Perlu review
                 </span>
               </div>
 
-              <div className="grid gap-4 lg:grid-cols-2">
-                {pendingVerify.map((d) => {
+              <div className="grid gap-3 lg:grid-cols-2">
+                {filteredPendingVerify.map((d) => {
                   const hasQris = Boolean(d.qris_payload || d.qris_url);
                   const hasPhone = Boolean((d.phone || '').trim());
                   const hasVehicle = Boolean((d.vehicle_info || '').trim());
@@ -594,184 +652,298 @@ export function AdminPanel({
             </section>
           )}
 
-          <section className="space-y-3">
-            <h2 className="text-base font-extrabold text-[#022638]">
-              Menunggu persetujuan ({pendingDrivers.length})
-            </h2>
-            {pendingDrivers.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-                Tidak ada pendaftaran driver baru saat ini.
-              </p>
-            ) : (
-              <div className="grid gap-4 lg:grid-cols-2">
-                {pendingDrivers.map((d) => (
-                  <div key={d.id} className="min-w-0 space-y-3 overflow-hidden rounded-2xl border border-[#f7ca14]/70 bg-white p-4 sm:p-5">
-                    <div className="min-w-0 space-y-1">
-                      <div className="break-words text-base font-extrabold text-[#022638]">{formatDisplayName(d.full_name)}</div>
-                      <div className="break-all text-xs text-slate-500">{d.email} · {d.phone || 'No. HP kosong'}</div>
-                      <div className="break-words text-xs font-semibold text-[#333333]">{d.vehicle_info || 'Kendaraan kosong'}</div>
-                    </div>
-                    <div className="flex gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => onUpdateProfile(d.id, { driver_status: 'approved', role: 'driver' })}
-                        className="anim-press inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]"
-                      >
-                        <Check className="h-4 w-4" /> Setujui
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onUpdateProfile(d.id, { driver_status: 'rejected' })}
-                        className="anim-press inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 text-xs font-bold text-rose-700"
-                      >
-                        <X className="h-4 w-4" /> Tolak
-                      </button>
-                    </div>
-                  </div>
-                ))}
+          {(driverFilter === 'all' || driverFilter === 'pending') && (
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">
+                  Menunggu persetujuan ({filteredPendingDrivers.length})
+                </h2>
               </div>
-            )}
-          </section>
-
-          <section className="space-y-3">
-            <h2 className="text-base font-extrabold text-[#0a3566]">
-              Driver aktif ({approvedDrivers.length})
-            </h2>
-            {approvedDrivers.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-                Belum ada driver aktif.
-              </p>
-            ) : (
-              <div className="grid gap-4 lg:grid-cols-2">
-                {approvedDrivers.map((d) => {
-                  const badges = getDriverBadges(d);
-                  const doneCount = orders.filter((o) => o.driver_id === d.id && o.status === 'completed').length;
-                  return (
-                    <div
-                      key={d.id}
-                      className={`flex min-w-0 flex-col justify-between gap-4 overflow-hidden rounded-2xl border bg-white p-4 sm:p-5 ${
-                        badges.isAdminRecommended ? 'border-[#f7ca14]' : 'border-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#0a3566] text-sm font-extrabold text-[#f7ca14]">
-                          {d.avatar_url ? (
-                            <img src={d.avatar_url} alt={d.full_name} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
-                          ) : (
-                            (d.full_name || 'D').charAt(0).toUpperCase()
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="truncate text-base font-extrabold text-[#022638]">{formatDisplayName(d.full_name)}</div>
-                          <div className="truncate text-xs text-slate-500">{d.vehicle_info || d.email}</div>
-                          <VerificationBadges profile={d} completedCount={doneCount} compact className="pt-0.5" />
-                          {isProfileSuspended(d) && (
-                            <span className="inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-700">
-                              Disuspend hingga {new Date(d.suspended_until).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                            </span>
-                          )}
-                        </div>
+              {filteredPendingDrivers.length === 0 ? (
+                driverFilter === 'pending' && filteredPendingVerify.length === 0 ? (
+                  <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
+                    Tidak ada pengajuan atau pendaftaran driver baru saat ini.
+                  </p>
+                ) : null
+              ) : (
+                <div className="grid gap-2.5 lg:grid-cols-2">
+                  {filteredPendingDrivers.map((d) => (
+                    <div key={d.id} className="flex min-w-0 items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[#f7ca14]/70 bg-white p-3.5">
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="truncate text-sm font-extrabold text-[#022638]">{formatDisplayName(d.full_name)}</div>
+                        <div className="truncate text-[11px] text-slate-500">{d.phone || d.email}</div>
+                        <div className="truncate text-[11px] font-semibold text-[#333333]">{d.vehicle_info || 'Kendaraan kosong'}</div>
                       </div>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex shrink-0 gap-1.5">
                         <button
                           type="button"
-                          onClick={() => onUpdateProfile(d.id, { is_admin_recommended: !badges.isAdminRecommended })}
-                          className={`anim-press inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-extrabold ${
-                            badges.isAdminRecommended
-                              ? 'border border-[#d4a400]/50 bg-[#fff6cf] text-[#755800]'
-                              : 'bg-[#f7ca14] text-[#022638] hover:bg-[#f8ce31]'
+                          onClick={() => onUpdateProfile(d.id, { driver_status: 'approved', role: 'driver' })}
+                          className="anim-press inline-flex h-8 items-center justify-center gap-1 rounded-lg bg-[#0a3566] px-2.5 text-[11px] font-extrabold text-[#f7ca14]"
+                        >
+                          <Check className="h-3.5 w-3.5" /> Setujui
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateProfile(d.id, { driver_status: 'rejected' })}
+                          className="anim-press inline-flex h-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-bold text-rose-700"
+                        >
+                          Tolak
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {(driverFilter === 'all' || driverFilter === 'approved' || driverFilter === 'suspended') && (
+            <section className="space-y-2.5">
+              <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-500">
+                Driver aktif ({filteredApprovedDrivers.length})
+              </h2>
+              {filteredApprovedDrivers.length === 0 ? (
+                <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
+                  Tidak ada driver yang cocok dengan filter ini.
+                </p>
+              ) : (
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                  <div className="divide-y divide-slate-100">
+                    {filteredApprovedDrivers.map((d) => {
+                      const badges = getDriverBadges(d);
+                      const doneCount = orders.filter((o) => o.driver_id === d.id && o.status === 'completed').length;
+                      const suspended = isProfileSuspended(d);
+                      return (
+                        <div
+                          key={d.id}
+                          className={`flex flex-col justify-between gap-2.5 px-3.5 py-2.5 sm:flex-row sm:items-center sm:px-4 ${
+                            badges.isAdminRecommended ? 'bg-[#fffdf4]' : ''
                           }`}
                         >
-                          <Award className="h-4 w-4" />
-                          {badges.isAdminRecommended ? 'Cabut rekomendasi' : 'Beri Rekomendasi Admin'}
-                        </button>
-                        {isProfileSuspended(d) ? (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await onUpdateProfile(d.id, { suspended_until: null, suspend_reason: '' });
-                              onToast?.(`Suspend ${formatDisplayName(d.full_name)} dicabut.`, 'success');
-                            }}
-                            className="anim-press h-9 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-700"
-                          >
-                            Cabut suspend
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSuspendTarget(d);
-                              setSuspendHours(24);
-                              setSuspendReason('');
-                            }}
-                            className="anim-press h-9 rounded-xl border border-amber-300 bg-[#fff9db] px-3 text-xs font-bold text-[#755800]"
-                          >
-                            Suspend
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onUpdateProfile(d.id, { driver_status: 'rejected', role: 'customer', is_admin_recommended: false })}
-                          className="anim-press h-9 rounded-xl border border-slate-200 px-3.5 text-xs font-bold text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
-                        >
-                          Nonaktifkan
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+                          <div className="flex min-w-0 flex-1 items-center gap-3">
+                            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]">
+                              {d.avatar_url ? (
+                                <img src={d.avatar_url} alt={d.full_name} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                              ) : (
+                                (d.full_name || 'D').charAt(0).toUpperCase()
+                              )}
+                              <span
+                                className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white ${
+                                  suspended ? 'bg-rose-500' : d.is_online ? 'bg-emerald-500' : 'bg-slate-400'
+                                }`}
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="truncate text-sm font-extrabold text-[#022638]">{formatDisplayName(d.full_name)}</span>
+                                <VerificationBadges profile={d} completedCount={doneCount} compact />
+                                {suspended && (
+                                  <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[9px] font-extrabold text-rose-700">
+                                    Suspend s/d {new Date(d.suspended_until).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                                <span className="truncate">{d.vehicle_info || d.email}</span>
+                                <span className="num font-bold text-[#755800]">
+                                  ★ {Number(d.rating_avg || 5).toFixed(1)} · {doneCount} selesai
+                                </span>
+                                {d.phone && <span className="num hidden sm:inline">{d.phone}</span>}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
+                            {d.phone && (
+                              <a
+                                href={buildWaUrl(d.phone, `Halo ${formatDisplayName(d.full_name)}, ini Admin Nesstip.`)}
+                                target="_blank"
+                                rel="noreferrer"
+                                title="Chat WA"
+                                aria-label={`Chat WA ${formatDisplayName(d.full_name)}`}
+                                className="anim-press inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700"
+                              >
+                                <WhatsAppIcon className="h-3.5 w-3.5" />
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onUpdateProfile(d.id, { is_admin_recommended: !badges.isAdminRecommended })}
+                              title={badges.isAdminRecommended ? 'Cabut Rekomendasi Admin' : 'Beri Rekomendasi Admin'}
+                              className={`anim-press inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-extrabold ${
+                                badges.isAdminRecommended
+                                  ? 'border border-[#d4a400]/50 bg-[#fff6cf] text-[#755800]'
+                                  : 'bg-[#f7ca14] text-[#022638] hover:bg-[#f8ce31]'
+                              }`}
+                            >
+                              <Award className="h-3.5 w-3.5" />
+                              <span>{badges.isAdminRecommended ? 'Cabut' : 'Rekomendasi'}</span>
+                            </button>
+                            {suspended ? (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await onUpdateProfile(d.id, { suspended_until: null, suspend_reason: '' });
+                                  onToast?.(`Suspend ${formatDisplayName(d.full_name)} dicabut.`, 'success');
+                                }}
+                                className="anim-press h-8 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-700"
+                              >
+                                Unban
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSuspendTarget(d);
+                                  setSuspendHours(24);
+                                  setSuspendReason('');
+                                }}
+                                className="anim-press h-8 rounded-lg border border-amber-300 bg-[#fff9db] px-2.5 text-[11px] font-bold text-[#755800]"
+                              >
+                                Suspend
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onUpdateProfile(d.id, { driver_status: 'rejected', role: 'customer', is_admin_recommended: false })}
+                              title="Nonaktifkan mode driver"
+                              className="anim-press h-8 rounded-lg border border-slate-200 px-2.5 text-[11px] font-bold text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                            >
+                              Off
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
         </div>
       )}
 
-      {/* ZONES TAB */}
+      {/* ZONES TAB (responsive: zero horizontal scroll on mobile, compact rows on desktop) */}
       {tab === 'zones' && (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[540px] border-collapse text-left text-sm">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+            <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+              {zoneAreas.map((area) => (
+                <button
+                  key={area}
+                  type="button"
+                  onClick={() => setZoneAreaFilter(area)}
+                  className={`anim-press h-7 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold ${
+                    zoneAreaFilter === area
+                      ? 'bg-[#0a3566] text-[#f7ca14]'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                  }`}
+                >
+                  {area === 'all' ? `Semua (${zones.length})` : area}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] font-medium text-slate-500">
+              Auto-simpan saat keluar kolom / Enter
+            </span>
+          </div>
+
+          {/* Mobile Compact Cards (no horizontal table scrolling!) */}
+          <div className="grid gap-2.5 md:hidden">
+            {filteredZones.map((z) => (
+              <div key={z.id} className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold leading-snug text-[#022638]">{z.name}</div>
+                    <span className="mt-0.5 inline-flex rounded-full bg-[#e9eff6] px-2 py-0.5 text-[10px] font-bold text-[#0a3566]">
+                      {z.area_group}
+                    </span>
+                  </div>
+                  {savedZoneId === z.id && (
+                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                      <Check className="h-3 w-3" /> Tersimpan
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="space-y-0.5">
+                    <span className="block text-[10px] font-bold text-slate-500">Anjem (Rp)</span>
+                    <input
+                      type="number"
+                      defaultValue={z.base_fare}
+                      onBlur={(e) => void handleSaveZoneField(z.id, { base_fare: Math.max(2000, Number(e.target.value) || z.base_fare) })}
+                      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                      className="num h-9 w-full rounded-xl border border-slate-300 bg-[#f8fafc] px-2.5 text-right text-xs font-bold outline-none focus:border-[#0a3566] focus:bg-white"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="block text-[10px] font-bold text-slate-500">Jastip (Rp)</span>
+                    <input
+                      type="number"
+                      defaultValue={z.jastip_fee}
+                      onBlur={(e) => void handleSaveZoneField(z.id, { jastip_fee: Math.max(2000, Number(e.target.value) || z.jastip_fee) })}
+                      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                      className="num h-9 w-full rounded-xl border border-slate-300 bg-[#f8fafc] px-2.5 text-right text-xs font-bold outline-none focus:border-[#0a3566] focus:bg-white"
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Compact Table */}
+          <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white md:block">
+            <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 bg-[#f8fafc] text-xs font-bold text-slate-600">
-                  <th className="px-5 py-3.5">Area</th>
-                  <th className="px-5 py-3.5">Wilayah</th>
-                  <th className="px-5 py-3.5 text-right">Acuan Anjem (Rp)</th>
-                  <th className="px-5 py-3.5 text-right">Acuan Jastip (Rp)</th>
+                <tr className="border-b border-slate-200 bg-[#f8fafc] text-[11px] font-bold text-slate-600">
+                  <th className="px-4 py-2.5">Area</th>
+                  <th className="px-4 py-2.5">Wilayah</th>
+                  <th className="px-4 py-2.5 text-right">Acuan Anjem (Rp)</th>
+                  <th className="px-4 py-2.5 text-right">Acuan Jastip (Rp)</th>
+                  <th className="w-24 px-4 py-2.5 text-center">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {zones.map((z) => (
+                {filteredZones.map((z) => (
                   <tr key={z.id} className="hover:bg-[#f8fafc]">
-                    <td className="px-5 py-3.5 font-bold text-[#022638]">{z.name}</td>
-                    <td className="px-5 py-3.5">
-                      <span className="rounded-full bg-[#e9eff6] px-2.5 py-0.5 text-xs font-bold text-[#0a3566]">
+                    <td className="px-4 py-2 font-bold text-[#022638]">{z.name}</td>
+                    <td className="px-4 py-2">
+                      <span className="rounded-full bg-[#e9eff6] px-2 py-0.5 text-[10px] font-bold text-[#0a3566]">
                         {z.area_group}
                       </span>
                     </td>
-                    <td className="px-5 py-3 text-right">
+                    <td className="px-4 py-1.5 text-right">
                       <input
                         type="number"
                         defaultValue={z.base_fare}
-                        onBlur={(e) => onUpdateZone(z.id, { base_fare: Math.max(2000, Number(e.target.value) || z.base_fare) })}
-                        className="num h-9 w-28 rounded-xl border border-slate-300 px-3 text-right text-sm font-bold outline-none focus:border-[#0a3566]"
+                        onBlur={(e) => void handleSaveZoneField(z.id, { base_fare: Math.max(2000, Number(e.target.value) || z.base_fare) })}
+                        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                        className="num h-8 w-28 rounded-lg border border-slate-300 px-2.5 text-right text-xs font-bold outline-none focus:border-[#0a3566]"
                       />
                     </td>
-                    <td className="px-5 py-3 text-right">
+                    <td className="px-4 py-1.5 text-right">
                       <input
                         type="number"
                         defaultValue={z.jastip_fee}
-                        onBlur={(e) => onUpdateZone(z.id, { jastip_fee: Math.max(2000, Number(e.target.value) || z.jastip_fee) })}
-                        className="num h-9 w-28 rounded-xl border border-slate-300 px-3 text-right text-sm font-bold outline-none focus:border-[#0a3566]"
+                        onBlur={(e) => void handleSaveZoneField(z.id, { jastip_fee: Math.max(2000, Number(e.target.value) || z.jastip_fee) })}
+                        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                        className="num h-8 w-28 rounded-lg border border-slate-300 px-2.5 text-right text-xs font-bold outline-none focus:border-[#0a3566]"
                       />
+                    </td>
+                    <td className="px-4 py-2 text-center">
+                      {savedZoneId === z.id ? (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          <Check className="h-3 w-3" /> OK
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-slate-300">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="border-t border-slate-100 bg-[#f8fafc] px-5 py-3 text-xs text-slate-500">
-            Ubah angka lalu klik di luar kolom untuk menyimpan otomatis.
-          </p>
         </div>
       )}
 
@@ -1767,8 +1939,8 @@ export function AdminPanel({
                 desc: 'Tabel `app_settings` & `announcements` hanya bisa ditulis oleh akun dengan `public.is_admin()`. Jangan pernah menaruh `service_role` key di frontend Vercel.'
               },
               {
-                title: 'Aksi Wajib di Supabase SQL Editor',
-                desc: 'Jalankan `supabase/migrate_v8_security_and_features.sql` agar trigger anti-double-accept, kunci rating, dan bucket `avatars` aktif di database live.'
+                title: 'Anti-Spam Resend & Status Migrasi DB',
+                desc: 'Migrasi v18–v20 aktif: klaim `notified_at` sekali kirim per order, cooldown batal progresif, security headers Vercel, serta kepemilikan update file Storage.'
               }
             ].map((item) => (
               <div key={item.title} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4">
