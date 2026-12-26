@@ -55,6 +55,7 @@ export function formatDriverOrderAlertForWa(order, siteUrl = DEFAULT_SITE_URL) {
 
   return [
     `*Order ${serviceLabel} Baru · Nesstip*`,
+    '_Ini adalah pesan otomatis via bot Nesstip (bukan nomor pemesan)._',
     `*${isJastip ? 'A · Beli' : 'A · Jemput'}:* ${pickup}`,
     `*B · Tujuan:* ${dropoff}`,
     `*Pemesan:* ${customer} · *Jasa:* ${feeStr}`,
@@ -65,7 +66,7 @@ export function formatDriverOrderAlertForWa(order, siteUrl = DEFAULT_SITE_URL) {
     '2. Chat pemesan & update *Otw → Jalan → Selesai*',
     ...(isJastip ? ['3. Isi total belanja akhir agar nominal QRIS pas'] : []),
     '',
-    '_Ubah status ke Offline di tab Driver jika sedang istirahat._'
+    '_Jangan balas ke nomor ini. Ubah status ke Offline di tab Driver jika sedang istirahat._'
   ].join('\n');
 }
 

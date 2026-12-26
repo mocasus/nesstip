@@ -311,6 +311,7 @@ export default async function handler(req, res) {
               </a>
 
               <div style="margin-top:16px;padding-top:14px;border-top:1px solid #f1f5f9;font-size:11px;color:#64748b;line-height:1.55">
+                <strong>Ini adalah pesan otomatis via bot Nesstip</strong> (bukan nomor/email pemesan).<br/>
                 <strong>Cara cepat:</strong> masuk tab <strong>Driver</strong> &rarr; klik <strong>Ambil</strong> &rarr; update status <strong>Otw &rarr; Jalan &rarr; Selesai</strong>.
                 ${isJastip ? ' Untuk jastip, isi total belanja akhir agar nominal QRIS otomatis menyesuaikan.' : ''}
                 <br/>Sedang istirahat? Ubah status ke <strong>Offline</strong> di tab Driver agar notifikasi berhenti.
@@ -366,6 +367,7 @@ export default async function handler(req, res) {
     if ((wacatalystReady || fonnteToken) && waRecipients.length > 0) {
       const waLines = [
         `*Order ${serviceLabel} Baru · Nesstip*`,
+        '_Ini adalah pesan otomatis via bot Nesstip (bukan nomor pemesan)._',
         '',
         `*${isJastip ? 'A · Beli' : 'A · Jemput'}:* ${verifiedOrder.pickup_detail}`,
         `*B · Tujuan:* ${verifiedOrder.dropoff_detail}`,
@@ -380,7 +382,7 @@ export default async function handler(req, res) {
         '2. Chat pemesan & update *Otw → Jalan → Selesai*',
         isJastip ? '3. Isi total belanja akhir agar nominal QRIS otomatis pas' : null,
         '',
-        '_Sedang istirahat? Ubah status ke Offline di tab Driver._'
+        '_Jangan balas ke nomor ini. Sedang istirahat? Ubah status ke Offline di tab Driver._'
       ].filter((line) => line !== null);
       const waMsg = waLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 

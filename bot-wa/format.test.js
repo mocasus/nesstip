@@ -84,6 +84,7 @@ test('formatDriverOrderAlertForWa includes route, fee, link, and take-order tuto
     'https://nesstip.my.id'
   );
   assert.match(msg, /\*Order Jastip Baru · Nesstip\*/);
+  assert.match(msg, /Ini adalah pesan otomatis via bot Nesstip/);
   assert.match(msg, /\*A · Beli:\* Gacoan Sekaran/);
   assert.match(msg, /\*B · Tujuan:\* FMIPA \(D6\)/);
   assert.match(msg, /\*Ambil order:\* https:\/\/nesstip\.my\.id/);
