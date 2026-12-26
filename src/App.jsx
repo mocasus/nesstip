@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { CreateOrderModal } from './components/CreateOrderModal';
+import { DriverDetailModal } from './components/DriverDetailModal';
 import { DriverPanel } from './components/DriverPanel';
 import { LandingView } from './components/LandingView';
 import { LegalPage } from './components/LegalPage';
@@ -18,6 +19,7 @@ import { LobbyFeed } from './components/LobbyFeed';
 import { MenfessPanel } from './components/MenfessPanel';
 import { MOTION_GRID_RIPPLE_3X3, MotionGrid, MotionGridCells } from './components/MotionGrid';
 import { Navbar } from './components/Navbar';
+import { OpenPoPanel } from './components/OpenPoPanel';
 import { OrderDetailModal } from './components/OrderDetailModal';
 import { ProfilePanel } from './components/ProfilePanel';
 import { QnaPage } from './components/QnaPage';
@@ -110,6 +112,7 @@ export function App() {
   const [penaltyLeftMs, setPenaltyLeftMs] = useState(0);
   const [favoriteDriverIds, setFavoriteDriverIds] = useState([]);
   const [savedPlaces, setSavedPlaces] = useState([]);
+  const [selectedDriver, setSelectedDriver] = useState(null);
   const [recentlyTakenOrders, setRecentlyTakenOrders] = useState(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem('nesstip_recently_taken_orders') || '[]');
@@ -1189,9 +1192,11 @@ export function App() {
                     const badges = getDriverBadges(d);
                     const isOnline = Boolean(d.is_effectively_online);
                     return (
-                      <div
+                      <button
                         key={d.id}
-                        className={`surface-card card-hover flex min-w-0 flex-col justify-between gap-3 rounded-2xl border bg-white p-4 ${
+                        type="button"
+                        onClick={() => setSelectedDriver(d)}
+                        className={`surface-card card-hover flex min-w-0 flex-col justify-between gap-3 rounded-2xl border bg-white p-4 text-left ${
                           badges.isAdminRecommended ? 'border-[#f7ca14]' : 'border-slate-200/80'
                         }`}
                       >
@@ -1233,10 +1238,10 @@ export function App() {
                             )}
                           </span>
                           <span className="num font-semibold text-slate-500">
-                            {d.completed_count || 0} selesai
+                            {d.completed_count || 0} selesai · lihat ulasan
                           </span>
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -1330,6 +1335,14 @@ export function App() {
               </div>
             )}
           </div>
+        )}
+
+        {activeTab === 'open_po' && (
+          <OpenPoPanel
+            profile={profile}
+            onRequireWa={openWaGate}
+            onToast={showToast}
+          />
         )}
 
         {activeTab === 'driver' && (
@@ -1467,6 +1480,15 @@ export function App() {
           </div>
         </div>
       )}
+
+      <DriverDetailModal
+        driver={selectedDriver}
+        orders={orders}
+        isFavorite={Boolean(selectedDriver && favoriteDriverIds.includes(selectedDriver.id))}
+        onToggleFavorite={handleToggleFavoriteDriver}
+        onOrderNow={(type) => openCreateWithCheck(type)}
+        onClose={() => setSelectedDriver(null)}
+      />
 
       <WaRequiredModal
         open={waGate.open}

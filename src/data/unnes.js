@@ -144,6 +144,16 @@ export function estimateFeeFromDistance(serviceType, distanceKm, extraStops = 0)
   return serviceType === 'jastip' ? fare + stops * JASTIP_EXTRA_STOP_FEE : fare;
 }
 
+export function estimateEtaMinutes(distanceKm, serviceType = 'anjem', extraStops = 0) {
+  const d = Math.max(0, Number(distanceKm) || 0);
+  const stops = Math.max(0, Math.round(Number(extraStops) || 0));
+  if (d <= 0) return serviceType === 'jastip' ? 15 + stops * 5 : 8;
+  // ~25 km/h average around Gunungpati/Semarang traffic + pickup/prep buffer
+  const travelMins = Math.max(3, Math.round(d * 2.2));
+  const prepMins = serviceType === 'jastip' ? 8 + stops * 5 : 2;
+  return travelMins + prepMins;
+}
+
 const ZONE_KEYWORD_RULES = [
   { id: 'stasiun', re: /\b(stasiun|tawang|poncol|kai)\b/i },
   { id: 'tembalang', re: /\b(tembalang|banyumanik|undip|simpang\s*lima|tugu\s*muda|kota\s*lama|pandanaran|pleburan)\b/i },

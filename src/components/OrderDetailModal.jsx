@@ -18,9 +18,11 @@ import {
   Navigation,
   Phone,
   QrCode,
+  ReceiptText,
   RotateCcw,
   Send,
   ShoppingBag,
+  Sparkles,
   Star,
   Upload,
   X,
@@ -28,6 +30,7 @@ import {
 } from 'lucide-react';
 import {
   buildWaUrl,
+  estimateEtaMinutes,
   fmtDateRelative,
   fmtRp,
   fmtSchedule,
@@ -38,6 +41,7 @@ import {
 } from '../data/unnes';
 import { getGeoErrorInfo } from '../lib/geo';
 import { createOrderReport, fetchOrderMessages, sendOrderMessage, uploadImage } from '../lib/nesstipApi';
+import { scanReceiptTotalFromFile } from '../lib/receiptOcr';
 import {
   buildDynamicQris,
   getEnvDefaultQrisPayload,
@@ -116,6 +120,10 @@ export function OrderDetailModal({
   const [editFee, setEditFee] = useState(String(order?.service_fee || 0));
   const [editBudget, setEditBudget] = useState(String(order?.item_budget || 0));
   const [savingFee, setSavingFee] = useState(false);
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState(0);
+  const [ocrResult, setOcrResult] = useState(null);
+  const [showReceiptFullscreen, setShowReceiptFullscreen] = useState(false);
   const [accepting, setAccepting] = useState(false);
   const [sharingLive, setSharingLive] = useState(false);
   const [geoInfo, setGeoInfo] = useState(null);
@@ -311,6 +319,10 @@ export function OrderDetailModal({
         if (!priceCancelBusy) setPriceCancelOpen(false);
         return;
       }
+      if (showReceiptFullscreen) {
+        setShowReceiptFullscreen(false);
+        return;
+      }
       if (showProofFullscreen) {
         setShowProofFullscreen(false);
         return;
@@ -319,7 +331,7 @@ export function OrderDetailModal({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [order?.id, confirmAction, reportOpen, reportBusy, priceCancelOpen, priceCancelBusy, showProofFullscreen, onClose]);
+  }, [order?.id, confirmAction, reportOpen, reportBusy, priceCancelOpen, priceCancelBusy, showReceiptFullscreen, showProofFullscreen, onClose]);
 
   // Scroll ONLY the inner chat container (never hijack outer modal body scroll!)
   useEffect(() => {
@@ -817,7 +829,9 @@ export function OrderDetailModal({
                   Pemesan: <strong className="text-slate-700">{order.customer_name}</strong>
                 </span>
                 {order.distance_km > 0 && (
-                  <span className="num font-semibold text-[#0a3566]">· {order.distance_km} km</span>
+                  <span className="num font-semibold text-[#0a3566]">
+                    · {order.distance_km} km · ~{estimateEtaMinutes(order.distance_km, order.service_type)} mnt
+                  </span>
                 )}
                 {order.scheduled_at && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#fff6cf] px-2 py-0.5 text-[10px] font-extrabold text-[#755800]">
@@ -1043,16 +1057,142 @@ export function OrderDetailModal({
                   </div>
                 </div>
 
+                {/* Uploaded Jastip Receipt (visible to BOTH driver & customer) */}
+                {order.service_type === 'jastip' && order.receipt_url && (
+                  <div className="space-y-2 border-t border-slate-100 pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#022638]">
+                        <ReceiptText className="h-4 w-4 text-[#0a3566]" />
+                        Foto Struk / Nota Belanja
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowReceiptFullscreen(true)}
+                        className="anim-press inline-flex h-7 items-center gap-1 rounded-lg border border-[#0a3566]/20 bg-[#eef3f8] px-2.5 text-[11px] font-bold text-[#0a3566]"
+                      >
+                        <Eye className="h-3.5 w-3.5" /> Perbesar
+                      </button>
+                    </div>
+                    <img
+                      src={order.receipt_url}
+                      alt="Foto Struk Belanja Jastip"
+                      onClick={() => setShowReceiptFullscreen(true)}
+                      className="max-h-48 w-full cursor-pointer rounded-xl border border-slate-200 bg-slate-50 object-contain"
+                    />
+                  </div>
+                )}
+
                 {isActingDriver && order.payment_status !== 'paid' && order.status !== 'cancelled' && (
-                  <div className="space-y-2 border-t border-slate-100 pt-2.5 text-xs">
+                  <div className="space-y-2.5 border-t border-slate-100 pt-3 text-xs">
                     {order.service_type === 'jastip' && (
-                      <p className="text-[11px] font-semibold text-[#755800]">
-                        Jastiper: isi total belanja &amp; ongkir akhir — QRIS dinamis di bawah langsung ikut nominal baru.
-                      </p>
+                      <div className="space-y-2 rounded-2xl border border-[#0a3566]/15 bg-[#f4f7fb] p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 font-extrabold text-[#022638]">
+                              <Sparkles className="h-3.5 w-3.5 text-[#b78900]" />
+                              <span>Scan Struk Otomatis</span>
+                            </div>
+                            <p className="text-[10px] text-slate-600">
+                              Total nota otomatis mengisi kolom belanja <strong>(belum termasuk jasa driver)</strong>.
+                            </p>
+                          </div>
+                          <label className="anim-press inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0a3566] px-3 text-[11px] font-extrabold text-[#f7ca14] hover:bg-[#022638]">
+                            <ReceiptText className="h-3.5 w-3.5" />
+                            <span>
+                              {receiptBusy
+                                ? (ocrProgress > 0 ? `Membaca ${ocrProgress}%` : 'Memindai...')
+                                : order.receipt_url
+                                  ? 'Ganti struk'
+                                  : 'Upload struk'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              hidden
+                              disabled={receiptBusy}
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                setReceiptBusy(true);
+                                setOcrProgress(0);
+                                setOcrResult(null);
+                                try {
+                                  const [receiptUrl, scanned] = await Promise.all([
+                                    uploadImage('jastip-receipts', file, `rcpt-${order.id}`),
+                                    scanReceiptTotalFromFile(file, (pct) => setOcrProgress(pct))
+                                  ]);
+                                  const fee = Math.max(0, parseInt(editFee || String(order.service_fee || 0), 10));
+                                  const detected = Number(scanned?.amount || 0);
+                                  setOcrResult(scanned);
+                                  if (detected > 0) {
+                                    setEditBudget(String(detected));
+                                    await onUpdateOrder(order.id, {
+                                      receipt_url: receiptUrl,
+                                      item_budget: detected,
+                                      service_fee: fee,
+                                      total_price: fee + detected
+                                    });
+                                    onToast?.(
+                                      `Struk terbaca! Belanja ${fmtRp(detected)} + Jasa ${fmtRp(fee)} = ${fmtRp(fee + detected)}.`,
+                                      'success'
+                                    );
+                                  } else {
+                                    await onUpdateOrder(order.id, { receipt_url: receiptUrl });
+                                    onToast?.('Struk terunggah. Total belum terbaca otomatis — silakan isi nominal belanja di bawah.', 'warning');
+                                  }
+                                } catch (err) {
+                                  onToast?.(err?.message || 'Gagal mengunggah/memindai struk.', 'error');
+                                } finally {
+                                  setReceiptBusy(false);
+                                  setOcrProgress(0);
+                                  e.target.value = '';
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+
+                        {ocrResult && ocrResult.amount > 0 && (
+                          <div className="space-y-1.5 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3 py-2 text-[11px] text-emerald-900">
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <span className="font-extrabold">
+                                Terdeteksi: <span className="num">{fmtRp(ocrResult.amount)}</span>
+                              </span>
+                              <span className="text-[10px] font-semibold text-emerald-700">
+                                {ocrResult.confidence === 'high' ? 'Akurasi tinggi' : 'Cek ulang bila perlu'}
+                              </span>
+                            </div>
+                            <p className="num text-[10px] font-semibold text-emerald-800">
+                              Belanja ({fmtRp(Number(editBudget || 0))}) + Jasa driver ({fmtRp(Number(editFee || 0))}) ={' '}
+                              <strong>{fmtRp(Number(editBudget || 0) + Number(editFee || 0))}</strong>
+                            </p>
+                            {ocrResult.candidates?.length > 1 && (
+                              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                <span className="text-[10px] text-emerald-700">Pilihan lain:</span>
+                                {ocrResult.candidates.map((cand) => (
+                                  <button
+                                    key={cand}
+                                    type="button"
+                                    onClick={() => setEditBudget(String(cand))}
+                                    className={`num rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                                      Number(editBudget) === cand
+                                        ? 'bg-emerald-700 text-white'
+                                        : 'border border-emerald-300 bg-white text-emerald-800'
+                                    }`}
+                                  >
+                                    {fmtRp(cand)}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     )}
+
                     <div className="flex flex-wrap items-end gap-2">
                       <label className="space-y-0.5">
-                        <span className="block text-[10px] font-bold text-slate-500">Jasa / ongkir akhir (Rp)</span>
+                        <span className="block text-[10px] font-bold text-slate-500">Jasa driver (Rp)</span>
                         <input
                           inputMode="numeric"
                           value={editFee}
@@ -1062,7 +1202,7 @@ export function OrderDetailModal({
                       </label>
                       {order.service_type === 'jastip' && (
                         <label className="space-y-0.5">
-                          <span className="block text-[10px] font-bold text-slate-500">Total belanja barang (Rp)</span>
+                          <span className="block text-[10px] font-bold text-slate-500">Belanja struk (Rp)</span>
                           <input
                             inputMode="numeric"
                             value={editBudget}
@@ -1084,7 +1224,10 @@ export function OrderDetailModal({
                               item_budget: bdg,
                               total_price: fee + bdg
                             });
-                            onToast?.('Total akhir diperbarui — QRIS dinamis otomatis ikut nominal baru.', 'success');
+                            onToast?.(
+                              `Total disimpan: ${fmtRp(fee + bdg)} (Jasa ${fmtRp(fee)}${bdg > 0 ? ` + Belanja ${fmtRp(bdg)}` : ''}).`,
+                              'success'
+                            );
                           } finally {
                             setSavingFee(false);
                           }
@@ -1915,6 +2058,38 @@ export function OrderDetailModal({
           </div>
         )}
       </div>
+
+      {/* Fullscreen Receipt Viewer */}
+      {showReceiptFullscreen && order.receipt_url && typeof document !== 'undefined' && createPortal(
+        <div className="anim-fade fixed inset-0 z-[125] flex flex-col justify-between bg-[#022638] p-5 text-white">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-extrabold">Foto Struk / Nota Belanja</h3>
+              <p className="text-xs text-blue-100">
+                Belanja {fmtRp(order.item_budget || 0)} + Jasa driver {fmtRp(order.service_fee || 0)} = <strong className="text-[#f7ca14]">{fmtRp(order.total_price)}</strong>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowReceiptFullscreen(false)}
+              className="anim-press flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-white"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          <div className="my-4 flex flex-1 items-center justify-center overflow-hidden rounded-3xl bg-white p-3">
+            <img src={order.receipt_url} alt="Struk Belanja Layar Penuh" className="max-h-full max-w-full object-contain" />
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowReceiptFullscreen(false)}
+            className="anim-press h-11 w-full rounded-xl bg-[#f7ca14] text-sm font-extrabold text-[#022638]"
+          >
+            Tutup struk
+          </button>
+        </div>,
+        document.body
+      )}
 
       {/* Fullscreen Proof Card to Show Directly to Driver */}
       {showProofFullscreen && order.payment_proof_url && typeof document !== 'undefined' && createPortal(

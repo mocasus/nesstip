@@ -16,6 +16,7 @@ import {
   X
 } from 'lucide-react';
 import {
+  estimateEtaMinutes,
   fmtDateRelative,
   fmtRp,
   fmtSchedule,
@@ -419,7 +420,7 @@ export function DriverPanel({
                           </span>
                           {o.distance_km > 0 && (
                             <span className="num rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                              {o.distance_km} km
+                              {o.distance_km} km · ~{estimateEtaMinutes(o.distance_km, o.service_type)} mnt
                             </span>
                           )}
                         </div>

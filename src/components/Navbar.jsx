@@ -1,4 +1,5 @@
-import { Bike, ClipboardList, HelpCircle, LogOut, MessageSquareHeart, Shield, ShoppingBag, User } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Bike, ClipboardList, HelpCircle, LogOut, Menu, MessageSquareHeart, Shield, ShoppingBag, Store, User, X } from 'lucide-react';
 import { buildCsWaUrl, formatDisplayName, hasValidWaPhone } from '../data/unnes';
 import { CsSupportButton } from './CsSupportButton';
 import { InstallPwaButton } from './InstallPwaButton';
@@ -7,6 +8,7 @@ import { WhatsAppIcon } from './WhatsAppIcon';
 const TAB_TITLES = {
   home: 'Beranda',
   orders: 'Pesanan Saya',
+  open_po: 'Open PO Jastip',
   menfess: 'Menfess Anonim',
   driver: 'Panel Driver',
   admin: 'Panel Admin',
@@ -14,15 +16,31 @@ const TAB_TITLES = {
 };
 
 export function Navbar({ profile, activeTab, onTabChange, onOpenQna, onSignOut, openCount = 0, onlineCount = 1 }) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const isDriver = profile?.driver_status === 'approved' || profile?.role === 'admin';
   const isAdmin = profile?.role === 'admin';
   const missingWa = Boolean(profile) && !hasValidWaPhone(profile);
   const fullName = formatDisplayName(profile?.full_name || 'Akun');
   const roleLabel = profile?.role === 'admin' ? 'Admin' : isDriver ? 'Driver' : 'Pemesan';
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileMenuOpen]);
+
+  const handleNav = (tabId) => {
+    setMobileMenuOpen(false);
+    onTabChange(tabId);
+  };
+
   const primaryItems = [
     { id: 'home', label: 'Beranda', icon: ShoppingBag },
     { id: 'orders', label: 'Pesanan', icon: ClipboardList },
+    { id: 'open_po', label: 'Open PO', icon: Store },
     ...(isDriver ? [{ id: 'driver', label: 'Driver', icon: Bike, badge: openCount }] : []),
     { id: 'menfess', label: 'Menfess', icon: MessageSquareHeart }
   ];
@@ -30,9 +48,8 @@ export function Navbar({ profile, activeTab, onTabChange, onOpenQna, onSignOut, 
   const mobileNavItems = [
     { id: 'home', label: 'Beranda', icon: ShoppingBag },
     { id: 'orders', label: 'Pesanan', icon: ClipboardList },
-    { id: 'menfess', label: 'Menfess', icon: MessageSquareHeart },
+    { id: 'open_po', label: 'Open PO', icon: Store },
     ...(isDriver ? [{ id: 'driver', label: 'Driver', icon: Bike, badge: openCount }] : []),
-    ...(isAdmin ? [{ id: 'admin', label: 'Admin', icon: Shield }] : []),
     { id: 'profile', label: 'Profil', icon: User, dot: missingWa }
   ];
 
@@ -268,16 +285,180 @@ export function Navbar({ profile, activeTab, onTabChange, onOpenQna, onSignOut, 
 
             <button
               type="button"
-              onClick={onSignOut}
-              title="Keluar"
-              aria-label="Keluar dari akun"
-              className="anim-press inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 lg:hidden"
+              onClick={() => setMobileMenuOpen(true)}
+              title="Menu lainnya"
+              aria-label="Buka menu navigasi lainnya"
+              aria-expanded={mobileMenuOpen}
+              className={`anim-press relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border lg:hidden ${
+                activeTab === 'menfess' || activeTab === 'admin'
+                  ? 'border-[#0a3566] bg-[#0a3566] text-[#f7ca14]'
+                  : 'border-slate-200/80 bg-white text-[#022638] hover:bg-slate-50'
+              }`}
             >
-              <LogOut className="h-4 w-4" />
+              <Menu className="h-4 w-4" />
             </button>
           </div>
         </div>
       </header>
+
+      {/* Mobile / Tablet Slide-over Menu (Menfess, Admin, Driver, QnA, CS, Keluar) */}
+      {mobileMenuOpen && (
+        <div
+          onClick={(e) => e.target === e.currentTarget && setMobileMenuOpen(false)}
+          className="anim-fade fixed inset-0 z-50 flex justify-end bg-[#022638]/45 backdrop-blur-[2px] lg:hidden"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu navigasi Nesstip"
+            className="flex h-full w-72 max-w-[85vw] flex-col bg-white shadow-2xl pb-[env(safe-area-inset-bottom)]"
+          >
+            <div className="flex h-14 shrink-0 items-center justify-between border-b border-slate-100 px-4">
+              <span className="text-sm font-extrabold text-[#022638]">Menu Nesstip</span>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Tutup menu"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+              <div className="space-y-1">
+                <div className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                  Menu Utama
+                </div>
+                {primaryItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleNav(item.id)}
+                      className={`anim-press flex h-11 w-full items-center justify-between rounded-xl px-3 text-[13px] font-bold transition-colors ${
+                        active
+                          ? 'bg-[#0a3566] text-white'
+                          : 'text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-[#f7ca14]' : 'text-slate-500'}`} />
+                        <span>{item.label}</span>
+                      </span>
+                      {item.badge > 0 && (
+                        <span className="num rounded-full bg-[#f7ca14] px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-[#022638]">
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {isAdmin && (
+                <div className="space-y-1">
+                  <div className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                    Manajemen
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleNav('admin')}
+                    className={`anim-press flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-[13px] font-bold transition-colors ${
+                      activeTab === 'admin'
+                        ? 'bg-[#0a3566] text-white'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Shield className={`h-4 w-4 shrink-0 ${activeTab === 'admin' ? 'text-[#f7ca14]' : 'text-slate-500'}`} />
+                    <span>Panel Admin</span>
+                  </button>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <div className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                  Akun &amp; Bantuan
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleNav('profile')}
+                  className={`anim-press flex h-11 w-full items-center justify-between rounded-xl px-3 text-[13px] font-bold transition-colors ${
+                    activeTab === 'profile'
+                      ? 'bg-[#0a3566] text-white'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <User className={`h-4 w-4 shrink-0 ${activeTab === 'profile' ? 'text-[#f7ca14]' : 'text-slate-500'}`} />
+                    <span>Profil</span>
+                  </span>
+                  {missingWa && (
+                    <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-800">
+                      Isi WA
+                    </span>
+                  )}
+                </button>
+                {onOpenQna && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenQna();
+                    }}
+                    className="anim-press flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-[13px] font-bold text-slate-700 hover:bg-slate-100"
+                  >
+                    <HelpCircle className="h-4 w-4 shrink-0 text-slate-500" />
+                    <span>Panduan &amp; QnA</span>
+                  </button>
+                )}
+                <a
+                  href={buildCsWaUrl()}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="anim-press flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-[13px] font-bold text-[#128C7E] hover:bg-[#25D366]/10"
+                >
+                  <WhatsAppIcon className="h-4 w-4 shrink-0 text-[#25D366]" />
+                  <span>CS WhatsApp</span>
+                </a>
+              </div>
+            </div>
+
+            <div className="shrink-0 border-t border-slate-100 p-3">
+              <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-[#f8fafc] p-2.5">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]">
+                    {profile?.avatar_url ? (
+                      <img src={profile.avatar_url} alt={fullName} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                    ) : (
+                      fullName.charAt(0).toUpperCase()
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <span className="block truncate text-xs font-extrabold text-[#022638]">{fullName}</span>
+                    <span className="block text-[10px] font-semibold text-slate-500">{roleLabel}</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onSignOut();
+                  }}
+                  title="Keluar"
+                  aria-label="Keluar dari akun"
+                  className="anim-press inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Mobile / Tablet Bottom Navigation */}
       <nav

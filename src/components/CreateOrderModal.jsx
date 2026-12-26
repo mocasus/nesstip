@@ -23,6 +23,7 @@ import {
 import {
   calculateOrderEstimate,
   DEFAULT_ZONES,
+  estimateEtaMinutes,
   fmtRp,
   parseGmapsCoords,
   QUICK_ROUTE_TEMPLATES,
@@ -1026,7 +1027,7 @@ export function CreateOrderModal({
                   </span>
                   {distanceKm > 0 && (
                     <span className="num rounded bg-[#eef3f8] px-1.5 py-0.5 text-[10px] font-bold text-[#0a3566]">
-                      {distanceKm} km
+                      {distanceKm} km · ~{estimateEtaMinutes(distanceKm, serviceType, extraStops)} mnt
                     </span>
                   )}
                   {extraStops > 0 && (

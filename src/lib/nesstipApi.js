@@ -1074,3 +1074,107 @@ export async function deleteSavedPlace(userId, placeId) {
     }
   }
 }
+
+// Open PO Jastip Bareng (requires supabase/migrate_v18_receipt_and_open_po.sql)
+export async function fetchOpenPos() {
+  if (!isSupabaseConfigured || !supabase) return { pools: [], orders: [], counts: {}, missingTable: false };
+  const { data: pools, error } = await supabase
+    .from('jastip_pools')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(60);
+
+  if (error) {
+    const missingTable = /relation .* does not exist|could not find the table|PGRST205/i.test(String(error.message || '') + ' ' + String(error.code || ''));
+    return { pools: [], orders: [], counts: {}, missingTable };
+  }
+
+  const list = pools || [];
+  const ids = list.map((p) => p.id);
+  let counts = {};
+  let poolOrders = [];
+
+  if (ids.length > 0) {
+    const [countRes, ordersRes] = await Promise.all([
+      supabase.rpc('get_jastip_pool_counts', { pool_ids: ids }),
+      supabase.from('jastip_pool_orders').select('*').in('pool_id', ids).order('created_at', { ascending: true })
+    ]);
+    if (!countRes.error && Array.isArray(countRes.data)) {
+      for (const row of countRes.data) {
+        counts[row.pool_id] = Number(row.filled_count || 0);
+      }
+    }
+    if (!ordersRes.error && Array.isArray(ordersRes.data)) {
+      poolOrders = ordersRes.data;
+    }
+  }
+
+  return { pools: list, orders: poolOrders, counts, missingTable: false };
+}
+
+export async function createJastipPool({ host, place_name, delivery_area, note, fee_per_person, max_slots, closes_at }) {
+  requireSupabase();
+  const row = {
+    id: makeId('po'),
+    host_id: host.id,
+    host_name: host.full_name || 'Jastiper UNNES',
+    host_avatar: host.avatar_url || '',
+    place_name: String(place_name || '').trim().slice(0, 120),
+    delivery_area: String(delivery_area || 'Sekaran / Kampus UNNES').trim().slice(0, 120),
+    note: String(note || '').trim().slice(0, 280),
+    fee_per_person: Math.max(1000, Math.round(Number(fee_per_person) || 4000)),
+    max_slots: Math.max(1, Math.min(20, Math.round(Number(max_slots) || 5))),
+    closes_at,
+    status: 'open',
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  };
+  const { data, error } = await supabase.from('jastip_pools').insert(row).select('*').single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateJastipPool(poolId, patch) {
+  requireSupabase();
+  const { data, error } = await supabase
+    .from('jastip_pools')
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('id', poolId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function joinJastipPool({ poolId, customer, items_text, dropoff_detail, payment_method = 'qris' }) {
+  requireSupabase();
+  const row = {
+    id: makeId('poj'),
+    pool_id: poolId,
+    customer_id: customer.id,
+    customer_name: customer.full_name || 'Mahasiswa UNNES',
+    items_text: String(items_text || '').trim().slice(0, 350),
+    dropoff_detail: String(dropoff_detail || '').trim().slice(0, 160),
+    payment_method: payment_method === 'cod' ? 'cod' : 'qris',
+    item_total: 0,
+    receipt_url: '',
+    status: 'joined',
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  };
+  const { data, error } = await supabase.from('jastip_pool_orders').insert(row).select('*').single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateJastipPoolOrder(orderId, patch) {
+  requireSupabase();
+  const { data, error } = await supabase
+    .from('jastip_pool_orders')
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('id', orderId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
