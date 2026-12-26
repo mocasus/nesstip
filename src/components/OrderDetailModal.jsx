@@ -1235,18 +1235,23 @@ export function OrderDetailModal({
             </div>
           )}
 
-          {/* Customer Waiting Radar Card */}
+          {/* Customer Waiting Radar Card + Reminder */}
           {isCustomer && order.status === 'open' && (
-            <div className="flex items-center gap-3 rounded-2xl border border-[#0a3566]/15 bg-white p-4 shadow-sm">
-              <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0a3566] text-[#f7ca14]">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0a3566]/30" />
-                <Bike className="relative h-4 w-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-sm font-extrabold text-[#022638]">Mencari driver UNNES...</div>
-                <p className="text-xs text-slate-600">
-                  Driver online sudah diberi tahu. Halaman ini otomatis terupdate begitu ada yang mengambil.
-                </p>
+            <div className="space-y-2.5 rounded-2xl border border-[#0a3566]/15 bg-white p-4 shadow-sm">
+              <div className="flex items-center gap-3">
+                <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0a3566] text-[#f7ca14]">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0a3566]/30" />
+                  <Bike className="relative h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-[#022638]">Mencari driver UNNES...</div>
+                  <p className="text-xs text-slate-600">
+                    Driver online sudah diberi tahu. Halaman otomatis berubah saat ada yang mengambil.
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-1 rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-[11px] leading-relaxed text-[#6b5000]">
+                <strong className="text-[#022638]">Pengingat pemesan:</strong> pastikan WhatsApp aktif agar mudah dihubungi. Tab <strong>Bayar</strong> &amp; <strong>Chat</strong> otomatis terbuka setelah driver menerima order.
               </div>
             </div>
           )}
@@ -1326,6 +1331,11 @@ export function OrderDetailModal({
                   completedCount={driverCompletedCnt}
                   compact
                 />
+              )}
+              {order.status !== 'completed' && (
+                <div className="rounded-xl bg-[#f5f7fa] px-3 py-2 text-[11px] text-slate-600">
+                  <strong className="text-[#022638]">Pengingat:</strong> tetap siaga di titik jemput &amp; aktifkan WhatsApp. Cek tab <strong>Bayar</strong> untuk {order.payment_method === 'qris' ? 'scan QRIS dinamis' : 'nominal tunai'}.
+                </div>
               )}
             </div>
           )}
