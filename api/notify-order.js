@@ -456,7 +456,7 @@ export default async function handler(req, res) {
           return json?.provider || 'relay';
         }
         if (provider === 'jadibotwa') {
-          const waRes = await fetch('https://jadibotwa.xyz/api/v1/messages/send-text', {
+          const waRes = await fetch('https://api.jadibotwa.xyz/api/v1/messages/send-text', {
             method: 'POST',
             headers: { 'X-API-Key': jadibotwaKey, 'Content-Type': 'application/json' },
             body: JSON.stringify({
