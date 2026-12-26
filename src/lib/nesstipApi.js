@@ -197,8 +197,8 @@ export async function fetchInitialData() {
 
   const [zonesRes, ordersRes, profilesRes, annRes, ordersCountRes, profilesCountRes] = await Promise.all([
     supabase.from('zones').select('*').order('sort_order', { ascending: true }),
-    supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(500),
-    supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(1000),
+    supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(200),
+    supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(300),
     supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(30),
     supabase.from('orders').select('id', { count: 'exact', head: true }),
     supabase.from('profiles').select('id', { count: 'exact', head: true })

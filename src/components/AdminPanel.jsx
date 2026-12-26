@@ -133,7 +133,9 @@ export function AdminPanel({
       }
     };
     void syncCounts();
-    const timer = setInterval(syncCounts, 30000);
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void syncCounts();
+    }, 30000);
     return () => {
       active = false;
       clearInterval(timer);

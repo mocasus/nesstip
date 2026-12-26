@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bike,
@@ -10,25 +10,35 @@ import {
   ShoppingBag,
   Star
 } from 'lucide-react';
-import { AdminPanel } from './components/AdminPanel';
-import { CreateOrderModal } from './components/CreateOrderModal';
-import { DriverDetailModal } from './components/DriverDetailModal';
-import { DriverPanel } from './components/DriverPanel';
 import { LandingView } from './components/LandingView';
-import { LegalPage } from './components/LegalPage';
 import { LobbyFeed } from './components/LobbyFeed';
-import { MenfessPanel } from './components/MenfessPanel';
 import { MOTION_GRID_RIPPLE_3X3, MotionGrid, MotionGridCells } from './components/MotionGrid';
 import { Navbar } from './components/Navbar';
-import { OpenPoPanel } from './components/OpenPoPanel';
-import { OrderDetailModal } from './components/OrderDetailModal';
-import { ProfilePanel } from './components/ProfilePanel';
-import { QnaPage } from './components/QnaPage';
 import { ToastBanner } from './components/ToastBanner';
-import { UnnesMapPicker } from './components/UnnesMapPicker';
 import { VerificationBadges } from './components/VerificationBadges';
-import { WaRequiredModal } from './components/WaRequiredModal';
 import { WhatsAppIcon } from './components/WhatsAppIcon';
+
+// Lazy-load heavy tabs, routes, map & modals so initial page load stays fast
+const AdminPanel = lazy(() => import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel })));
+const CreateOrderModal = lazy(() => import('./components/CreateOrderModal').then((m) => ({ default: m.CreateOrderModal })));
+const DriverDetailModal = lazy(() => import('./components/DriverDetailModal').then((m) => ({ default: m.DriverDetailModal })));
+const DriverPanel = lazy(() => import('./components/DriverPanel').then((m) => ({ default: m.DriverPanel })));
+const LegalPage = lazy(() => import('./components/LegalPage').then((m) => ({ default: m.LegalPage })));
+const MenfessPanel = lazy(() => import('./components/MenfessPanel').then((m) => ({ default: m.MenfessPanel })));
+const OpenPoPanel = lazy(() => import('./components/OpenPoPanel').then((m) => ({ default: m.OpenPoPanel })));
+const OrderDetailModal = lazy(() => import('./components/OrderDetailModal').then((m) => ({ default: m.OrderDetailModal })));
+const ProfilePanel = lazy(() => import('./components/ProfilePanel').then((m) => ({ default: m.ProfilePanel })));
+const QnaPage = lazy(() => import('./components/QnaPage').then((m) => ({ default: m.QnaPage })));
+const UnnesMapPicker = lazy(() => import('./components/UnnesMapPicker').then((m) => ({ default: m.UnnesMapPicker })));
+const WaRequiredModal = lazy(() => import('./components/WaRequiredModal').then((m) => ({ default: m.WaRequiredModal })));
+
+function LazyFallback({ compact = false }) {
+  return (
+    <div className={`flex items-center justify-center ${compact ? 'h-[240px]' : 'min-h-[40vh]'}`}>
+      <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#0a3566]/20 border-t-[#0a3566]" aria-label="Memuat..." />
+    </div>
+  );
+}
 import {
   DEFAULT_ZONES,
   fmtDateRelative,
@@ -185,7 +195,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => setMinLoadDone(true), 1200);
+    const timer = setTimeout(() => setMinLoadDone(true), 300);
     return () => clearTimeout(timer);
   }, []);
 
@@ -895,20 +905,32 @@ export function App() {
   );
 
   if (pathname === '/privacy') {
-    return <LegalPage type="privacy" onBack={() => navigatePath('/')} />;
+    return (
+      <Suspense fallback={<LazyFallback />}>
+        <LegalPage type="privacy" onBack={() => navigatePath('/')} />
+      </Suspense>
+    );
   }
   if (pathname === '/terms') {
-    return <LegalPage type="terms" onBack={() => navigatePath('/')} />;
+    return (
+      <Suspense fallback={<LazyFallback />}>
+        <LegalPage type="terms" onBack={() => navigatePath('/')} />
+      </Suspense>
+    );
   }
   if (pathname === '/qna') {
-    return <QnaPage onBack={() => navigatePath('/')} onNavigate={navigatePath} />;
+    return (
+      <Suspense fallback={<LazyFallback />}>
+        <QnaPage onBack={() => navigatePath('/')} onNavigate={navigatePath} />
+      </Suspense>
+    );
   }
   if (pathname === '/menfess') {
     return (
-      <>
+      <Suspense fallback={<LazyFallback />}>
         <MenfessPanel standalone onBack={() => navigatePath('/')} onToast={showToast} />
         <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
-      </>
+      </Suspense>
     );
   }
 
@@ -1090,12 +1112,14 @@ export function App() {
                     Pilih titik
                   </button>
                 </div>
-                <UnnesMapPicker
-                  pickup={activeOrder?.pickup_lat ? { lat: Number(activeOrder.pickup_lat), lng: Number(activeOrder.pickup_lng), label: activeOrder.pickup_detail } : UNNES_SPOTS[1]}
-                  dropoff={activeOrder?.dropoff_lat ? { lat: Number(activeOrder.dropoff_lat), lng: Number(activeOrder.dropoff_lng), label: activeOrder.dropoff_detail } : UNNES_SPOTS[7]}
-                  readOnly
-                  height={240}
-                />
+                <Suspense fallback={<LazyFallback compact />}>
+                  <UnnesMapPicker
+                    pickup={activeOrder?.pickup_lat ? { lat: Number(activeOrder.pickup_lat), lng: Number(activeOrder.pickup_lng), label: activeOrder.pickup_detail } : UNNES_SPOTS[1]}
+                    dropoff={activeOrder?.dropoff_lat ? { lat: Number(activeOrder.dropoff_lat), lng: Number(activeOrder.dropoff_lng), label: activeOrder.dropoff_detail } : UNNES_SPOTS[7]}
+                    readOnly
+                    height={240}
+                  />
+                </Suspense>
               </div>
 
               <div className="surface-card flex min-w-0 flex-col gap-3 rounded-3xl border border-slate-200/80 bg-white p-4">
@@ -1367,6 +1391,7 @@ export function App() {
           </div>
         )}
 
+        <Suspense fallback={<LazyFallback />}>
         {activeTab === 'open_po' && (
           <OpenPoPanel
             profile={profile}
@@ -1438,35 +1463,44 @@ export function App() {
             onToast={showToast}
           />
         )}
+        </Suspense>
         </div>
       </main>
 
-      <CreateOrderModal
-        open={createOpen}
-        initialType={createType}
-        initialOrder={repeatOrder}
-        zones={zones}
-        profile={profile}
-        savedPlaces={savedPlaces}
-        onSavedPlacesChange={setSavedPlaces}
-        onClose={() => { setCreateOpen(false); setRepeatOrder(null); }}
-        onSubmit={handleCreateOrder}
-        onToast={showToast}
-      />
+      {createOpen && (
+        <Suspense fallback={null}>
+          <CreateOrderModal
+            open={createOpen}
+            initialType={createType}
+            initialOrder={repeatOrder}
+            zones={zones}
+            profile={profile}
+            savedPlaces={savedPlaces}
+            onSavedPlacesChange={setSavedPlaces}
+            onClose={() => { setCreateOpen(false); setRepeatOrder(null); }}
+            onSubmit={handleCreateOrder}
+            onToast={showToast}
+          />
+        </Suspense>
+      )}
 
-      <OrderDetailModal
-        order={selectedOrder}
-        profile={profile}
-        profiles={profiles}
-        favoriteDriverIds={favoriteDriverIds}
-        onToggleFavoriteDriver={handleToggleFavoriteDriver}
-        onClose={() => setSelectedOrderId(null)}
-        onAcceptOrder={handleAcceptOrder}
-        onUpdateOrder={handleUpdateOrder}
-        onApplyPenalty={handleApplyCancelPenalty}
-        onRepeatOrder={handleRepeatOrder}
-        onToast={showToast}
-      />
+      {selectedOrder && (
+        <Suspense fallback={null}>
+          <OrderDetailModal
+            order={selectedOrder}
+            profile={profile}
+            profiles={profiles}
+            favoriteDriverIds={favoriteDriverIds}
+            onToggleFavoriteDriver={handleToggleFavoriteDriver}
+            onClose={() => setSelectedOrderId(null)}
+            onAcceptOrder={handleAcceptOrder}
+            onUpdateOrder={handleUpdateOrder}
+            onApplyPenalty={handleApplyCancelPenalty}
+            onRepeatOrder={handleRepeatOrder}
+            onToast={showToast}
+          />
+        </Suspense>
+      )}
 
       {logoutOpen && (
         <div
@@ -1538,25 +1572,33 @@ export function App() {
         </div>
       )}
 
-      <DriverDetailModal
-        driver={selectedDriver}
-        orders={orders}
-        isFavorite={Boolean(selectedDriver && favoriteDriverIds.includes(selectedDriver.id))}
-        onToggleFavorite={handleToggleFavoriteDriver}
-        onOrderNow={(type) => openCreateWithCheck(type)}
-        onClose={() => setSelectedDriver(null)}
-      />
+      {selectedDriver && (
+        <Suspense fallback={null}>
+          <DriverDetailModal
+            driver={selectedDriver}
+            orders={orders}
+            isFavorite={Boolean(selectedDriver && favoriteDriverIds.includes(selectedDriver.id))}
+            onToggleFavorite={handleToggleFavoriteDriver}
+            onOrderNow={(type) => openCreateWithCheck(type)}
+            onClose={() => setSelectedDriver(null)}
+          />
+        </Suspense>
+      )}
 
-      <WaRequiredModal
-        open={waGate.open}
-        initialPhone={profile.phone || ''}
-        context={waGate.context}
-        onSave={handleSaveWaPhone}
-        onClose={() => {
-          waGateActionRef.current = null;
-          setWaGate({ open: false, context: 'general' });
-        }}
-      />
+      {waGate.open && (
+        <Suspense fallback={null}>
+          <WaRequiredModal
+            open={waGate.open}
+            initialPhone={profile.phone || ''}
+            context={waGate.context}
+            onSave={handleSaveWaPhone}
+            onClose={() => {
+              waGateActionRef.current = null;
+              setWaGate({ open: false, context: 'general' });
+            }}
+          />
+        </Suspense>
+      )}
 
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
     </div>
