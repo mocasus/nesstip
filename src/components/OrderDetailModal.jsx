@@ -463,7 +463,11 @@ export function OrderDetailModal({
 
   const counterpartyId = isCustomer ? order.driver_id : order.customer_id;
   const counterparty = counterpartyId ? profiles.find((p) => p.id === counterpartyId) : null;
-  const waUrl = counterparty?.phone
+  const canViewCounterpartyWa =
+    Boolean(order.driver_id) &&
+    order.status !== 'open' &&
+    (isCustomer || isAssignedDriver || isAdmin);
+  const waUrl = canViewCounterpartyWa && counterparty?.phone
     ? buildWaUrl(
         counterparty.phone,
         `Halo ${counterparty.full_name || ''}, terkait order Nesstip (${order.pickup_detail} → ${order.dropoff_detail}).`
