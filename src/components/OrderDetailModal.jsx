@@ -50,6 +50,7 @@ import { GeoHelpNotice } from './GeoHelpNotice';
 import { MOTION_GRID_RIPPLE_3X3, MotionGrid, MotionGridCells } from './MotionGrid';
 import { UnnesMapPicker } from './UnnesMapPicker';
 import { VerificationBadges } from './VerificationBadges';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 function getQuickTemplates({ isCustomer, isJastip }) {
   if (isCustomer) {
@@ -935,9 +936,9 @@ export function OrderDetailModal({
                     href={waUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="anim-press inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-extrabold text-white hover:bg-emerald-700"
+                    className="anim-press inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#25D366] px-2.5 text-[11px] font-extrabold text-[#022638] hover:bg-[#20bd5a]"
                   >
-                    <Phone className="h-3 w-3" /> WA
+                    <WhatsAppIcon className="h-3.5 w-3.5" /> WA
                   </a>
                 )}
               </div>
@@ -1333,9 +1334,9 @@ export function OrderDetailModal({
                     href={waUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="anim-press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-700"
+                    className="anim-press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#25D366] px-3.5 text-xs font-extrabold text-[#022638] shadow-sm hover:bg-[#20bd5a]"
                   >
-                    <Phone className="h-3.5 w-3.5" /> WA
+                    <WhatsAppIcon className="h-4 w-4" /> WA
                   </a>
                 )}
               </div>
@@ -1759,18 +1760,18 @@ export function OrderDetailModal({
                     href={waUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="anim-press col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-extrabold text-white hover:bg-emerald-700"
+                    className="anim-press col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-3.5 text-xs font-extrabold text-[#022638] hover:bg-[#20bd5a]"
                   >
-                    <Phone className="h-3.5 w-3.5" /> Hubungi {isCustomer ? 'driver' : 'pemesan'} via WhatsApp
+                    <WhatsAppIcon className="h-4 w-4" /> Hubungi {isCustomer ? 'driver' : 'pemesan'} via WhatsApp
                   </a>
                 )}
                 {waUrl && (
                   <button
                     type="button"
                     onClick={() => setShowWaTemplates((v) => !v)}
-                    className="anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                    className="anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#25D366]/35 bg-[#f0fdf4] px-3 text-xs font-bold text-[#128C7E] hover:bg-[#25D366]/15"
                   >
-                    <MessageCircle className="h-3.5 w-3.5" />
+                    <WhatsAppIcon className="h-3.5 w-3.5 text-[#16A34A]" />
                     {showWaTemplates ? 'Tutup template WA' : 'Template WA'}
                   </button>
                 )}

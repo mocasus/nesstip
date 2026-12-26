@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, MessageCircle, ShieldCheck, X } from 'lucide-react';
+import { CheckCircle2, ShieldCheck, X } from 'lucide-react';
 import { formatWaLocal, isValidWaPhone, normalizeWaPhone } from '../data/unnes';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 const CONTEXT_COPY = {
   order: {
@@ -100,8 +101,8 @@ export function WaRequiredModal({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff6cf] px-2.5 py-0.5 text-[10px] font-extrabold text-[#755800]">
-              <MessageCircle className="h-3 w-3" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#25D366]/15 px-2.5 py-0.5 text-[10px] font-extrabold text-[#128C7E]">
+              <WhatsAppIcon className="h-3.5 w-3.5 text-[#16A34A]" />
               {copy.badge}
             </span>
             <h2 id="wa-required-title" className="text-lg font-extrabold leading-snug text-[#022638]">

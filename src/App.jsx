@@ -16,7 +16,7 @@ import { LandingView } from './components/LandingView';
 import { LegalPage } from './components/LegalPage';
 import { LobbyFeed } from './components/LobbyFeed';
 import { MenfessPanel } from './components/MenfessPanel';
-import { MOTION_GRID_PULSE_5X5, MotionGrid, MotionGridCells } from './components/MotionGrid';
+import { MOTION_GRID_RIPPLE_3X3, MotionGrid, MotionGridCells } from './components/MotionGrid';
 import { Navbar } from './components/Navbar';
 import { OrderDetailModal } from './components/OrderDetailModal';
 import { ProfilePanel } from './components/ProfilePanel';
@@ -25,6 +25,7 @@ import { ToastBanner } from './components/ToastBanner';
 import { UnnesMapPicker } from './components/UnnesMapPicker';
 import { VerificationBadges } from './components/VerificationBadges';
 import { WaRequiredModal } from './components/WaRequiredModal';
+import { WhatsAppIcon } from './components/WhatsAppIcon';
 import {
   DEFAULT_ZONES,
   fmtDateRelative,
@@ -831,46 +832,35 @@ export function App() {
 
   if (!authReady || !minLoadDone) {
     return (
-      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f8fafc] px-6">
-        <div
-          className="bg-grid-subtle pointer-events-none absolute inset-0 opacity-70 [mask-image:radial-gradient(ellipse_at_center,black_18%,transparent_68%)]"
-          aria-hidden="true"
-        />
-        <div className="anim-fade relative flex flex-col items-center gap-7 text-center">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#f8fafc] px-6">
+        <div className="anim-fade flex flex-col items-center gap-4 text-center">
           <MotionGrid
-            gridSize={[5, 5]}
-            frames={MOTION_GRID_PULSE_5X5}
-            duration={230}
-            className="gap-2"
+            gridSize={[3, 3]}
+            frames={MOTION_GRID_RIPPLE_3X3}
+            duration={210}
+            className="gap-1.5"
             aria-label="Memuat Nesstip"
             role="status"
           >
             <MotionGridCells
-              className="size-3 rounded-[4px] bg-[#0a3566]/10"
+              className="size-2.5 rounded-full bg-[#0a3566]/15"
               getCellClassName={({ col, row, active }) => {
                 if (!active) return '';
-                if (col === 2 && row === 2) {
-                  return 'bg-[#f7ca14] shadow-[0_0_14px_rgba(247,202,20,0.55)]';
-                }
+                if (col === 1 && row === 1) return 'bg-[#f7ca14]';
                 return 'bg-[#0a3566]';
               }}
             />
           </MotionGrid>
 
-          <div className="flex flex-col items-center gap-1.5">
-            <div className="flex items-center gap-2">
-              <img
-                src="/logo-unnes-emblem.png"
-                alt="Logo UNNES"
-                className="h-6 w-6 object-contain"
-              />
-              <span className="text-lg font-extrabold tracking-[-0.03em] text-[#022638]">
-                Nesstip
-              </span>
-            </div>
-            <p className="text-[11px] font-medium tracking-wide text-slate-400">
-              Memuat layanan kampus…
-            </p>
+          <div className="flex items-center gap-1.5">
+            <img
+              src="/logo-unnes-emblem.png"
+              alt="Logo UNNES"
+              className="h-5 w-5 object-contain"
+            />
+            <span className="text-sm font-extrabold tracking-[-0.025em] text-[#022638]">
+              Nesstip
+            </span>
           </div>
         </div>
       </div>
@@ -894,7 +884,7 @@ export function App() {
   const activeOrder = myOrders.find((o) => o.status !== 'completed' && o.status !== 'cancelled') || null;
 
   return (
-    <div className="min-h-screen bg-[#f5f7fa] pb-24 md:pb-12">
+    <div className="min-h-screen bg-[#f5f7fa] pb-24 lg:pb-12">
       <Navbar
         profile={profile}
         activeTab={activeTab}
@@ -905,11 +895,12 @@ export function App() {
         onlineCount={onlineCount}
       />
 
-      <main className={`mx-auto px-4 pt-5 ${activeTab === 'admin' ? 'max-w-7xl' : 'max-w-6xl'}`}>
+      <main className="lg:pl-64">
+        <div className={`mx-auto px-4 pt-5 sm:px-6 ${activeTab === 'admin' ? 'max-w-7xl' : 'max-w-6xl'}`}>
         {!hasValidWaPhone(profile) && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-[#fff9db] px-4 py-3 text-xs font-semibold text-[#6b5000]">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#25D366]/35 bg-[#f0fdf4] px-4 py-3 text-xs font-semibold text-[#14532d]">
             <div className="flex min-w-0 items-center gap-2">
-              <MessageCircle className="h-4 w-4 shrink-0 text-[#b78900]" />
+              <WhatsAppIcon className="h-4 w-4 shrink-0 text-[#25D366]" />
               <span>
                 <strong>Wajib isi No. WhatsApp dulu</strong> sebelum memesan atau mengambil order sebagai driver.
               </span>
@@ -1303,6 +1294,7 @@ export function App() {
             onToast={showToast}
           />
         )}
+        </div>
       </main>
 
       <CreateOrderModal

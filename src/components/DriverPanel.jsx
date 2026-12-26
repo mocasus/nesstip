@@ -1,11 +1,40 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, BarChart3, Bell, BellOff, Bike, BookOpen, CalendarClock, CheckCircle2, ChevronDown, Clock, MapPin, MessageCircle, Power, ShoppingBag } from 'lucide-react';
-import { fmtDateRelative, fmtRp, fmtSchedule, formatDisplayName, hasValidWaPhone, ORDER_STATUS_META, playOrderChime } from '../data/unnes';
+import {
+  AlertTriangle,
+  BarChart3,
+  Bell,
+  BellOff,
+  Bike,
+  BookOpen,
+  CalendarClock,
+  CheckCircle2,
+  ChevronDown,
+  Clock,
+  MapPin,
+  Power,
+  ShoppingBag
+} from 'lucide-react';
+import {
+  fmtDateRelative,
+  fmtRp,
+  fmtSchedule,
+  formatDisplayName,
+  hasValidWaPhone,
+  ORDER_STATUS_META,
+  playOrderChime
+} from '../data/unnes';
 import { formatCooldownMmSs, isOrderExpired } from '../lib/nesstipApi';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { PushToggleButton } from './PushToggleButton';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 const TAKEN_NOTICE_TTL_MS = 15 * 60 * 1000;
+
+function formatCompactRp(v) {
+  const n = Number(v) || 0;
+  if (n >= 1000) return `${Math.round(n / 1000)}k`;
+  return n > 0 ? String(n) : '';
+}
 
 export function DriverPanel({
   profile,
@@ -34,7 +63,15 @@ export function DriverPanel({
     return () => clearInterval(t);
   }, []);
 
-  // Merge orders in state that were taken by other drivers with persisted 15-min notices
+  const openOrders = orders.filter(
+    (o) =>
+      o.status === 'open' &&
+      !isOrderExpired(o, nowTick) &&
+      o.customer_id !== profile.id &&
+      (filter === 'all' || o.service_type === filter)
+  );
+
+  // Merge orders in state taken by other drivers with persisted 15-min notices
   const takenByOthers = (() => {
     const byId = new Map();
     for (const o of orders) {
@@ -73,20 +110,13 @@ export function DriverPanel({
     return [...byId.values()].sort((a, b) => b.taken_at - a.taken_at);
   })();
 
-  const openOrders = orders.filter(
-    (o) =>
-      o.status === 'open' &&
-      !isOrderExpired(o) &&
-      o.customer_id !== profile.id &&
-      (filter === 'all' || o.service_type === filter)
-  );
   const myJobs = orders.filter(
     (o) => o.driver_id === profile.id && o.status !== 'completed' && o.status !== 'cancelled'
   );
   const myDone = orders.filter((o) => o.driver_id === profile.id && o.status === 'completed');
   const earnings = myDone.reduce((sum, o) => sum + (Number(o.service_fee) || 0), 0);
 
-  // Real 7-day earnings breakdown & peak hour computed from completed orders
+  // Real 7-day earnings breakdown & peak hour
   const weeklyStats = (() => {
     const days = [];
     const now = new Date();
@@ -97,7 +127,8 @@ export function DriverPanel({
         key,
         label: i === 0 ? 'Hari ini' : d.toLocaleDateString('id-ID', { weekday: 'short' }).replace('.', ''),
         amount: 0,
-        count: 0
+        count: 0,
+        isToday: i === 0
       });
     }
     const hourBuckets = {};
@@ -129,6 +160,7 @@ export function DriverPanel({
     const maxAmount = Math.max(1000, ...days.map((d) => d.amount));
     return { days, totalWeek, countWeek, maxAmount, peakHour };
   })();
+
   const [guideOpen, setGuideOpen] = useState(() => {
     try {
       const saved = localStorage.getItem('nesstip_driver_guide');
@@ -153,11 +185,12 @@ export function DriverPanel({
   };
 
   return (
-    <div className="anim-dialog space-y-6">
+    <div className="anim-dialog space-y-5">
+      {/* WA Missing Warning */}
       {!hasWa && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-[#fff9db] px-4 py-3 text-xs font-semibold text-[#6b5000]">
-          <div className="flex items-start gap-2">
-            <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#b78900]" />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#25D366]/35 bg-[#f0fdf4] px-4 py-3 text-xs font-semibold text-[#14532d]">
+          <div className="flex items-start gap-2.5">
+            <WhatsAppIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#25D366]" />
             <div>
               <strong>Lengkapi No. WhatsApp dulu untuk jadi driver aktif.</strong>{' '}
               Kamu baru bisa mengambil order atau mengubah status ke Online setelah nomor WA tersimpan.
@@ -174,6 +207,7 @@ export function DriverPanel({
           )}
         </div>
       )}
+
       {penaltyLeftMs > 0 && (
         <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-[#fff9db] px-4 py-3 text-xs font-semibold text-[#6b5000]">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
@@ -183,61 +217,46 @@ export function DriverPanel({
           </div>
         </div>
       )}
-      {/* Driver Online / Offline Status Toggle */}
-      <div
-        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${
+
+      {/* Cockpit Status Header Card */}
+      <section
+        className={`surface-card relative overflow-hidden rounded-3xl border p-5 transition-colors ${
           isOnline
-            ? 'border-emerald-200 bg-emerald-50/70'
-            : 'border-slate-200 bg-white'
+            ? 'border-emerald-200 bg-[linear-gradient(135deg,#ffffff_0%,#f0fdf4_100%)]'
+            : 'border-slate-200/80 bg-white'
         }`}
       >
-        <div className="flex items-center gap-3">
-          <span className={`relative flex h-3 w-3 shrink-0`}>
-            {isOnline && (
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            )}
-            <span className={`relative inline-flex h-3 w-3 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-          </span>
-          <div>
-            <div className="text-sm font-extrabold text-[#022638]">
-              {isOnline ? 'Online · Siap terima order' : 'Offline · Sedang istirahat'}
-            </div>
-            <p className="text-[11px] text-slate-600">
-              {isOnline
-                ? 'Profilmu tampil sebagai driver aktif di beranda.'
-                : 'Aktifkan kembali kapan saja saat siap mengambil order.'}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {onCreateOrder && (
-            <button
-              type="button"
-              onClick={() => onCreateOrder('anjem')}
-              className="anim-press inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#f7ca14] px-3.5 text-xs font-extrabold text-[#022638] hover:bg-[#f8ce31]"
-            >
-              <ShoppingBag className="h-3.5 w-3.5" /> Pesan juga
-            </button>
-          )}
-          {onToggleSound && (
-            <button
-              type="button"
-              onClick={() => {
-                const next = !soundEnabled;
-                onToggleSound(next);
-                if (next) playOrderChime();
-              }}
-              className={`anim-press inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${
-                soundEnabled
-                  ? 'border-[#0a3566]/25 bg-white text-[#0a3566]'
-                  : 'border-slate-200 bg-white text-slate-500'
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3.5">
+            <div
+              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-sm ${
+                isOnline ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'
               }`}
             >
-              {soundEnabled ? <Bell className="h-3.5 w-3.5 text-[#0a3566]" /> : <BellOff className="h-3.5 w-3.5" />}
-              <span>{soundEnabled ? 'Bunyi ON' : 'Bunyi OFF'}</span>
-            </button>
-          )}
-          <PushToggleButton userId={profile.id} compact onToast={onToast} />
+              <Bike className="h-6 w-6" />
+            </div>
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-extrabold tracking-tight text-[#022638] sm:text-lg">
+                  {isOnline ? 'Siap Terima Order' : 'Sedang Offline'}
+                </h2>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
+                    isOnline ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                  {isOnline ? 'Online' : 'Istirahat'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">
+                {isOnline
+                  ? 'Notifikasi order baru aktif & profilmu tampil di beranda.'
+                  : 'Aktifkan Online kapan saja saat siap mengambil order anjem/jastip.'}
+              </p>
+            </div>
+          </div>
+
           <button
             type="button"
             disabled={toggling || !onToggleOnline}
@@ -249,76 +268,81 @@ export function DriverPanel({
                 setToggling(false);
               }
             }}
-            className={`anim-press inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold disabled:opacity-60 ${
+            className={`anim-press inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl px-5 text-xs font-extrabold shadow-xs disabled:opacity-60 ${
               isOnline
-                ? 'border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100'
+                ? 'border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50'
                 : 'bg-[#0a3566] text-[#f7ca14] hover:bg-[#022638]'
             }`}
           >
-            <Power className="h-3.5 w-3.5" />
-            {isOnline ? 'Set Offline' : 'Set Online'}
+            <Power className="h-4 w-4" />
+            <span>{isOnline ? 'Ubah ke Offline' : 'Aktifkan Online'}</span>
           </button>
         </div>
-      </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-bold text-slate-500">Order terbuka</p>
-          <p className="num mt-1 text-2xl font-extrabold text-[#d4a400]">{openOrders.length}</p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-bold text-slate-500">Sedang dikerjakan</p>
-          <p className="num mt-1 text-2xl font-extrabold text-[#0a3566]">{myJobs.length}</p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-bold text-slate-500">Total jasa ({myDone.length})</p>
-          <p className="num mt-1 text-2xl font-extrabold text-[#022638]">{fmtRp(earnings)}</p>
-        </div>
-      </div>
-
-      {/* Real 7-day Earnings & Peak Hour Recap */}
-      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-extrabold text-[#022638]">
-            <BarChart3 className="h-4 w-4 text-[#0a3566]" />
-            <span>Rekap pendapatan 7 hari</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-            <span className="num rounded-full bg-[#e9eff6] px-2.5 py-0.5 text-[#0a3566]">
-              {weeklyStats.countWeek} order · {fmtRp(weeklyStats.totalWeek)}
-            </span>
-            {weeklyStats.peakHour !== null && (
-              <span className="rounded-full bg-[#fff6cf] px-2.5 py-0.5 text-[#755800]">
-                Ramai ±{String(weeklyStats.peakHour).padStart(2, '0')}:00
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="grid h-24 grid-cols-7 items-end gap-2 pt-2">
-          {weeklyStats.days.map((d) => {
-            const pct = d.amount > 0 ? Math.max(12, Math.round((d.amount / weeklyStats.maxAmount) * 100)) : 4;
-            return (
-              <div
-                key={d.key}
-                title={`${d.label}: ${d.count} order (${fmtRp(d.amount)})`}
-                className="flex h-full flex-col items-center justify-end gap-1.5"
-              >
-                <div
-                  className={`w-full max-w-[34px] rounded-t-lg transition-all ${
-                    d.amount > 0 ? 'bg-[#0a3566]' : 'bg-slate-100'
-                  }`}
-                  style={{ height: `${pct}%` }}
-                />
-                <span className="truncate text-[10px] font-semibold text-slate-500">{d.label}</span>
-              </div>
-            );
-          })}
+        {/* Compact Utility Row */}
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3.5">
+          {onToggleSound && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !soundEnabled;
+                onToggleSound(next);
+                if (next) playOrderChime();
+              }}
+              className={`anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${
+                soundEnabled
+                  ? 'border-[#0a3566]/20 bg-white text-[#0a3566]'
+                  : 'border-slate-200 bg-slate-50 text-slate-500'
+              }`}
+            >
+              {soundEnabled ? <Bell className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
+              <span>{soundEnabled ? 'Suara Aktif' : 'Suara Mati'}</span>
+            </button>
+          )}
+          <PushToggleButton userId={profile.id} compact onToast={onToast} />
+          {onCreateOrder && (
+            <button
+              type="button"
+              onClick={() => onCreateOrder('anjem')}
+              className="anim-press ml-auto inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#f7ca14] px-3.5 text-xs font-extrabold text-[#022638] hover:bg-[#f8ce31]"
+            >
+              <ShoppingBag className="h-3.5 w-3.5" /> Pesan juga
+            </button>
+          )}
         </div>
       </section>
 
+      {/* Crisp KPI Row */}
+      <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+        <div className="surface-card rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-4">
+          <p className="text-[11px] font-semibold text-slate-500">Terbuka</p>
+          <p className="num mt-1 text-2xl font-extrabold tracking-tight text-[#b78900]">{openOrders.length}</p>
+        </div>
+        <div className="surface-card rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-4">
+          <p className="text-[11px] font-semibold text-slate-500">Aktif</p>
+          <p className="num mt-1 text-2xl font-extrabold tracking-tight text-[#0a3566]">{myJobs.length}</p>
+        </div>
+        <div className="surface-card rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-4">
+          <div className="flex items-center justify-between gap-1">
+            <p className="truncate text-[11px] font-semibold text-slate-500">Total Jasa</p>
+            <span className="num hidden rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 sm:inline">
+              {myDone.length} selesai
+            </span>
+          </div>
+          <p className="num mt-1 truncate text-lg font-extrabold tracking-tight text-[#022638] sm:text-2xl">
+            {fmtRp(earnings)}
+          </p>
+        </div>
+      </div>
+
+      {/* Active Jobs (highlighted right above Order Board) */}
       {myJobs.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-base font-extrabold text-[#022638]">Order aktif kamu</h2>
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-extrabold tracking-tight text-[#022638] sm:text-base">
+              Order aktif kamu ({myJobs.length})
+            </h2>
+          </div>
           <div className="grid gap-3 md:grid-cols-2">
             {myJobs.map((o) => {
               const st = ORDER_STATUS_META[o.status] || ORDER_STATUS_META.accepted;
@@ -327,19 +351,38 @@ export function DriverPanel({
                   key={o.id}
                   type="button"
                   onClick={() => onSelectOrder(o)}
-                  className="card-hover w-full min-w-0 overflow-hidden rounded-2xl border border-[#0a3566]/30 bg-white p-4 text-left"
+                  className="surface-card card-hover flex w-full min-w-0 flex-col gap-3 overflow-hidden rounded-2xl border border-l-4 border-[#0a3566]/20 border-l-[#0a3566] bg-white p-4 text-left"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex min-w-0 items-center gap-1 text-xs font-bold text-[#0a3566]">
-                      {o.service_type === 'jastip' ? <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-[#d4a400]" /> : <Bike className="h-3.5 w-3.5 shrink-0" />}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-extrabold text-[#0a3566]">
+                      {o.service_type === 'jastip' ? (
+                        <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-[#d4a400]" />
+                      ) : (
+                        <Bike className="h-3.5 w-3.5 shrink-0" />
+                      )}
                       <span className="truncate">{o.service_type === 'jastip' ? 'Jastip' : 'Anjem'} · {o.customer_name}</span>
                     </span>
                     <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${st.color}`}>
                       {st.short}
                     </span>
                   </div>
-                  <p className="mt-2 break-words text-sm font-extrabold text-[#022638]">{o.pickup_detail} → {o.dropoff_detail}</p>
-                  <p className="num mt-1 text-xs font-bold text-[#0a3566]">{fmtRp(o.total_price)}</p>
+
+                  <div className="relative pl-5 text-xs">
+                    <span className="absolute bottom-2 left-[5px] top-2.5 border-l border-dashed border-slate-300" aria-hidden="true" />
+                    <div className="relative pb-1">
+                      <span className="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full bg-[#0a3566] ring-2 ring-white" aria-hidden="true" />
+                      <p className="truncate font-extrabold text-[#022638]">{o.pickup_detail}</p>
+                    </div>
+                    <div className="relative">
+                      <span className="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full bg-[#f7ca14] ring-2 ring-white" aria-hidden="true" />
+                      <p className="truncate font-bold text-slate-600">{o.dropoff_detail}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
+                    <span className="font-semibold text-[#0a3566]">Ketuk untuk kelola / chat →</span>
+                    <strong className="num text-sm font-extrabold text-[#022638]">{fmtRp(o.total_price)}</strong>
+                  </div>
                 </button>
               );
             })}
@@ -347,43 +390,11 @@ export function DriverPanel({
         </section>
       )}
 
+      {/* Order Board Section */}
       <section className="space-y-3">
-        {/* Collapsible Driver Tutorial */}
-        <div className="overflow-hidden rounded-2xl border border-[#0a3566]/15 bg-white">
-          <button
-            type="button"
-            onClick={toggleGuide}
-            className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-extrabold text-[#0a3566] hover:bg-[#f8fafc]"
-          >
-            <span className="inline-flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-[#d4a400]" />
-              Cara cepat mengambil orderan
-            </span>
-            <ChevronDown className={`h-4 w-4 transition-transform ${guideOpen ? 'rotate-180' : ''}`} />
-          </button>
-          {guideOpen && (
-            <div className="grid gap-2.5 border-t border-slate-100 bg-[#f8fafc] p-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
-              {[
-                { n: '1', title: 'Set Online & Bunyi ON', desc: 'Aktifkan status Online agar muncul di beranda & dapat notif saat ada order masuk.' },
-                { n: '2', title: 'Cek Rute & Detail', desc: 'Lihat titik jemput/beli, tujuan, dan catatan. Klik Detail kalau mau cek peta dulu.' },
-                { n: '3', title: 'Klik Ambil Cepat', desc: 'Order langsung terkunci untukmu. Kalau kalah cepat, notif akan muncul otomatis.' },
-                { n: '4', title: 'Antar & Update Status', desc: 'Chat/WA pemesan, geser Otw → Jalan → Selesai. Jastip: isi total belanja akhir agar QRIS pas.' }
-              ].map((step) => (
-                <div key={step.n} className="space-y-1 rounded-xl border border-slate-200 bg-white p-3">
-                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#0a3566] text-[10px] font-extrabold text-[#f7ca14]">
-                    {step.n}
-                  </span>
-                  <div className="font-extrabold text-[#022638]">{step.title}</div>
-                  <p className="text-[11px] leading-relaxed text-slate-600">{step.desc}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-extrabold text-[#022638]">Order board UNNES</h2>
-          <div className="inline-flex rounded-xl bg-[#e9eff6] p-1">
+          <h2 className="text-base font-extrabold tracking-tight text-[#022638]">Order board UNNES</h2>
+          <div className="inline-flex rounded-xl border border-slate-200/80 bg-white p-1">
             {[
               { id: 'all', label: 'Semua' },
               { id: 'anjem', label: 'Anjem' },
@@ -393,7 +404,9 @@ export function DriverPanel({
                 key={tab.id}
                 type="button"
                 onClick={() => setFilter(tab.id)}
-                className={`anim-press rounded-lg px-3 py-1 text-xs font-bold ${filter === tab.id ? 'bg-[#0a3566] text-white' : 'text-[#0a3566]'}`}
+                className={`anim-press rounded-lg px-3 py-1 text-xs font-bold transition-colors ${
+                  filter === tab.id ? 'bg-[#0a3566] text-white' : 'text-slate-600 hover:text-[#0a3566]'
+                }`}
               >
                 {tab.label}
               </button>
@@ -402,78 +415,119 @@ export function DriverPanel({
         </div>
 
         {openOrders.length === 0 && takenByOthers.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
             <CheckCircle2 className="mx-auto mb-2 h-7 w-7 text-slate-300" />
-            Belum ada order terbuka saat ini.
+            Belum ada order terbuka saat ini. Pastikan status <strong>Online</strong> agar langsung dapat notif.
           </div>
         ) : (
           <div className="space-y-4">
             {openOrders.length > 0 && (
               <div className="grid gap-3 md:grid-cols-2">
                 {openOrders.map((o) => (
-              <div key={o.id} className="card-hover flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4">
-                <div className="min-w-0 space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#e9eff6] px-2.5 py-0.5 text-[11px] font-bold text-[#0a3566]">
-                      {o.service_type === 'jastip' ? <ShoppingBag className="h-3 w-3 text-[#d4a400]" /> : <Bike className="h-3 w-3" />}
-                      {o.service_type === 'jastip' ? 'Jastip' : 'Anjem'}
-                    </span>
-                    <span className="text-[11px] text-slate-400">{fmtDateRelative(o.created_at)}</span>
-                  </div>
-                  <p className="break-words text-sm font-extrabold text-[#022638]">{o.pickup_detail} → {o.dropoff_detail}</p>
-                  {o.scheduled_at && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#fff6cf] px-2.5 py-0.5 text-[10px] font-extrabold text-[#755800]">
-                      <CalendarClock className="h-3 w-3" />
-                      Jadwal: {fmtSchedule(o.scheduled_at)}
-                    </span>
-                  )}
-                  <p className="inline-flex max-w-full items-center gap-1 text-xs text-slate-500">
-                    <MapPin className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{o.customer_name}{o.distance_km > 0 ? ` · ${o.distance_km} km` : ''}</span>
-                  </p>
-                  {o.item_notes && <p className="line-clamp-2 break-words rounded-xl bg-[#f5f7fa] px-2.5 py-1.5 text-xs text-[#333333]">{o.item_notes}</p>}
-                </div>
+                  <div
+                    key={o.id}
+                    className="surface-card card-hover flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4"
+                  >
+                    <div className="min-w-0 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                              o.service_type === 'jastip'
+                                ? 'bg-[#fff6cf] text-[#755800]'
+                                : 'bg-[#eef3f8] text-[#0a3566]'
+                            }`}
+                          >
+                            {o.service_type === 'jastip' ? <ShoppingBag className="h-3 w-3" /> : <Bike className="h-3 w-3" />}
+                            {o.service_type === 'jastip' ? 'Jastip' : 'Anjem'}
+                          </span>
+                          {o.distance_km > 0 && (
+                            <span className="num rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                              {o.distance_km} km
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-slate-400">{fmtDateRelative(o.created_at)}</span>
+                      </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                  <div className="min-w-0">
-                    <div className="text-[10px] font-bold text-slate-400">Acuan jasa / total</div>
-                    <div className="num text-sm font-extrabold text-[#0a3566]">{fmtRp(o.service_fee)} <span className="text-xs font-medium text-slate-400">/ {fmtRp(o.total_price)}</span></div>
+                      {/* Route A -> B Timeline */}
+                      <div className="relative pl-5 text-xs">
+                        <span className="absolute bottom-2 left-[5px] top-2.5 border-l border-dashed border-slate-300" aria-hidden="true" />
+                        <div className="relative pb-1.5">
+                          <span className="absolute -left-5 top-0.5 flex h-3 w-3 items-center justify-center rounded-full bg-[#0a3566] text-[7px] font-extrabold text-[#f7ca14] ring-2 ring-white" aria-hidden="true">A</span>
+                          <p className="break-words text-sm font-extrabold leading-snug text-[#022638]">{o.pickup_detail}</p>
+                        </div>
+                        <div className="relative">
+                          <span className="absolute -left-5 top-0.5 flex h-3 w-3 items-center justify-center rounded-full bg-[#f7ca14] text-[7px] font-extrabold text-[#022638] ring-2 ring-white" aria-hidden="true">B</span>
+                          <p className="break-words text-sm font-bold leading-snug text-slate-700">{o.dropoff_detail}</p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                        <span className="inline-flex max-w-full items-center gap-1">
+                          <MapPin className="h-3 w-3 shrink-0 text-[#0a3566]" />
+                          <span className="truncate font-semibold text-slate-700">{o.customer_name}</span>
+                        </span>
+                        {o.scheduled_at && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#fff6cf] px-2 py-0.5 text-[10px] font-extrabold text-[#755800]">
+                            <CalendarClock className="h-3 w-3" />
+                            {fmtSchedule(o.scheduled_at)}
+                          </span>
+                        )}
+                      </div>
+
+                      {o.item_notes && (
+                        <p className="line-clamp-2 break-words rounded-xl bg-[#f8fafc] px-3 py-2 text-xs text-slate-600">
+                          {o.item_notes}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                          Acuan jasa
+                        </div>
+                        <div className="num text-base font-extrabold leading-tight text-[#0a3566]">
+                          ~{fmtRp(o.service_fee)}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onSelectOrder(o)}
+                          className="anim-press h-10 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        >
+                          Detail
+                        </button>
+                        <button
+                          type="button"
+                          disabled={acceptBusyId === o.id || penaltyLeftMs > 0}
+                          onClick={() => {
+                            if (!hasWa) {
+                              onRequireWa?.('driver', () => setConfirmTakeOrder(o));
+                              return;
+                            }
+                            setConfirmTakeOrder(o);
+                          }}
+                          className="anim-press h-10 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:cursor-not-allowed disabled:opacity-55"
+                        >
+                          {acceptBusyId === o.id
+                            ? 'Mengambil...'
+                            : penaltyLeftMs > 0
+                              ? `Jeda ${formatCooldownMmSs(penaltyLeftMs)}`
+                              : !hasWa
+                                ? 'Isi WA & Ambil'
+                                : 'Ambil'}
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex shrink-0 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => onSelectOrder(o)}
-                      className="anim-press h-9 rounded-xl border border-slate-200 px-3 text-xs font-bold text-[#333333] hover:bg-slate-50"
-                    >
-                      Detail
-                    </button>
-                    <button
-                      type="button"
-                      disabled={acceptBusyId === o.id || penaltyLeftMs > 0}
-                      onClick={() => {
-                        if (!hasWa) {
-                          onRequireWa?.('driver', () => setConfirmTakeOrder(o));
-                          return;
-                        }
-                        setConfirmTakeOrder(o);
-                      }}
-                      className="anim-press h-9 rounded-xl bg-[#0a3566] px-3.5 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:cursor-not-allowed disabled:opacity-55"
-                    >
-                      {acceptBusyId === o.id
-                        ? 'Mengambil...'
-                        : penaltyLeftMs > 0
-                          ? `Jeda ${formatCooldownMmSs(penaltyLeftMs)}`
-                          : !hasWa
-                            ? 'Isi WA & Ambil'
-                            : 'Ambil'}
-                    </button>
-                  </div>
-                </div>
-              </div>
                 ))}
               </div>
             )}
 
+            {/* 15-Minute Recently Taken by Other Drivers Notice */}
             {takenByOthers.length > 0 && (
               <div className="space-y-2.5 rounded-2xl border border-amber-200/80 bg-[#fffdf5] p-3.5 sm:p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -529,12 +583,94 @@ export function DriverPanel({
         )}
       </section>
 
+      {/* 7-Day Earnings Chart */}
+      <section className="surface-card space-y-3 rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-extrabold text-[#022638]">
+            <BarChart3 className="h-4 w-4 text-[#0a3566]" />
+            <span>Rekap 7 hari terakhir</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+            <span className="num rounded-full bg-[#eef3f8] px-2.5 py-0.5 text-[#0a3566]">
+              {weeklyStats.countWeek} order · {fmtRp(weeklyStats.totalWeek)}
+            </span>
+            {weeklyStats.peakHour !== null && (
+              <span className="rounded-full bg-[#fff6cf] px-2.5 py-0.5 text-[#755800]">
+                Ramai ±{String(weeklyStats.peakHour).padStart(2, '0')}:00
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="grid h-28 grid-cols-7 items-end gap-2 pt-4">
+          {weeklyStats.days.map((d) => {
+            const pct = d.amount > 0 ? Math.max(16, Math.round((d.amount / weeklyStats.maxAmount) * 100)) : 6;
+            return (
+              <div
+                key={d.key}
+                title={`${d.label}: ${d.count} order (${fmtRp(d.amount)})`}
+                className="flex h-full flex-col items-center justify-end gap-1"
+              >
+                <span className="num h-3 text-[9px] font-bold text-slate-500">
+                  {formatCompactRp(d.amount)}
+                </span>
+                <div
+                  className={`w-full max-w-[36px] rounded-t-xl transition-all ${
+                    d.amount > 0
+                      ? d.isToday
+                        ? 'bg-[#f7ca14]'
+                        : 'bg-[#0a3566]'
+                      : 'bg-slate-100'
+                  }`}
+                  style={{ height: `${pct}%` }}
+                />
+                <span className={`truncate text-[10px] ${d.isToday ? 'font-extrabold text-[#022638]' : 'font-semibold text-slate-500'}`}>
+                  {d.label}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Collapsible Driver Guide */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
+        <button
+          type="button"
+          onClick={toggleGuide}
+          className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-extrabold text-[#0a3566] hover:bg-[#f8fafc]"
+        >
+          <span className="inline-flex items-center gap-2">
+            <BookOpen className="h-4 w-4 text-[#d4a400]" />
+            Panduan cepat mengambil orderan
+          </span>
+          <ChevronDown className={`h-4 w-4 transition-transform ${guideOpen ? 'rotate-180' : ''}`} />
+        </button>
+        {guideOpen && (
+          <div className="grid gap-2.5 border-t border-slate-100 bg-[#f8fafc] p-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { n: '1', title: 'Set Online & Suara', desc: 'Aktifkan Online agar muncul di beranda & terima notif order masuk.' },
+              { n: '2', title: 'Cek Rute & Detail', desc: 'Lihat titik A → B, jarak, dan catatan sebelum mengambil.' },
+              { n: '3', title: 'Tekan Ambil', desc: 'Order langsung terkunci untukmu & tombol WA pemesan terbuka.' },
+              { n: '4', title: 'Antar & Selesai', desc: 'Geser Otw → Jalan → Selesai. Jastip: isi total belanja akhir di tab Bayar.' }
+            ].map((step) => (
+              <div key={step.n} className="space-y-1 rounded-xl border border-slate-200/80 bg-white p-3">
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#0a3566] text-[10px] font-extrabold text-[#f7ca14]">
+                  {step.n}
+                </span>
+                <div className="font-extrabold text-[#022638]">{step.title}</div>
+                <p className="text-[11px] leading-relaxed text-slate-600">{step.desc}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       <ActionConfirmDialog
         open={Boolean(confirmTakeOrder)}
         title="Ambil pesanan ini?"
         description={
           confirmTakeOrder
-            ? `${confirmTakeOrder.pickup_detail} → ${confirmTakeOrder.dropoff_detail} (${fmtRp(confirmTakeOrder.service_fee)})`
+            ? `${confirmTakeOrder.pickup_detail} → ${confirmTakeOrder.dropoff_detail} (~${fmtRp(confirmTakeOrder.service_fee)})`
             : ''
         }
         confirmLabel="Ya, ambil order"

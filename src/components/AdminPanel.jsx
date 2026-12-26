@@ -55,6 +55,7 @@ import { supabase } from '../lib/supabase';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { formatMenfessForWa } from './MenfessPanel';
 import { VerificationBadges } from './VerificationBadges';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 export function AdminPanel({
   profile,
@@ -451,7 +452,7 @@ export function AdminPanel({
                               rel="noreferrer"
                               className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-600 px-2.5 text-[10px] font-bold text-white"
                             >
-                              <Phone className="h-3 w-3" /> WA
+                              <WhatsAppIcon className="h-3 w-3" /> WA
                             </a>
                           )}
                         </div>
@@ -1010,7 +1011,7 @@ export function AdminPanel({
                             rel="noreferrer"
                             className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-50 px-2 text-[10px] font-bold text-emerald-700"
                           >
-                            <Phone className="h-3 w-3" /> WA
+                            <WhatsAppIcon className="h-3 w-3" /> WA
                           </a>
                         )}
                       </div>
@@ -1029,7 +1030,7 @@ export function AdminPanel({
                             rel="noreferrer"
                             className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-600 px-2 text-[10px] font-bold text-white"
                           >
-                            <Phone className="h-3 w-3" /> WA
+                            <WhatsAppIcon className="h-3 w-3" /> WA
                           </a>
                         )}
                       </div>
@@ -1192,7 +1193,7 @@ export function AdminPanel({
                             rel="noreferrer"
                             className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 font-bold text-white"
                           >
-                            <Phone className="h-3 w-3" /> WA
+                            <WhatsAppIcon className="h-3 w-3" /> WA
                           </a>
                         )}
                       </div>
