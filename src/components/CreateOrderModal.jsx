@@ -243,7 +243,7 @@ export function CreateOrderModal({
     }
   };
 
-  const handleUseCurrentFor = async (target) => {
+  const handleUseCurrentFor = async (target, { silentNotice = false } = {}) => {
     setLastGpsTarget(target);
     setGeoInfo(null);
     setGpsBusy(true);
@@ -259,19 +259,21 @@ export function CreateOrderModal({
         setDropoffText(point.label);
         setDropoff(point);
         setGeocodedDropoff(point);
-        onToast?.('Tujuan diisi ke lokasi terkinimu.', 'success');
+        if (!silentNotice) onToast?.('Tujuan diisi ke lokasi terkinimu.', 'success');
       } else {
         setPickupPlaces((prev) => prev.map((p, i) => (i === 0 ? point.label : p)));
         setPickup(point);
         setGeocodedPickup(point);
-        onToast?.('Titik jemput diisi ke lokasi terkinimu.', 'success');
+        if (!silentNotice) onToast?.('Titik jemput diisi ke lokasi terkinimu.', 'success');
       }
+      return { ok: true, point };
     } catch (err) {
       setGeoInfo(err?.geoInfo || {
         code: 'denied',
         title: 'Izin lokasi diblokir',
         message: 'Ketuk ikon gembok / setelan di browser → Lokasi → Izinkan, lalu coba lagi.'
       });
+      return { ok: false, point: null };
     } finally {
       setGpsBusy(false);
     }
@@ -424,24 +426,44 @@ export function CreateOrderModal({
               <button
                 key={tpl.id}
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   setServiceType(tpl.service_type);
-                  setPickupPlaces([tpl.pickup]);
                   setDropoffText(tpl.dropoff);
                   const matchZone = zoneList.find((z) => z.id === tpl.zone_id);
                   if (matchZone) setZoneId(matchZone.id);
-                  const pSpot = UNNES_SPOTS.find((s) => s.label === tpl.pickup);
                   const dSpot = UNNES_SPOTS.find((s) => s.label === tpl.dropoff);
-                  if (pSpot) {
-                    setPickup(pSpot);
-                    setGeocodedPickup(pSpot);
-                  }
                   if (dSpot) {
                     setDropoff(dSpot);
                     setGeocodedDropoff(dSpot);
                   }
-                  setMode('manual');
                   setError('');
+
+                  if (tpl.useCurrentPickup) {
+                    const alreadyGps =
+                      geocodedPickup?.area === 'GPS' || pickup?.area === 'GPS';
+                    const hasCustomPickup = Boolean((pickupPlaces[0] || '').trim());
+                    if (!alreadyGps && !hasCustomPickup) {
+                      onToast?.('Mendeteksi lokasi jemput terkini (GPS)...', 'info');
+                      const res = await handleUseCurrentFor('pickup', { silentNotice: true });
+                      if (res.ok) {
+                        onToast?.(`Tujuan ${tpl.dropoff} · Jemput di lokasi terkinimu.`, 'success');
+                      } else {
+                        onToast?.('Gagal akses GPS — isi titik jemput manual atau izinkan lokasi.', 'warning');
+                      }
+                    } else if (!alreadyGps && hasCustomPickup) {
+                      onToast?.(`Tujuan diisi: ${tpl.dropoff}. Titik jemputmu tetap dipertahankan.`, 'success');
+                    } else {
+                      onToast?.(`Tujuan diisi: ${tpl.dropoff}.`, 'success');
+                    }
+                    return;
+                  }
+
+                  setPickupPlaces([tpl.pickup]);
+                  const pSpot = UNNES_SPOTS.find((s) => s.label === tpl.pickup);
+                  if (pSpot) {
+                    setPickup(pSpot);
+                    setGeocodedPickup(pSpot);
+                  }
                 }}
                 className="anim-press inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#0a3566]/15 bg-[#f4f7fb] px-3 py-1 text-[11px] font-bold text-[#0a3566] hover:border-[#0a3566]"
               >
@@ -766,7 +788,7 @@ export function CreateOrderModal({
                 activeTarget={activeTarget}
                 onPickPoint={handlePickPoint}
                 onUseGps={() => handleUseCurrentFor(activeTarget)}
-                height={205}
+                height={260}
               />
               <div className="grid grid-cols-2 gap-2">
                 <button

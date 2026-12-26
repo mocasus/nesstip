@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { AlertTriangle, BarChart3, Bell, BellOff, Bike, BookOpen, CalendarClock, CheckCircle2, ChevronDown, MapPin, Power, ShoppingBag } from 'lucide-react';
-import { fmtDateRelative, fmtRp, fmtSchedule, ORDER_STATUS_META, playOrderChime } from '../data/unnes';
+import { AlertTriangle, BarChart3, Bell, BellOff, Bike, BookOpen, CalendarClock, CheckCircle2, ChevronDown, MapPin, MessageCircle, Power, ShoppingBag } from 'lucide-react';
+import { fmtDateRelative, fmtRp, fmtSchedule, hasValidWaPhone, ORDER_STATUS_META, playOrderChime } from '../data/unnes';
 import { formatCooldownMmSs } from '../lib/nesstipApi';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { PushToggleButton } from './PushToggleButton';
@@ -13,6 +13,7 @@ export function DriverPanel({
   onToggleSound,
   onSelectOrder,
   onAcceptOrder,
+  onRequireWa,
   onToggleOnline,
   onCreateOrder,
   onToast
@@ -22,6 +23,7 @@ export function DriverPanel({
   const [acceptBusyId, setAcceptBusyId] = useState(null);
   const [confirmTakeOrder, setConfirmTakeOrder] = useState(null);
   const isOnline = profile.is_online !== false;
+  const hasWa = hasValidWaPhone(profile);
 
   const openOrders = orders.filter(
     (o) =>
@@ -103,6 +105,26 @@ export function DriverPanel({
 
   return (
     <div className="anim-dialog space-y-6">
+      {!hasWa && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-[#fff9db] px-4 py-3 text-xs font-semibold text-[#6b5000]">
+          <div className="flex items-start gap-2">
+            <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#b78900]" />
+            <div>
+              <strong>Lengkapi No. WhatsApp dulu untuk jadi driver aktif.</strong>{' '}
+              Kamu baru bisa mengambil order atau mengubah status ke Online setelah nomor WA tersimpan.
+            </div>
+          </div>
+          {onRequireWa && (
+            <button
+              type="button"
+              onClick={() => onRequireWa('driver')}
+              className="anim-press h-8 shrink-0 rounded-xl bg-[#0a3566] px-3.5 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638]"
+            >
+              Isi No. WA
+            </button>
+          )}
+        </div>
+      )}
       {penaltyLeftMs > 0 && (
         <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-[#fff9db] px-4 py-3 text-xs font-semibold text-[#6b5000]">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
@@ -377,14 +399,22 @@ export function DriverPanel({
                     <button
                       type="button"
                       disabled={acceptBusyId === o.id || penaltyLeftMs > 0}
-                      onClick={() => setConfirmTakeOrder(o)}
+                      onClick={() => {
+                        if (!hasWa) {
+                          onRequireWa?.('driver', () => setConfirmTakeOrder(o));
+                          return;
+                        }
+                        setConfirmTakeOrder(o);
+                      }}
                       className="anim-press h-9 rounded-xl bg-[#0a3566] px-3.5 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:cursor-not-allowed disabled:opacity-55"
                     >
                       {acceptBusyId === o.id
                         ? 'Mengambil...'
                         : penaltyLeftMs > 0
                           ? `Jeda ${formatCooldownMmSs(penaltyLeftMs)}`
-                          : 'Ambil'}
+                          : !hasWa
+                            ? 'Isi WA & Ambil'
+                            : 'Ambil'}
                     </button>
                   </div>
                 </div>

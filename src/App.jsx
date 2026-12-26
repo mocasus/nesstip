@@ -4,6 +4,7 @@ import {
   Bike,
   CheckCircle2,
   ClipboardList,
+  MessageCircle,
   RotateCcw,
   ShoppingBag,
   Star
@@ -21,12 +22,14 @@ import { ProfilePanel } from './components/ProfilePanel';
 import { ToastBanner } from './components/ToastBanner';
 import { UnnesMapPicker } from './components/UnnesMapPicker';
 import { VerificationBadges } from './components/VerificationBadges';
+import { WaRequiredModal } from './components/WaRequiredModal';
 import {
   DEFAULT_ZONES,
   fmtDateRelative,
   fmtRp,
   formatDisplayName,
   getDriverBadges,
+  hasValidWaPhone,
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
   playOrderChime,
@@ -101,6 +104,9 @@ export function App() {
   const [penaltyLeftMs, setPenaltyLeftMs] = useState(0);
   const [favoriteDriverIds, setFavoriteDriverIds] = useState([]);
   const [savedPlaces, setSavedPlaces] = useState([]);
+  const [waGate, setWaGate] = useState({ open: false, context: 'general' });
+  const waGateActionRef = useRef(null);
+  const autoPromptedWaRef = useRef(null);
   const recentSeenRef = useRef({});
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
@@ -486,12 +492,30 @@ export function App() {
     }
   };
 
+  const openWaGate = useCallback((context = 'general', nextAction = null) => {
+    waGateActionRef.current = nextAction;
+    setWaGate({ open: true, context });
+  }, []);
+
+  useEffect(() => {
+    if (!profile?.id) return;
+    if (hasValidWaPhone(profile)) return;
+    if (autoPromptedWaRef.current === profile.id) return;
+    autoPromptedWaRef.current = profile.id;
+    setWaGate({ open: true, context: 'general' });
+  }, [profile?.id, profile?.phone]);
+
   const handleCreateOrder = async (payload) => {
+    const activeProf = profileRef.current || profile;
+    if (!hasValidWaPhone(activeProf)) {
+      openWaGate('order');
+      throw new Error('Wajib mengisi No. WhatsApp aktif dulu sebelum memesan.');
+    }
     const created = await createOrder({
       ...payload,
-      customer_id: profile.id,
-      customer_name: profile.full_name,
-      customer_avatar: profile.avatar_url || '',
+      customer_id: activeProf.id,
+      customer_name: activeProf.full_name,
+      customer_avatar: activeProf.avatar_url || '',
       driver_id: null,
       driver_name: '',
       driver_qris_url: '',
@@ -512,14 +536,30 @@ export function App() {
     return updated;
   };
 
-  const handleUpdateProfile = async (profileId, patch) => {
+  const handleUpdateProfile = useCallback(async (profileId, patch) => {
     const updated = await updateProfile(profileId, patch);
     if (updated) {
       setProfiles((prev) => prev.map((p) => (p.id === profileId ? updated : p)));
       setProfile((cur) => (cur && cur.id === profileId ? updated : cur));
+      if (profileRef.current?.id === profileId) {
+        profileRef.current = updated;
+      }
     }
     return updated;
-  };
+  }, []);
+
+  const handleSaveWaPhone = useCallback(async (cleanPhone) => {
+    const activeProf = profileRef.current;
+    if (!activeProf?.id) return;
+    const updated = await handleUpdateProfile(activeProf.id, { phone: cleanPhone });
+    const pending = waGateActionRef.current;
+    waGateActionRef.current = null;
+    setWaGate({ open: false, context: 'general' });
+    showToast('No. WhatsApp tersimpan! Sekarang kamu bisa memesan & jadi driver.', 'success');
+    if (typeof pending === 'function') {
+      await pending(updated);
+    }
+  }, [handleUpdateProfile, showToast]);
 
   const handleUpdateZone = async (zoneId, patch) => {
     const updated = await updateZone(zoneId, patch);
@@ -570,22 +610,31 @@ export function App() {
   }, [profile?.id, favoriteDriverIds, showToast]);
 
   const openCreateWithCheck = useCallback((type, repeat = null) => {
-    if (isProfileSuspended(profile)) {
-      showToast(
-        `Akunmu disuspend sementara.${profile.suspend_reason ? ` Alasan: ${profile.suspend_reason}` : ''}`,
-        'error'
-      );
+    const proceed = () => {
+      const activeProf = profileRef.current;
+      if (isProfileSuspended(activeProf)) {
+        showToast(
+          `Akunmu disuspend sementara.${activeProf?.suspend_reason ? ` Alasan: ${activeProf.suspend_reason}` : ''}`,
+          'error'
+        );
+        return;
+      }
+      const left = activeProf ? Math.max(0, getCancelCooldownUntilMs(activeProf) - Date.now()) : 0;
+      if (left > 0) {
+        showToast(`Kamu masih dalam jeda sanksi batal (${formatCooldownMmSs(left)} lagi).`, 'warning');
+        return;
+      }
+      setRepeatOrder(repeat);
+      setCreateType(type);
+      setCreateOpen(true);
+    };
+
+    if (!hasValidWaPhone(profileRef.current)) {
+      openWaGate('order', proceed);
       return;
     }
-    const left = profile ? Math.max(0, getCancelCooldownUntilMs(profile) - Date.now()) : 0;
-    if (left > 0) {
-      showToast(`Kamu masih dalam jeda sanksi batal (${formatCooldownMmSs(left)} lagi).`, 'warning');
-      return;
-    }
-    setRepeatOrder(repeat);
-    setCreateType(type);
-    setCreateOpen(true);
-  }, [profile, showToast]);
+    proceed();
+  }, [openWaGate, showToast]);
 
   const handleApplyCancelPenalty = useCallback(async (roleKey) => {
     if (!profile) return;
@@ -603,27 +652,32 @@ export function App() {
   }, [openCreateWithCheck]);
 
   const handleAcceptOrder = async (order) => {
-    if (isProfileSuspended(profile)) {
+    const activeProf = profileRef.current || profile;
+    if (!hasValidWaPhone(activeProf)) {
+      openWaGate('driver', () => handleAcceptOrder(order));
+      return;
+    }
+    if (isProfileSuspended(activeProf)) {
       showToast('Akunmu sedang disuspend sementara dan belum bisa mengambil order.', 'error');
       return;
     }
-    const left = Math.max(0, getCancelCooldownUntilMs(profile) - Date.now());
+    const left = Math.max(0, getCancelCooldownUntilMs(activeProf) - Date.now());
     if (left > 0) {
       showToast(`Kamu masih dalam jeda sanksi batal (${formatCooldownMmSs(left)} lagi).`, 'warning');
       return;
     }
-    if (order.customer_id === profile.id) {
+    if (order.customer_id === activeProf.id) {
       showToast('Kamu tidak bisa mengambil pesanan sendiri.', 'error');
       return;
     }
-    if (order.driver_id && order.driver_id !== profile.id) {
+    if (order.driver_id && order.driver_id !== activeProf.id) {
       showToast('Pesanan ini sudah diambil driver lain.', 'warning');
       await refreshData();
       return;
     }
     try {
-      const badges = getDriverBadges(profile);
-      const updated = await acceptOrder(order.id, profile, badges);
+      const badges = getDriverBadges(activeProf);
+      const updated = await acceptOrder(order.id, activeProf, badges);
       setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
       setSelectedOrderId(order.id);
       showToast(`Order ${order.customer_name} berhasil diambil!`, 'success');
@@ -750,6 +804,23 @@ export function App() {
       />
 
       <main className={`mx-auto px-4 pt-5 ${activeTab === 'admin' ? 'max-w-7xl' : 'max-w-6xl'}`}>
+        {!hasValidWaPhone(profile) && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-[#fff9db] px-4 py-3 text-xs font-semibold text-[#6b5000]">
+            <div className="flex min-w-0 items-center gap-2">
+              <MessageCircle className="h-4 w-4 shrink-0 text-[#b78900]" />
+              <span>
+                <strong>Wajib isi No. WhatsApp dulu</strong> sebelum memesan atau mengambil order sebagai driver.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => openWaGate(activeTab === 'driver' ? 'driver' : 'general')}
+              className="anim-press h-8 shrink-0 rounded-xl bg-[#0a3566] px-3.5 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638]"
+            >
+              Isi No. WA
+            </button>
+          </div>
+        )}
         {isProfileSuspended(profile) && (
           <div className="mb-4 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
             <strong>Akun sedang disuspend sementara</strong> hingga{' '}
@@ -820,7 +891,7 @@ export function App() {
                   <h2 className="text-sm font-extrabold text-[#022638]">Peta area UNNES</h2>
                   <button
                     type="button"
-                    onClick={() => { setCreateType('anjem'); setCreateOpen(true); }}
+                    onClick={() => openCreateWithCheck('anjem')}
                     className="text-xs font-bold text-[#0a3566] hover:underline"
                   >
                     Pilih titik
@@ -1068,9 +1139,17 @@ export function App() {
             onToggleSound={handleToggleSound}
             onSelectOrder={(o) => setSelectedOrderId(o.id)}
             onAcceptOrder={handleAcceptOrder}
+            onRequireWa={openWaGate}
             onCreateOrder={(type) => openCreateWithCheck(type)}
             onToast={showToast}
             onToggleOnline={async (nextOnline) => {
+              if (nextOnline && !hasValidWaPhone(profileRef.current)) {
+                openWaGate('driver', async () => {
+                  await handleUpdateProfile(profileRef.current.id, { is_online: true });
+                  showToast('Status driver: Online.', 'success');
+                });
+                return;
+              }
               await handleUpdateProfile(profile.id, { is_online: nextOnline });
               showToast(nextOnline ? 'Status driver: Online.' : 'Status driver: Offline.');
             }}
@@ -1181,6 +1260,17 @@ export function App() {
           </div>
         </div>
       )}
+
+      <WaRequiredModal
+        open={waGate.open}
+        initialPhone={profile.phone || ''}
+        context={waGate.context}
+        onSave={handleSaveWaPhone}
+        onClose={() => {
+          waGateActionRef.current = null;
+          setWaGate({ open: false, context: 'general' });
+        }}
+      />
 
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
     </div>

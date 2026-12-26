@@ -5,10 +5,10 @@ import { UNNES_CENTER, UNNES_SPOTS } from '../data/unnes';
 
 function makePinIcon(label, kind) {
   return L.divIcon({
-    className: '',
+    className: 'nesstip-pin-wrap',
     html: `<div class="nesstip-pin ${kind}">${label}</div>`,
-    iconSize: [30, 30],
-    iconAnchor: [15, 15]
+    iconSize: [44, 44],
+    iconAnchor: [22, 22]
   });
 }
 
@@ -24,6 +24,15 @@ function resolveSpotLabel(lat, lng) {
     }
   }
   return { lat, lng, label, area };
+}
+
+function updateMarkerTooltip(marker, text) {
+  const existing = marker.getTooltip();
+  if (!existing) {
+    marker.bindTooltip(text, { direction: 'top', offset: [0, -16] });
+  } else if (existing.getContent() !== text) {
+    marker.setTooltipContent(text);
+  }
 }
 
 export function UnnesMapPicker({
@@ -46,7 +55,9 @@ export function UnnesMapPicker({
   const activeTargetRef = useRef(activeTarget);
   const onPickRef = useRef(onPickPoint);
   const didInitialFitRef = useRef(false);
+  const lastRouteKeyRef = useRef('');
   const lastDirectPickAtRef = useRef(0);
+  const lastPanEndAtRef = useRef(0);
   const isDraggingMarkerRef = useRef(false);
 
   activeTargetRef.current = activeTarget;
@@ -70,7 +81,7 @@ export function UnnesMapPicker({
         padding: [42, 42],
         maxZoom: 16,
         animate: animated,
-        duration: 0.35
+        duration: 0.3
       });
     } else if (pts.length === 1) {
       map.setView(pts[0], 15, { animate: animated });
@@ -87,22 +98,28 @@ export function UnnesMapPicker({
       zoomControl: false,
       attributionControl: false,
       doubleClickZoom: false,
-      tap: false
+      dragging: true,
+      touchZoom: true,
+      scrollWheelZoom: !readOnly,
+      inertia: true,
+      inertiaDeceleration: 2600,
+      inertiaMaxSpeed: 1800,
+      bounceAtZoomLimits: false,
+      zoomAnimation: true,
+      fadeAnimation: true,
+      markerZoomAnimation: true
     });
 
     if (!readOnly) {
       L.control.zoom({ position: 'bottomright' }).addTo(map);
-    }
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19
-    }).addTo(map);
-
-    if (!readOnly) {
+      map.on('dragend', () => {
+        lastPanEndAtRef.current = Date.now();
+      });
       map.on('click', (e) => {
         if (isDraggingMarkerRef.current) return;
         const now = Date.now();
-        if (now - lastDirectPickAtRef.current < 220) return;
+        if (now - lastPanEndAtRef.current < 160) return;
+        if (now - lastDirectPickAtRef.current < 200) return;
         lastDirectPickAtRef.current = now;
         const { lat, lng } = e.latlng;
         onPickRef.current?.(activeTargetRef.current, resolveSpotLabel(lat, lng));
@@ -111,20 +128,25 @@ export function UnnesMapPicker({
 
     mapRef.current = map;
 
-    // Ensure accurate sizing inside animating modals/sheets
+    const rafId = requestAnimationFrame(() => {
+      map.invalidateSize({ animate: false });
+    });
     const invalidateTimer = setTimeout(() => {
       map.invalidateSize({ animate: false });
-    }, 280);
+    }, 300);
 
     let observer;
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(() => {
-        map.invalidateSize({ animate: false });
+        if (!isDraggingMarkerRef.current) {
+          map.invalidateSize({ animate: false, pan: false });
+        }
       });
       observer.observe(el);
     }
 
     return () => {
+      cancelAnimationFrame(rafId);
       clearTimeout(invalidateTimer);
       observer?.disconnect();
       map.remove();
@@ -134,10 +156,11 @@ export function UnnesMapPicker({
       liveMarkerRef.current = null;
       lineRef.current = null;
       didInitialFitRef.current = false;
+      lastRouteKeyRef.current = '';
     };
   }, [readOnly]);
 
-  // Sync markers & dashed route line smoothly without jarring camera jumps
+  // Sync markers & dashed route line smoothly without hijacking user pan/zoom
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -146,36 +169,39 @@ export function UnnesMapPicker({
     const pLng = Number(pickup?.lng);
     const dLat = Number(dropoff?.lat);
     const dLng = Number(dropoff?.lng);
-    const hasP = Number.isFinite(pLat) && Number.isFinite(pLng);
-    const hasD = Number.isFinite(dLat) && Number.isFinite(dLng);
+    const hasP = Number.isFinite(pLat) && Number.isFinite(pLng) && pLat !== 0;
+    const hasD = Number.isFinite(dLat) && Number.isFinite(dLng) && dLat !== 0;
 
     if (hasP) {
       if (!pickupMarkerRef.current) {
         const marker = L.marker([pLat, pLng], {
           icon: makePinIcon('A', 'pickup'),
-          draggable: !readOnly
+          draggable: !readOnly,
+          autoPan: !readOnly,
+          autoPanPadding: [36, 36],
+          autoPanSpeed: 10
         }).addTo(map);
         if (!readOnly) {
           marker.on('dragstart', () => {
             isDraggingMarkerRef.current = true;
+            map.dragging.disable();
           });
           marker.on('dragend', () => {
             const pos = marker.getLatLng();
             lastDirectPickAtRef.current = Date.now();
+            lastRouteKeyRef.current = `${pos.lat.toFixed(5)},${pos.lng.toFixed(5)}|${hasD ? `${dLat.toFixed(5)},${dLng.toFixed(5)}` : ''}`;
             onPickRef.current?.('pickup', resolveSpotLabel(pos.lat, pos.lng));
+            map.dragging.enable();
             setTimeout(() => {
               isDraggingMarkerRef.current = false;
-            }, 120);
+            }, 140);
           });
         }
         pickupMarkerRef.current = marker;
-      } else {
+      } else if (!isDraggingMarkerRef.current) {
         pickupMarkerRef.current.setLatLng([pLat, pLng]);
       }
-      pickupMarkerRef.current.bindTooltip(pickup.label || 'Titik A', {
-        direction: 'top',
-        offset: [0, -14]
-      });
+      updateMarkerTooltip(pickupMarkerRef.current, pickup.label || 'Titik A');
     } else if (pickupMarkerRef.current) {
       map.removeLayer(pickupMarkerRef.current);
       pickupMarkerRef.current = null;
@@ -185,29 +211,32 @@ export function UnnesMapPicker({
       if (!dropoffMarkerRef.current) {
         const marker = L.marker([dLat, dLng], {
           icon: makePinIcon('B', 'dropoff'),
-          draggable: !readOnly
+          draggable: !readOnly,
+          autoPan: !readOnly,
+          autoPanPadding: [36, 36],
+          autoPanSpeed: 10
         }).addTo(map);
         if (!readOnly) {
           marker.on('dragstart', () => {
             isDraggingMarkerRef.current = true;
+            map.dragging.disable();
           });
           marker.on('dragend', () => {
             const pos = marker.getLatLng();
             lastDirectPickAtRef.current = Date.now();
+            lastRouteKeyRef.current = `${hasP ? `${pLat.toFixed(5)},${pLng.toFixed(5)}` : ''}|${pos.lat.toFixed(5)},${pos.lng.toFixed(5)}`;
             onPickRef.current?.('dropoff', resolveSpotLabel(pos.lat, pos.lng));
+            map.dragging.enable();
             setTimeout(() => {
               isDraggingMarkerRef.current = false;
-            }, 120);
+            }, 140);
           });
         }
         dropoffMarkerRef.current = marker;
-      } else {
+      } else if (!isDraggingMarkerRef.current) {
         dropoffMarkerRef.current.setLatLng([dLat, dLng]);
       }
-      dropoffMarkerRef.current.bindTooltip(dropoff.label || 'Titik B', {
-        direction: 'top',
-        offset: [0, -14]
-      });
+      updateMarkerTooltip(dropoffMarkerRef.current, dropoff.label || 'Titik B');
     } else if (dropoffMarkerRef.current) {
       map.removeLayer(dropoffMarkerRef.current);
       dropoffMarkerRef.current = null;
@@ -223,20 +252,27 @@ export function UnnesMapPicker({
           color: '#0a3566',
           weight: 4,
           dashArray: '8 8',
-          opacity: 0.85
+          opacity: 0.85,
+          interactive: false
         }).addTo(map);
       } else {
         lineRef.current.setLatLngs(pts);
       }
 
-      // Only fitBounds on initial load OR if updated from outside (chip/GPS) and pins went off-screen
-      const userJustTapped = Date.now() - lastDirectPickAtRef.current < 400;
+      const routeKey = `${pLat.toFixed(5)},${pLng.toFixed(5)}|${dLat.toFixed(5)},${dLng.toFixed(5)}`;
+      const routeChanged = routeKey !== lastRouteKeyRef.current;
+      const userJustInteracted = Date.now() - lastDirectPickAtRef.current < 450;
       const bounds = L.latLngBounds(pts);
+
       if (!didInitialFitRef.current) {
         didInitialFitRef.current = true;
+        lastRouteKeyRef.current = routeKey;
         map.fitBounds(bounds, { padding: [42, 42], maxZoom: 16, animate: false });
-      } else if (!userJustTapped && !map.getBounds().pad(-0.12).contains(bounds)) {
-        map.fitBounds(bounds, { padding: [42, 42], maxZoom: 16, animate: true, duration: 0.35 });
+      } else if (routeChanged) {
+        lastRouteKeyRef.current = routeKey;
+        if (!userJustInteracted && !map.getBounds().pad(-0.12).contains(bounds)) {
+          map.fitBounds(bounds, { padding: [42, 42], maxZoom: 16, animate: true, duration: 0.3 });
+        }
       }
     } else if (lineRef.current) {
       map.removeLayer(lineRef.current);
@@ -260,10 +296,7 @@ export function UnnesMapPicker({
       } else {
         liveMarkerRef.current.setLatLng([lLat, lLng]);
       }
-      liveMarkerRef.current.bindTooltip(liveCustomerPoint.label || 'Lokasi live pemesan', {
-        direction: 'top',
-        offset: [0, -10]
-      });
+      updateMarkerTooltip(liveMarkerRef.current, liveCustomerPoint.label || 'Lokasi live pemesan');
       if (!hasP && !hasD) {
         map.setView([lLat, lLng], 16, { animate: true });
       }
@@ -286,7 +319,10 @@ export function UnnesMapPicker({
 
   return (
     <div className="relative isolate z-0 overflow-hidden rounded-2xl border border-[#0a3566]/15 bg-[#e9eff6]">
-      <div ref={containerRef} style={{ height: `${height}px`, width: '100%' }} />
+      <div
+        ref={containerRef}
+        style={{ height: `${height}px`, width: '100%', touchAction: 'none' }}
+      />
       {readOnly && (Number(pickup?.lat) !== 0 || Number(dropoff?.lat) !== 0 || Number(liveCustomerPoint?.lat) !== 0) && (
         <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-[400] flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 rounded-full bg-[#022638]/85 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
@@ -311,7 +347,7 @@ export function UnnesMapPicker({
             onClick={() => fitRoute(true)}
             title="Pusatkan seluruh rute"
             aria-label="Pusatkan seluruh rute"
-            className="pointer-events-auto anim-press inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm"
+            className="pointer-events-auto anim-press inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm"
           >
             <Maximize2 className="h-3.5 w-3.5" />
           </button>

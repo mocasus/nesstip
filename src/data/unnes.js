@@ -35,7 +35,8 @@ export const QUICK_ROUTE_TEMPLATES = [
     label: 'Ke Stasiun Tawang',
     tag: '23k',
     service_type: 'anjem',
-    pickup: 'Sekaran / Gg. Mangga',
+    pickup: null,
+    useCurrentPickup: true,
     dropoff: 'Stasiun Semarang Tawang',
     zone_id: 'stasiun'
   },
@@ -44,7 +45,8 @@ export const QUICK_ROUTE_TEMPLATES = [
     label: 'Ke Stasiun Poncol',
     tag: '23k',
     service_type: 'anjem',
-    pickup: 'Sekaran / Gg. Mangga',
+    pickup: null,
+    useCurrentPickup: true,
     dropoff: 'Stasiun Semarang Poncol',
     zone_id: 'stasiun'
   },
@@ -197,12 +199,34 @@ export function getDriverBadges(profile) {
   };
 }
 
-export function buildWaUrl(phone, message = '') {
+export function normalizeWaPhone(phone) {
   const digits = String(phone || '').replace(/\D/g, '');
-  if (digits.length < 9) return '';
-  let intl = digits;
-  if (digits.startsWith('0')) intl = `62${digits.slice(1)}`;
-  else if (digits.startsWith('8')) intl = `62${digits}`;
+  if (!digits) return '';
+  if (digits.startsWith('62')) return digits;
+  if (digits.startsWith('0')) return `62${digits.slice(1)}`;
+  if (digits.startsWith('8')) return `62${digits}`;
+  return digits;
+}
+
+export function isValidWaPhone(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  return /^(62|0)?8\d{8,12}$/.test(digits);
+}
+
+export function formatWaLocal(phone) {
+  const norm = normalizeWaPhone(phone);
+  if (!norm) return '';
+  if (norm.startsWith('628')) return `0${norm.slice(2)}`;
+  return norm;
+}
+
+export function hasValidWaPhone(profile) {
+  return isValidWaPhone(profile?.phone);
+}
+
+export function buildWaUrl(phone, message = '') {
+  const intl = normalizeWaPhone(phone);
+  if (!isValidWaPhone(intl)) return '';
   const text = message ? `?text=${encodeURIComponent(message)}` : '';
   return `https://wa.me/${intl}${text}`;
 }

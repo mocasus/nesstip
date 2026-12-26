@@ -1,9 +1,11 @@
 import { Bike, ClipboardList, LogOut, MessageSquareHeart, Shield, ShoppingBag, User } from 'lucide-react';
+import { hasValidWaPhone } from '../data/unnes';
 import { InstallPwaButton } from './InstallPwaButton';
 
 export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount = 0, onlineCount = 1 }) {
   const isDriver = profile?.driver_status === 'approved' || profile?.role === 'admin';
   const isAdmin = profile?.role === 'admin';
+  const missingWa = Boolean(profile) && !hasValidWaPhone(profile);
 
   const navItems = [
     { id: 'home', label: 'Beranda', icon: ShoppingBag },
@@ -11,7 +13,7 @@ export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount =
     { id: 'menfess', label: 'Menfess', icon: MessageSquareHeart },
     ...(isDriver ? [{ id: 'driver', label: 'Driver', icon: Bike, badge: openCount }] : []),
     ...(isAdmin ? [{ id: 'admin', label: 'Admin', icon: Shield }] : []),
-    { id: 'profile', label: 'Profil', icon: User }
+    { id: 'profile', label: 'Profil', icon: User, dot: missingWa }
   ];
 
   return (
@@ -64,6 +66,9 @@ export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount =
                     <span className="rounded-full bg-[#f7ca14] px-1.5 py-0.5 text-[10px] font-extrabold text-[#022638]">
                       {item.badge}
                     </span>
+                  )}
+                  {item.dot && (
+                    <span className="h-2 w-2 rounded-full bg-amber-400" title="Isi No. WhatsApp" />
                   )}
                 </button>
               );
@@ -136,6 +141,9 @@ export function Navbar({ profile, activeTab, onTabChange, onSignOut, openCount =
                   <span className="absolute right-[22%] top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f7ca14] px-1 text-[9px] font-extrabold text-[#022638]">
                     {item.badge}
                   </span>
+                )}
+                {item.dot && (
+                  <span className="absolute right-[28%] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-amber-400" aria-label="No. WA belum diisi" />
                 )}
               </button>
             );

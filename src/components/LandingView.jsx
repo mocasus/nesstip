@@ -432,7 +432,7 @@ export function LandingView({
                   <p className="flex items-start gap-2 pt-0.5 text-[11px] leading-relaxed text-slate-600">
                     <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
                     <span>
-                      Akun <strong className="text-[#022638]">@students.unnes.ac.id</strong> otomatis dapat badge <strong>Terverifikasi UNNES</strong>. Upload QRIS di Profil untuk aktif sebagai driver.{' '}
+                      Akun <strong className="text-[#022638]">@students.unnes.ac.id</strong> otomatis dapat badge <strong>Terverifikasi UNNES</strong>. Wajib isi No. WA sebelum memesan, dan upload QRIS di Profil untuk aktif sebagai driver.{' '}
                       <span className="font-semibold text-slate-500">Ribet? Yaudah sih — ragumu, rugimu.</span>
                     </span>
                   </p>
@@ -666,7 +666,7 @@ export function LandingView({
                 <h3 className="text-xl font-extrabold text-[#022638]">Otomatis untuk email kampus</h3>
                 <p className="text-sm leading-relaxed text-slate-600">
                   Pengguna <strong className="text-[#022638]">@students.unnes.ac.id</strong> atau{' '}
-                  <strong className="text-[#022638]">@mail.unnes.ac.id</strong> langsung menerima badge resmi kampus. Semua akun tetap mulai sebagai pemesan sampai QRIS valid diunggah di Profil.
+                  <strong className="text-[#022638]">@mail.unnes.ac.id</strong> langsung menerima badge resmi kampus. Semua akun tetap mulai sebagai pemesan, wajib isi No. WA, dan upload QRIS valid di Profil untuk jadi driver.
                 </p>
               </div>
               <div className="flex items-center gap-2 border-t border-[#0a3566]/10 pt-3.5 text-xs font-bold text-[#0a3566]">
