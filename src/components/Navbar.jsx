@@ -91,7 +91,7 @@ export function Navbar({
         aria-label="Navigasi sidebar"
       >
         {/* Brand */}
-        <div className={`flex h-16 shrink-0 items-center border-b border-slate-100 ${collapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
+        <div className={`flex h-16 shrink-0 items-center border-b border-slate-100 ${collapsed ? 'justify-center px-2' : 'px-4'}`}>
           <button
             type="button"
             onClick={() => onTabChange('home')}
@@ -117,18 +117,6 @@ export function Navbar({
               </div>
             )}
           </button>
-
-          {!collapsed && onToggleCollapse && (
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              title="Perkecil sidebar"
-              aria-label="Perkecil sidebar"
-              className="anim-press inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-[#f8fafc] text-[#0a3566] hover:bg-[#eef3f8]"
-            >
-              <PanelLeftClose className="h-4 w-4" />
-            </button>
-          )}
         </div>
 
         {/* Grouped Navigation Links */}
@@ -274,18 +262,7 @@ export function Navbar({
         </div>
 
         {/* Bottom Account Summary Card */}
-        <div className="shrink-0 space-y-2 border-t border-slate-100 p-2.5">
-          {collapsed && onToggleCollapse && (
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              title="Lebarkan sidebar"
-              aria-label="Lebarkan sidebar"
-              className="anim-press mx-auto flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-[#f8fafc] text-[#0a3566] hover:bg-[#eef3f8]"
-            >
-              <PanelLeftOpen className="h-4 w-4" />
-            </button>
-          )}
+        <div className="shrink-0 border-t border-slate-100 p-2.5">
           <div className={`flex items-center rounded-2xl border border-slate-200/80 bg-[#f8fafc] ${collapsed ? 'flex-col gap-1.5 p-1.5' : 'justify-between gap-2 p-2.5'}`}>
             <button
               type="button"
@@ -325,91 +302,85 @@ export function Navbar({
         </div>
       </aside>
 
-      {/* Slim Topbar (desktop shows toggle + context; mobile/tablet shows unmistakable Menu/Sidebar button) */}
+      {/* Clean Minimal Topbar (shadcn/Linear style — single sidebar toggle + breathing room) */}
       <header
-        className={`sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur-md transition-[padding-left] duration-[280ms] ease-[cubic-bezier(0.77,0,0.175,1)] ${
+        className={`sticky top-0 z-20 border-b border-slate-200/75 bg-white/95 backdrop-blur-md transition-[padding-left] duration-[280ms] ease-[cubic-bezier(0.77,0,0.175,1)] ${
           collapsed ? 'lg:pl-[72px]' : 'lg:pl-64'
         }`}
       >
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2.5 px-4 sm:px-6 lg:h-16">
-          {/* Mobile / Tablet brand + visible Menu button */}
-          <div className="flex min-w-0 items-center gap-2 lg:hidden">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:h-16">
+          {/* Left: single crisp sidebar trigger + divider + brand (mobile) / title (desktop) */}
+          <div className="flex min-w-0 items-center gap-2.5">
+            {/* Mobile / Tablet drawer trigger */}
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              aria-label="Buka sidebar dan menu lainnya"
+              aria-label="Buka sidebar menu"
               aria-expanded={mobileMenuOpen}
-              className={`anim-press relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold shadow-xs ${
-                isDrawerTabActive
-                  ? 'bg-[#f7ca14] text-[#022638]'
-                  : 'bg-[#0a3566] text-[#f7ca14] hover:bg-[#022638]'
-              }`}
+              className="anim-press relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-[#0a3566] shadow-2xs hover:bg-slate-50 lg:hidden"
             >
               <PanelLeft className="h-4 w-4" />
-              <span>Menu</span>
+              {isDrawerTabActive && (
+                <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#f7ca14]" />
+              )}
             </button>
-            <button
-              type="button"
-              onClick={() => onTabChange('home')}
-              className="anim-press flex min-w-0 items-center gap-1.5 text-left"
-            >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-white p-0.5">
-                <img src="/logo-unnes-emblem.png" alt="Logo UNNES" className="h-full w-full object-contain" />
-              </div>
-              <span className="truncate text-[14px] font-extrabold tracking-[-0.025em] text-[#022638]">Nesstip</span>
-            </button>
-          </div>
 
-          {/* Desktop toggle button (always visible) + contextual title */}
-          <div className="hidden items-center gap-3 lg:flex">
+            {/* Desktop single sidebar collapse toggle */}
             {onToggleCollapse && (
               <button
                 type="button"
                 onClick={onToggleCollapse}
-                aria-label={collapsed ? 'Lebarkan sidebar' : 'Perkecil sidebar'}
-                className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-[#f8fafc] px-2.5 text-xs font-bold text-[#0a3566] hover:bg-[#eef3f8]"
+                title={collapsed ? 'Lebarkan sidebar' : 'Ciutkan sidebar'}
+                aria-label={collapsed ? 'Lebarkan sidebar' : 'Ciutkan sidebar'}
+                className="anim-press hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#0a3566] lg:inline-flex"
               >
-                {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-                <span>{collapsed ? 'Menu' : 'Ciutkan'}</span>
+                {collapsed ? <PanelLeftOpen className="h-[18px] w-[18px]" /> : <PanelLeftClose className="h-[18px] w-[18px]" />}
               </button>
             )}
-            <h1 className="text-base font-extrabold tracking-tight text-[#022638]">
+
+            <span className="hidden h-5 w-px bg-slate-200/90 lg:block" aria-hidden="true" />
+
+            {/* Mobile brand mark */}
+            <button
+              type="button"
+              onClick={() => onTabChange('home')}
+              className="anim-press flex min-w-0 items-center gap-2 text-left lg:hidden"
+            >
+              <img
+                src="/logo-unnes-emblem.png"
+                alt="Logo UNNES"
+                className="h-6 w-6 shrink-0 object-contain"
+              />
+              <span className="truncate text-[15px] font-extrabold tracking-[-0.025em] text-[#022638]">
+                {isDrawerTabActive ? (TAB_TITLES[activeTab] || 'Nesstip') : 'Nesstip'}
+              </span>
+            </button>
+
+            {/* Desktop page title */}
+            <h1 className="hidden truncate text-[15px] font-extrabold tracking-[-0.015em] text-[#022638] lg:block">
               {TAB_TITLES[activeTab] || 'Nesstip'}
             </h1>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* Right: uncluttered utilities */}
+          <div className="flex shrink-0 items-center gap-2">
             <span
               title="Pengguna sedang online di Nesstip"
-              className="hidden items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 sm:inline-flex"
+              className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200/70 sm:inline-flex"
             >
-              <span className="relative flex h-2 w-2">
+              <span className="relative flex h-1.5 w-1.5">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
               </span>
               <span className="num">{Math.max(1, onlineCount)} online</span>
             </span>
 
             <InstallPwaButton compact />
 
-            {/* Mobile/tablet quick help utilities */}
-            <div className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200/80 bg-slate-50/80 p-0.5 lg:hidden">
-              {onOpenQna && (
-                <button
-                  type="button"
-                  onClick={onOpenQna}
-                  title="Panduan & QnA"
-                  aria-label="Buka panduan dan tanya jawab"
-                  className="anim-press inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#0a3566] hover:bg-white"
-                >
-                  <HelpCircle className="h-4 w-4" />
-                </button>
-              )}
-              <CsSupportButton
-                variant="icon"
-                className="h-8 w-8 rounded-lg border-0 bg-transparent hover:bg-[#25D366]/15"
-              />
-            </div>
+            <CsSupportButton
+              variant="icon"
+              className="h-9 w-9 rounded-xl border border-slate-200/80 bg-white hover:bg-[#25D366]/10 lg:hidden"
+            />
           </div>
         </div>
       </header>
