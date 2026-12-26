@@ -167,9 +167,9 @@ export function ArisanPanel({
   const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
-  const [amount, setAmount] = useState(50000);
+  const [amount, setAmount] = useState('50000');
   const [frequency, setFrequency] = useState('weekly');
-  const [maxMembers, setMaxMembers] = useState(10);
+  const [maxMembers, setMaxMembers] = useState('10');
   const [createBusy, setCreateBusy] = useState(false);
 
   // Detail modal
@@ -389,19 +389,31 @@ export function ArisanPanel({
   const handleCreateGroup = async (e) => {
     e.preventDefault();
     if (!title.trim() || !isAdmin) return;
+    const cleanAmount = Math.round(Number(String(amount).replace(/\D/g, '')) || 0);
+    const cleanMax = Math.round(Number(String(maxMembers).replace(/\D/g, '')) || 0);
+    if (cleanAmount < 1000) {
+      onToast?.('Nominal iuran minimal Rp 1.000.', 'warning');
+      return;
+    }
+    if (cleanMax < 2 || cleanMax > 100) {
+      onToast?.('Jumlah anggota harus antara 2 sampai 100 orang.', 'warning');
+      return;
+    }
     setCreateBusy(true);
     try {
       const created = await createArisanGroup({
         admin: profile,
         title,
         description: desc,
-        amount,
+        amount: cleanAmount,
         frequency,
-        max_members: maxMembers
+        max_members: cleanMax
       });
       setGroups((prev) => [created, ...prev.filter((g) => g.id !== created.id)]);
       setTitle('');
       setDesc('');
+      setAmount('50000');
+      setMaxMembers('10');
       setCreateOpen(false);
       setActiveGroupId(created.id);
       setDetailTab('members');
@@ -870,25 +882,43 @@ export function ArisanPanel({
                 <label className="block space-y-1.5">
                   <span className="font-bold text-[#022638]">Iuran (Rp)</span>
                   <input
-                    type="number"
-                    min={1000}
-                    step={5000}
+                    type="text"
+                    inputMode="numeric"
+                    required
                     value={amount}
-                    onChange={(e) => setAmount(Math.max(1000, Number(e.target.value) || 50000))}
+                    onChange={(e) => setAmount(e.target.value.replace(/\D/g, '').slice(0, 9))}
+                    placeholder="cth: 5000"
                     className={`num h-10 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-extrabold outline-none focus:border-[#0a3566] focus:bg-white ${FOCUS_RING}`}
                   />
                 </label>
                 <label className="block space-y-1.5">
                   <span className="font-bold text-[#022638]">Maks. anggota</span>
                   <input
-                    type="number"
-                    min={2}
-                    max={100}
+                    type="text"
+                    inputMode="numeric"
+                    required
                     value={maxMembers}
-                    onChange={(e) => setMaxMembers(Math.max(2, Number(e.target.value) || 10))}
+                    onChange={(e) => setMaxMembers(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                    placeholder="2–100"
                     className={`num h-10 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-bold outline-none focus:border-[#0a3566] focus:bg-white ${FOCUS_RING}`}
                   />
                 </label>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[5000, 10000, 20000, 50000, 100000].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setAmount(String(preset))}
+                    className={`num rounded-full border px-2.5 py-1 text-[11px] font-bold ${FOCUS_RING} ${
+                      Number(amount) === preset
+                        ? 'border-[#0a3566] bg-[#0a3566] text-[#f7ca14]'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    {fmtRp(preset)}
+                  </button>
+                ))}
               </div>
 
               <div className="space-y-1.5">

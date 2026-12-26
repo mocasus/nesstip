@@ -1468,22 +1468,28 @@ export function OpenPoPanel({
                       <label className="block space-y-1">
                         <span className="font-bold text-[#022638]">Biaya per item (Rp)</span>
                         <input
-                          type="number"
-                          min={500}
-                          step={500}
-                          value={feePerItem}
-                          onChange={(e) => setFeePerItem(Math.max(0, Number(e.target.value) || 0))}
+                          type="text"
+                          inputMode="numeric"
+                          value={feePerItem === 0 ? '' : String(feePerItem)}
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/\D/g, '').slice(0, 7);
+                            setFeePerItem(digits ? Number(digits) : 0);
+                          }}
+                          placeholder="cth: 5000"
                           className="num h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-extrabold outline-none focus:border-[#0a3566]"
                         />
                       </label>
                       <label className="block space-y-1">
                         <span className="font-bold text-[#022638]">Maks. slot orang</span>
                         <input
-                          type="number"
-                          min={1}
-                          max={20}
-                          value={maxSlots}
-                          onChange={(e) => setMaxSlots(Number(e.target.value) || 5)}
+                          type="text"
+                          inputMode="numeric"
+                          value={maxSlots === 0 ? '' : String(maxSlots)}
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
+                            setMaxSlots(digits ? Number(digits) : 0);
+                          }}
+                          placeholder="1–20"
                           className="num h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold outline-none focus:border-[#0a3566]"
                         />
                       </label>
@@ -1498,33 +1504,42 @@ export function OpenPoPanel({
                       <label className="block space-y-1">
                         <span className="font-bold">Jasa dasar</span>
                         <input
-                          type="number"
-                          min={1000}
-                          step={500}
-                          value={feePerPerson}
-                          onChange={(e) => setFeePerPerson(Number(e.target.value) || 5000)}
+                          type="text"
+                          inputMode="numeric"
+                          value={feePerPerson === 0 ? '' : String(feePerPerson)}
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/\D/g, '').slice(0, 7);
+                            setFeePerPerson(digits ? Number(digits) : 0);
+                          }}
+                          placeholder="5000"
                           className="num h-10 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold outline-none focus:border-[#0a3566]"
                         />
                       </label>
                       <label className="block space-y-1">
                         <span className="font-bold">+Item ekstra</span>
                         <input
-                          type="number"
-                          min={0}
-                          step={500}
-                          value={feePerItem}
-                          onChange={(e) => setFeePerItem(Math.max(0, Number(e.target.value) || 0))}
+                          type="text"
+                          inputMode="numeric"
+                          value={feePerItem === 0 ? '' : String(feePerItem)}
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/\D/g, '').slice(0, 7);
+                            setFeePerItem(digits ? Number(digits) : 0);
+                          }}
+                          placeholder="0"
                           className="num h-10 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold outline-none focus:border-[#0a3566]"
                         />
                       </label>
                       <label className="block space-y-1">
                         <span className="font-bold">Maks. slot</span>
                         <input
-                          type="number"
-                          min={1}
-                          max={20}
-                          value={maxSlots}
-                          onChange={(e) => setMaxSlots(Number(e.target.value) || 5)}
+                          type="text"
+                          inputMode="numeric"
+                          value={maxSlots === 0 ? '' : String(maxSlots)}
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
+                            setMaxSlots(digits ? Number(digits) : 0);
+                          }}
+                          placeholder="5"
                           className="num h-10 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold outline-none focus:border-[#0a3566]"
                         />
                       </label>
@@ -1814,7 +1829,7 @@ export function OpenPoPanel({
                   <input
                     type="number"
                     min={0}
-                    step={500}
+                    step={1}
                     value={customItemPrice}
                     onChange={(e) => setCustomItemPrice(e.target.value)}
                     placeholder="Est. harga (Rp)"
@@ -2442,7 +2457,7 @@ export function OpenPoPanel({
                                     <input
                                       type="number"
                                       min={0}
-                                      step={500}
+                                      step={1}
                                       value={manualTotals[entry.id] ?? String(entry.item_total || '')}
                                       onChange={(e) => setManualTotals((prev) => ({ ...prev, [entry.id]: e.target.value }))}
                                       placeholder={est.estSubtotal > 0 ? String(est.estSubtotal) : '0'}
