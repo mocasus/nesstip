@@ -94,19 +94,8 @@ function buildArisanShareUrl(groupId) {
   return `${origin}/arisan/${encodeURIComponent(String(groupId || '').trim())}`;
 }
 
-function buildArisanInviteText(group, memberCount = 0) {
-  const freq = FREQ_META[group?.frequency] || FREQ_META.weekly;
-  const url = buildArisanShareUrl(group?.id);
-  return [
-    'Undangan Arisan Nesstip',
-    `${group?.title || 'Grup Arisan'}`,
-    '',
-    `Iuran: ${fmtRp(group?.amount)}${freq.short}`,
-    `Kuota: ${memberCount}/${group?.max_members || 10} anggota`,
-    '',
-    'Daftar & cek detail:',
-    url
-  ].join('\n');
+function formatShortSharePath(groupId) {
+  return `nesstip.my.id/arisan/${String(groupId || '').trim()}`;
 }
 
 function createDemoArisanSeed(profile) {
@@ -853,9 +842,11 @@ export function ArisanPanel({
               Kelola iuran QRIS dinamis, verifikasi bukti transfer, dan kocok pemenang transparan per putaran.
             </p>
 
-            <div className="num flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5 text-xs font-semibold text-slate-600">
+            <div className="num flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs font-semibold text-slate-600">
               <span><strong className="text-[#022638]">{groupStats.total}</strong> grup</span>
+              <span className="text-slate-300" aria-hidden="true">·</span>
               <span><strong className="text-amber-800">{groupStats.open}</strong> pendaftaran</span>
+              <span className="text-slate-300" aria-hidden="true">·</span>
               <span><strong className="text-[#0a3566]">{groupStats.running}</strong> berjalan</span>
             </div>
           </div>
@@ -943,9 +934,9 @@ export function ArisanPanel({
             return (
               <article
                 key={g.id}
-                className="flex h-full min-w-0 flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 transition-colors hover:border-[#0a3566]/35"
+                className="flex h-full min-w-0 flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 transition-all hover:border-[#0a3566]/35 hover:shadow-sm"
               >
-                <div className="space-y-3">
+                <div className="space-y-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {isDemoArisan(g.id) && (
@@ -957,19 +948,32 @@ export function ArisanPanel({
                         {st.label}
                       </span>
                     </div>
-                    <span className="num text-xs font-extrabold text-[#0a3566]">
-                      {fmtRp(g.amount)}<span className="font-semibold text-slate-500">{freq.short}</span>
+                    <span className="num text-sm font-extrabold text-[#0a3566]">
+                      {fmtRp(g.amount)}<span className="text-[11px] font-semibold text-slate-500">{freq.short}</span>
                     </span>
                   </div>
 
-                  <div>
-                    <h3 className="text-base font-extrabold leading-snug text-[#022638]">{g.title}</h3>
+                  <div className="space-y-1">
+                    <h3 className="text-base font-extrabold leading-snug tracking-[-0.01em] text-[#022638]">{g.title}</h3>
                     {g.description && (
-                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600">{g.description}</p>
+                      <p className="line-clamp-2 text-xs leading-relaxed text-slate-600">{g.description}</p>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => void copyText(buildArisanShareUrl(g.id), `card-url-${g.id}`, 'Link disalin!')}
+                      title="Salin link arisan"
+                      className={`group mt-1 inline-flex max-w-full items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1 font-mono text-[11px] font-medium text-slate-600 transition-colors hover:bg-[#eef3f8] hover:text-[#0a3566] ${FOCUS_RING}`}
+                    >
+                      <span className="truncate">{formatShortSharePath(g.id)}</span>
+                      {copiedId === `card-url-${g.id}` ? (
+                        <Check className="h-3 w-3 shrink-0 text-emerald-700" />
+                      ) : (
+                        <Copy className="h-3 w-3 shrink-0 opacity-60 group-hover:opacity-100" />
+                      )}
+                    </button>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-xs">
+                  <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-100 bg-slate-50/80 p-3 text-xs">
                     <div>
                       <div className="text-[11px] font-medium text-slate-500">Anggota</div>
                       <div className="num mt-0.5 font-extrabold text-[#022638]">{gMembers.length}/{g.max_members}</div>
@@ -984,19 +988,33 @@ export function ArisanPanel({
                     </div>
                   </div>
 
-                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-                    <div className="h-full rounded-full bg-[#0a3566] transition-[width] duration-300" style={{ width: `${pct}%` }} />
+                  <div className="space-y-1">
+                    <div className="num flex items-center justify-between text-[10px] font-semibold text-slate-500">
+                      <span>Terisi</span>
+                      <span>{pct}%</span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                      <div className="h-full rounded-full bg-[#0a3566] transition-[width] duration-300" style={{ width: `${pct}%` }} />
+                    </div>
                   </div>
                 </div>
 
                 <div className="flex gap-2 border-t border-slate-100 pt-3.5">
                   <button
                     type="button"
-                    onClick={() => setShareModalGroup(g)}
+                    onClick={() => void copyText(buildArisanShareUrl(g.id), `card-btn-${g.id}`, 'Link disalin!')}
                     className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
                   >
-                    <Share2 className="h-3.5 w-3.5" />
-                    <span>Bagikan</span>
+                    {copiedId === `card-btn-${g.id}` ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span>{copiedId === `card-btn-${g.id}` ? 'Disalin' : 'Salin link'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShareModalGroup(g)}
+                    aria-label="Bagikan link arisan"
+                    className={`anim-press inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
+                  >
+                    <Share2 className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
@@ -1008,7 +1026,7 @@ export function ArisanPanel({
                     }}
                     className={`anim-press h-10 flex-1 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] ${FOCUS_RING}`}
                   >
-                    Kelola arisan
+                    Kelola
                   </button>
                 </div>
               </article>
@@ -1125,6 +1143,13 @@ export function ArisanPanel({
                 />
               </label>
 
+              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
+                <span className="font-semibold text-slate-600">Estimasi pot penuh</span>
+                <span className="num text-sm font-extrabold text-[#0a3566]">
+                  {fmtRp((Number(String(amount).replace(/\D/g, '')) || 0) * (Number(String(maxMembers).replace(/\D/g, '')) || 0))}
+                </span>
+              </div>
+
               <p className="rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-[11px] leading-relaxed text-[#6b5000]">
                 QRIS dinamis otomatis memakai QRIS pada <strong>Profil Admin</strong> kamu (atau cadangan global).
               </p>
@@ -1187,11 +1212,11 @@ export function ArisanPanel({
                 )}
                 <button
                   type="button"
-                  onClick={() => setShareModalGroup(activeGroup)}
+                  onClick={() => void copyText(buildArisanShareUrl(activeGroup.id), `head-url-${activeGroup.id}`, 'Link disalin!')}
                   className={`anim-press inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
                 >
-                  <Share2 className="h-3.5 w-3.5" />
-                  Bagikan
+                  {copiedId === `head-url-${activeGroup.id}` ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedId === `head-url-${activeGroup.id}` ? 'Disalin' : 'Salin link'}
                 </button>
                 <button
                   type="button"
@@ -1247,7 +1272,7 @@ export function ArisanPanel({
                         className={`anim-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
                       >
                         {copiedId === `members-${activeGroup.id}` ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
-                        Salin daftar WA
+                        Salin rekap
                       </button>
                     )}
                   </div>
@@ -1783,7 +1808,7 @@ export function ArisanPanel({
           >
             <div className="flex items-start justify-between gap-2">
               <div className="space-y-0.5">
-                <h4 className="text-base font-extrabold">Bagikan link arisan</h4>
+                <h4 className="text-base font-extrabold">Link arisan</h4>
                 <p className="text-xs text-slate-600">{shareModalGroup.title}</p>
               </div>
               <button
@@ -1796,63 +1821,35 @@ export function ArisanPanel({
               </button>
             </div>
 
-            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
-              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-500">
-                <span>Link unik arisan</span>
-                <span className="num font-bold text-[#0a3566]">
-                  {fmtRp(shareModalGroup.amount)}{(FREQ_META[shareModalGroup.frequency] || FREQ_META.weekly).short} · maks {shareModalGroup.max_members}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
-                <span className="min-w-0 flex-1 truncate font-mono text-[11px] font-semibold text-[#022638]">
-                  {buildArisanShareUrl(shareModalGroup.id)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void copyText(
-                      buildArisanShareUrl(shareModalGroup.id),
-                      `share-url-${shareModalGroup.id}`,
-                      'Link arisan disalin!'
-                    )
-                  }
-                  className={`anim-press inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-[#0a3566] px-2.5 text-[11px] font-bold text-[#f7ca14] hover:bg-[#022638] ${FOCUS_RING}`}
-                >
-                  {copiedId === `share-url-${shareModalGroup.id}` ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                  {copiedId === `share-url-${shareModalGroup.id}` ? 'Disalin' : 'Salin'}
-                </button>
-              </div>
+            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+              <span className="min-w-0 flex-1 select-all truncate font-mono text-xs font-semibold text-[#022638]">
+                {buildArisanShareUrl(shareModalGroup.id)}
+              </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  const count = members.filter((m) => m.group_id === shareModalGroup.id && m.status !== 'removed').length;
+                onClick={() =>
                   void copyText(
-                    buildArisanInviteText(shareModalGroup, count),
-                    `share-msg-${shareModalGroup.id}`,
-                    'Pesan undangan disalin!'
-                  );
-                }}
-                className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
+                    buildArisanShareUrl(shareModalGroup.id),
+                    `share-url-${shareModalGroup.id}`,
+                    'Link disalin!'
+                  )
+                }
+                className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] ${FOCUS_RING}`}
               >
-                {copiedId === `share-msg-${shareModalGroup.id}` ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
-                Salin undangan
+                {copiedId === `share-url-${shareModalGroup.id}` ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                {copiedId === `share-url-${shareModalGroup.id}` ? 'Link disalin' : 'Salin link'}
               </button>
               <a
-                href={`https://wa.me/?text=${encodeURIComponent(
-                  buildArisanInviteText(
-                    shareModalGroup,
-                    members.filter((m) => m.group_id === shareModalGroup.id && m.status !== 'removed').length
-                  )
-                )}`}
+                href={`https://wa.me/?text=${encodeURIComponent(buildArisanShareUrl(shareModalGroup.id))}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#16A34A] text-xs font-extrabold text-white hover:bg-[#15803D] ${FOCUS_RING}`}
               >
                 <WhatsAppIcon className="h-4 w-4" />
-                Kirim via WA
+                Kirim ke WA
               </a>
             </div>
           </div>
