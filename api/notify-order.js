@@ -2,10 +2,13 @@ import { sendNotification, setVapidDetails } from 'web-push';
 
 /**
  * Vercel Serverless Function: kirim notifikasi ke driver online saat ada order baru
- * via Email (Resend), WhatsApp Gateway (JadibotWA / WACatalyst / Fonnte), dan/atau Web Push PWA.
+ * via Email (Resend), WhatsApp Gateway 2-in-1 (Relay Hub / JadibotWA / WACatalyst / Fonnte dengan failover otomatis), dan/atau Web Push PWA.
  * Aktivasi env vars di Vercel Dashboard:
  *   RESEND_API_KEY            (opsional — email notif, gratis 3.000/bulan di resend.com)
  *   NOTIFY_FROM_EMAIL         (opsional — default: Nesstip UNNES <onboarding@resend.dev>)
+ *   WA_RELAY_URL              (opsional — URL Nesstip WA Relay Hub sendiri, lihat folder relay-hub/)
+ *   WA_RELAY_KEY              (opsional — X-Relay-Key untuk autentikasi Relay Hub)
+ *   WA_PROVIDER_ORDER         (opsional — default: jadibotwa,wacatalyst,fonnte,relay)
  *   JADIBOTWA_API_KEY         (opsional — WA notif via jadibotwa.xyz, format jb_live_...)
  *   JADIBOTWA_NUMBER_ID       (opsional — UUID bot pengirim; kosongkan untuk bot aktif pertama)
  *   WACATALYST_API_KEY        (opsional — WA notif via wacatalyst.cadinus.com → menu API Keys)
@@ -162,6 +165,8 @@ export default async function handler(req, res) {
   }
 
   const resendKey = (process.env.RESEND_API_KEY || '').trim();
+  const relayUrl = (process.env.WA_RELAY_URL || '').trim().replace(/\/+$/, '');
+  const relayKey = (process.env.WA_RELAY_KEY || '').trim();
   const jadibotwaKey = (process.env.JADIBOTWA_API_KEY || '').trim();
   const jadibotwaNumberId = (process.env.JADIBOTWA_NUMBER_ID || '').trim();
   const wacatalystKey = (process.env.WACATALYST_API_KEY || '').trim();
@@ -176,11 +181,23 @@ export default async function handler(req, res) {
   const siteUrl = (process.env.SITE_URL || 'https://nesstip.my.id').trim().replace(/\/+$/, '');
 
   const wacatalystReady = Boolean(wacatalystKey && wacatalystSender);
+  const relayReady = Boolean(relayUrl);
+  const providerFlags = {
+    relay: relayReady,
+    jadibotwa: Boolean(jadibotwaKey),
+    wacatalyst: wacatalystReady,
+    fonnte: Boolean(fonnteToken)
+  };
+  const defaultOrder = relayReady ? 'relay,jadibotwa,wacatalyst,fonnte' : 'jadibotwa,wacatalyst,fonnte,relay';
+  const waProviderOrder = String(process.env.WA_PROVIDER_ORDER || defaultOrder)
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => providerFlags[s]);
   const webPushReady = Boolean(vapidPublic && vapidPrivate);
-  if ((!resendKey && !jadibotwaKey && !wacatalystReady && !fonnteToken && !webPushReady) || !supabaseUrl || !serviceKey) {
+  if ((!resendKey && waProviderOrder.length === 0 && !webPushReady) || !supabaseUrl || !serviceKey) {
     return res.status(200).json({
       skipped: true,
-      reason: 'Notification env vars (JADIBOTWA / WACATALYST / RESEND / VAPID / SUPABASE_SERVICE_ROLE_KEY) belum diset di Vercel.'
+      reason: 'Notification env vars (WA_RELAY / JADIBOTWA / WACATALYST / FONNTE / RESEND / VAPID / SUPABASE_SERVICE_ROLE_KEY) belum diset di Vercel.'
     });
   }
 
@@ -291,7 +308,16 @@ export default async function handler(req, res) {
     const distLabel = Number(verifiedOrder.distance_km) > 0 ? `${verifiedOrder.distance_km} km` : '';
     const cleanNote = String(verifiedOrder.item_notes || '').trim().slice(0, 180);
     const metaParts = [feeStr, payLabel, distLabel].filter(Boolean);
-    const results = { emailSent: 0, waSent: 0, pushSent: 0, stoppedEarly: false, emailSkippedReason: spamState.skipEmail ? spamState.reason : '', errors: [] };
+    const results = {
+      emailSent: 0,
+      waSent: 0,
+      waFallbackUsed: 0,
+      waProviders: {},
+      pushSent: 0,
+      stoppedEarly: false,
+      emailSkippedReason: spamState.skipEmail ? spamState.reason : '',
+      errors: []
+    };
 
     // 1. Kirim email individual via Resend Batch API agar daftar email driver TIDAK saling terlihat
     if (resendKey && !spamState.skipEmail && emailRecipients.length > 0) {
@@ -387,8 +413,8 @@ export default async function handler(req, res) {
       }
     }
 
-    // 2. Kirim notif WhatsApp via JadibotWA (prioritas 1), WACatalyst (prioritas 2), atau Fonnte
-    if ((jadibotwaKey || wacatalystReady || fonnteToken) && waRecipients.length > 0) {
+    // 2. Kirim notif WhatsApp 2-in-1 dengan failover otomatis (Relay Hub / JadibotWA / WACatalyst / Fonnte)
+    if (waProviderOrder.length > 0 && waRecipients.length > 0) {
       const waLines = [
         `*Order ${serviceLabel} Baru · Nesstip*`,
         '_Ini adalah pesan otomatis via bot Nesstip (bukan nomor pemesan)._',
@@ -410,108 +436,93 @@ export default async function handler(req, res) {
       ].filter((line) => line !== null);
       const waMsg = waLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
-      if (jadibotwaKey) {
-        const targets = waRecipients.slice(0, 15);
-        for (let i = 0; i < targets.length; i += 1) {
-          const stillOpen = await isOrderStillOpen(supabaseUrl, serviceKey, verifiedOrder.id);
-          if (!stillOpen) {
-            results.stoppedEarly = true;
-            break;
-          }
-          const phone = targets[i];
-          const payload = {
-            to: phone,
-            message: waMsg,
-            ...(jadibotwaNumberId ? { number_id: jadibotwaNumberId } : {})
-          };
-          try {
-            const waRes = await fetch('https://jadibotwa.xyz/api/v1/messages/send-text', {
-              method: 'POST',
-              headers: {
-                'X-API-Key': jadibotwaKey,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify(payload)
-            });
-            if (waRes.ok) {
-              const waJson = await waRes.json().catch(() => ({}));
-              if (waJson?.success === false) {
-                results.errors.push(`JadibotWA (${phone}): ${waJson.error || waJson.message || 'gagal kirim'}`);
-              } else {
-                results.waSent += 1;
-              }
-            } else {
-              results.errors.push(`JadibotWA HTTP ${waRes.status} (${phone}): ${await waRes.text()}`);
-            }
-          } catch (err) {
-            results.errors.push(`JadibotWA (${phone}): ${err?.message || 'network error'}`);
-          }
-          if (i < targets.length - 1) await sleep(1000);
+      const trySendWaVia = async (provider, phone) => {
+        if (provider === 'relay') {
+          const waRes = await fetch(`${relayUrl}/api/send-text`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(relayKey ? { 'X-Relay-Key': relayKey } : {})
+            },
+            body: JSON.stringify({
+              to: phone,
+              message: waMsg,
+              dedupe_id: `${verifiedOrder.id}:${phone}`
+            })
+          });
+          if (!waRes.ok) throw new Error(`Relay HTTP ${waRes.status}: ${await waRes.text().catch(() => '')}`);
+          const json = await waRes.json().catch(() => ({}));
+          if (json?.success === false) throw new Error(`Relay: ${json.error || 'gagal kirim'}`);
+          return json?.provider || 'relay';
         }
-      } else if (wacatalystReady) {
-        const targets = waRecipients.slice(0, 15);
-        for (let i = 0; i < targets.length; i += 1) {
-          // Berhenti langsung jika order sudah diambil driver lain atau dibatalkan!
-          const stillOpen = await isOrderStillOpen(supabaseUrl, serviceKey, verifiedOrder.id);
-          if (!stillOpen) {
-            results.stoppedEarly = true;
-            break;
-          }
-          const phone = targets[i];
-          try {
-            const waRes = await fetch('https://api.cadinus.com/api/v1/send/text', {
-              method: 'POST',
-              headers: {
-                'x-api-key': wacatalystKey,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({
-                phone,
-                sender: wacatalystSender,
-                message: waMsg
-              })
-            });
-            if (waRes.ok) {
-              const waJson = await waRes.json().catch(() => ({}));
-              if (waJson?.status === 'error' || waJson?.success === false) {
-                results.errors.push(`WACatalyst (${phone}): ${waJson.message || 'gagal kirim'}`);
-              } else {
-                results.waSent += 1;
-              }
-            } else {
-              results.errors.push(`WACatalyst HTTP ${waRes.status} (${phone}): ${await waRes.text()}`);
-            }
-          } catch (err) {
-            results.errors.push(`WACatalyst (${phone}): ${err?.message || 'network error'}`);
-          }
-          if (i < targets.length - 1) await sleep(1000);
+        if (provider === 'jadibotwa') {
+          const waRes = await fetch('https://jadibotwa.xyz/api/v1/messages/send-text', {
+            method: 'POST',
+            headers: { 'X-API-Key': jadibotwaKey, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              to: phone,
+              message: waMsg,
+              ...(jadibotwaNumberId ? { number_id: jadibotwaNumberId } : {})
+            })
+          });
+          if (!waRes.ok) throw new Error(`JadibotWA HTTP ${waRes.status}: ${await waRes.text().catch(() => '')}`);
+          const json = await waRes.json().catch(() => ({}));
+          if (json?.success === false) throw new Error(`JadibotWA: ${json.error || json.message || 'gagal kirim'}`);
+          return 'jadibotwa';
         }
-      } else if (fonnteToken) {
-        const form = new URLSearchParams({
-          target: waRecipients.join(','),
-          message: waMsg,
-          delay: '2',
-          countryCode: '62'
-        });
+        if (provider === 'wacatalyst') {
+          const waRes = await fetch('https://api.cadinus.com/api/v1/send/text', {
+            method: 'POST',
+            headers: { 'x-api-key': wacatalystKey, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone, sender: wacatalystSender, message: waMsg })
+          });
+          if (!waRes.ok) throw new Error(`WACatalyst HTTP ${waRes.status}: ${await waRes.text().catch(() => '')}`);
+          const json = await waRes.json().catch(() => ({}));
+          if (json?.status === 'error' || json?.success === false) throw new Error(`WACatalyst: ${json.message || 'gagal kirim'}`);
+          return 'wacatalyst';
+        }
+        if (provider === 'fonnte') {
+          const form = new URLSearchParams({ target: phone, message: waMsg, countryCode: '62' });
+          const waRes = await fetch('https://api.fonnte.com/send', {
+            method: 'POST',
+            headers: { Authorization: fonnteToken },
+            body: form
+          });
+          if (!waRes.ok) throw new Error(`Fonnte HTTP ${waRes.status}: ${await waRes.text().catch(() => '')}`);
+          const json = await waRes.json().catch(() => ({}));
+          if (json?.status === false) throw new Error(`Fonnte: ${json.reason || 'gagal kirim'}`);
+          return 'fonnte';
+        }
+        throw new Error(`Unknown provider: ${provider}`);
+      };
 
-        const waRes = await fetch('https://api.fonnte.com/send', {
-          method: 'POST',
-          headers: {
-            Authorization: fonnteToken
-          },
-          body: form
-        });
-
-        if (waRes.ok) {
-          const waJson = await waRes.json().catch(() => ({}));
-          if (waJson?.status === false) {
-            results.errors.push(`Fonnte: ${waJson.reason || 'gagal kirim'}`);
-          } else {
-            results.waSent = waRecipients.length;
-          }
-        } else {
-          results.errors.push(`Fonnte HTTP ${waRes.status}: ${await waRes.text()}`);
+      const targets = waRecipients.slice(0, 15);
+      for (let i = 0; i < targets.length; i += 1) {
+        // Berhenti langsung jika order sudah diambil driver lain atau dibatalkan!
+        const stillOpen = await isOrderStillOpen(supabaseUrl, serviceKey, verifiedOrder.id);
+        if (!stillOpen) {
+          results.stoppedEarly = true;
+          break;
         }
+        const phone = targets[i];
+        let delivered = false;
+        for (let p = 0; p < waProviderOrder.length; p += 1) {
+          const provider = waProviderOrder[p];
+          try {
+            const usedProvider = await trySendWaVia(provider, phone);
+            results.waSent += 1;
+            results.waProviders[usedProvider] = (results.waProviders[usedProvider] || 0) + 1;
+            if (p > 0) results.waFallbackUsed += 1;
+            delivered = true;
+            break;
+          } catch (err) {
+            results.errors.push(`${provider} (${phone}): ${err?.message || 'network error'}`);
+          }
+        }
+        if (!delivered) {
+          results.errors.push(`WA gagal di semua provider untuk ${phone}`);
+        }
+        if (i < targets.length - 1) await sleep(1000);
       }
     }
 
@@ -577,6 +588,8 @@ export default async function handler(req, res) {
       sent: results.emailSent + results.waSent + results.pushSent,
       emailSent: results.emailSent,
       waSent: results.waSent,
+      waFallbackUsed: results.waFallbackUsed,
+      waProviders: results.waProviders,
       pushSent: results.pushSent,
       stoppedEarly: results.stoppedEarly,
       ...(results.emailSkippedReason ? { emailSkippedReason: results.emailSkippedReason } : {}),
