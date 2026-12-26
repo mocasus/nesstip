@@ -697,18 +697,46 @@ export function hasValidWaPhone(profile) {
   return isValidWaPhone(profile?.phone);
 }
 
-export function makeArisanSlug(title = '') {
-  const base = String(title || '')
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 24)
-    .replace(/-+$/g, '');
-  const prefix = base ? (base.startsWith('arisan') ? base : `arisan-${base}`) : 'arisan';
-  const rand = Math.random().toString(16).slice(2, 8).padEnd(6, '0');
-  return `${prefix.slice(0, 28).replace(/-+$/g, '')}-${rand}`;
+const SHORT_CODE_UPPER = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const SHORT_CODE_LOWER = 'abcdefghijkmnopqrstuvwxyz';
+const SHORT_CODE_DIGIT = '23456789';
+const SHORT_CODE_ALL = `${SHORT_CODE_UPPER}${SHORT_CODE_LOWER}${SHORT_CODE_DIGIT}`;
+
+function randomIndex(max) {
+  if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
+    const arr = new Uint32Array(1);
+    globalThis.crypto.getRandomValues(arr);
+    return arr[0] % max;
+  }
+  return Math.floor(Math.random() * max);
+}
+
+/**
+ * Buat kode acak bersih kombinasi huruf besar, huruf kecil, dan angka
+ * (tanpa karakter membingungkan 0/O/1/l/I) untuk link unik seperti /arisan/kP7mX2qR9a.
+ */
+export function makeShortCode(length = 10) {
+  const len = Math.max(6, Math.min(20, Math.round(Number(length) || 10)));
+  const chars = [
+    SHORT_CODE_UPPER[randomIndex(SHORT_CODE_UPPER.length)],
+    SHORT_CODE_LOWER[randomIndex(SHORT_CODE_LOWER.length)],
+    SHORT_CODE_DIGIT[randomIndex(SHORT_CODE_DIGIT.length)]
+  ];
+  while (chars.length < len) {
+    chars.push(SHORT_CODE_ALL[randomIndex(SHORT_CODE_ALL.length)]);
+  }
+  // Fisher-Yates shuffle
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    const j = randomIndex(i + 1);
+    const tmp = chars[i];
+    chars[i] = chars[j];
+    chars[j] = tmp;
+  }
+  return chars.join('');
+}
+
+export function makeArisanSlug() {
+  return makeShortCode(10);
 }
 
 export function buildWaUrl(phone, message = '') {

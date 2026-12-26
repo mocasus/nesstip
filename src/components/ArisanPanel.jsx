@@ -98,12 +98,13 @@ function buildArisanInviteText(group, memberCount = 0) {
   const freq = FREQ_META[group?.frequency] || FREQ_META.weekly;
   const url = buildArisanShareUrl(group?.id);
   return [
-    `*Undangan Arisan Nesstip*`,
+    'Undangan Arisan Nesstip',
     `${group?.title || 'Grup Arisan'}`,
-    `Iuran: *${fmtRp(group?.amount)}${freq.short}*`,
+    '',
+    `Iuran: ${fmtRp(group?.amount)}${freq.short}`,
     `Kuota: ${memberCount}/${group?.max_members || 10} anggota`,
     '',
-    `Daftar & cek detail lewat link ini:`,
+    'Daftar & cek detail:',
     url
   ].join('\n');
 }
@@ -453,10 +454,11 @@ export function ArisanPanel({
     const msg = [
       `Hasil Kocokan ${activeGroup.title}`,
       `Putaran #${justWon.round_number}`,
-      `Pemenang: *${justWon.winner_name}*`,
-      `Total Pot: *${fmtRp(justWon.pot_amount)}*`,
+      `Pemenang: ${justWon.winner_name}`,
+      `Total Pot: ${fmtRp(justWon.pot_amount)}`,
       '',
-      `Cek riwayat lengkap: ${buildArisanShareUrl(activeGroup.id)}`
+      'Cek riwayat lengkap:',
+      buildArisanShareUrl(activeGroup.id)
     ].join('\n');
     void copyText(msg, `win-${activeGroup.id}`, 'Pengumuman pemenang siap dikirim ke WA!');
   };
