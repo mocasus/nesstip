@@ -556,14 +556,30 @@ export function OpenPoPanel({
 
   const handleCreatePool = async (e) => {
     e.preventDefault();
-    if (!placeName.trim()) return;
+    if (!placeName.trim()) {
+      onToast?.('Isi nama tempat / toko tujuan dulu.', 'warning');
+      return;
+    }
+    const cleanFeePerItem = Math.round(Number(feePerItem) || 0);
+    const cleanFeePerPerson = Math.round(Number(feePerPerson) || 0);
+    const cleanSlots = Math.round(Number(maxSlots) || 0);
+    if (feeMode === 'per_item' && cleanFeePerItem < 500) {
+      onToast?.('Biaya per item minimal Rp 500.', 'warning');
+      return;
+    }
+    if (feeMode !== 'per_item' && cleanFeePerPerson < 1000) {
+      onToast?.('Jasa dasar minimal Rp 1.000.', 'warning');
+      return;
+    }
+    if (cleanSlots < 1 || cleanSlots > 20) {
+      onToast?.('Maks. slot orang harus antara 1 sampai 20.', 'warning');
+      return;
+    }
     setCreateBusy(true);
     try {
       const closesAt = new Date(Date.now() + effectiveDurationMins * 60_000).toISOString();
-      const sendFeePerPerson = feeMode === 'per_item' ? 0 : Math.max(1000, Number(feePerPerson) || 5000);
-      const sendFeePerItem = feeMode === 'per_item'
-        ? Math.max(500, Number(feePerItem) || 5000)
-        : Math.max(0, Number(feePerItem) || 0);
+      const sendFeePerPerson = feeMode === 'per_item' ? 0 : cleanFeePerPerson;
+      const sendFeePerItem = feeMode === 'per_item' ? cleanFeePerItem : Math.max(0, cleanFeePerItem);
       const created = await createJastipPool({
         host: profile,
         place_name: placeName,
@@ -571,7 +587,7 @@ export function OpenPoPanel({
         note,
         fee_per_person: sendFeePerPerson,
         fee_per_item: sendFeePerItem,
-        max_slots: maxSlots,
+        max_slots: cleanSlots,
         closes_at: closesAt
       });
       setPools((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
@@ -1598,11 +1614,11 @@ export function OpenPoPanel({
                 {customDurMode && (
                   <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-[#f8fafc] p-2">
                     <input
-                      type="number"
-                      min={1}
-                      max={customDurUnit === 'hours' ? 72 : 4320}
+                      type="text"
+                      inputMode="numeric"
                       value={customDurValue}
-                      onChange={(e) => setCustomDurValue(e.target.value)}
+                      onChange={(e) => setCustomDurValue(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      placeholder={customDurUnit === 'hours' ? '1–72' : '10–4320'}
                       className="num h-9 w-24 rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-extrabold outline-none focus:border-[#0a3566]"
                     />
                     <div className="flex flex-1 gap-1">
@@ -1827,11 +1843,10 @@ export function OpenPoPanel({
                     className="h-9 rounded-xl border border-slate-300 bg-white px-3 text-xs outline-none focus:border-[#0a3566] sm:col-span-2"
                   />
                   <input
-                    type="number"
-                    min={0}
-                    step={1}
+                    type="text"
+                    inputMode="numeric"
                     value={customItemPrice}
-                    onChange={(e) => setCustomItemPrice(e.target.value)}
+                    onChange={(e) => setCustomItemPrice(e.target.value.replace(/\D/g, '').slice(0, 7))}
                     placeholder="Est. harga (Rp)"
                     className="num h-9 rounded-xl border border-slate-300 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
                   />
@@ -2455,11 +2470,15 @@ export function OpenPoPanel({
                                   <label className="flex min-w-[140px] flex-1 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
                                     <span className="shrink-0 text-[10px] font-bold text-slate-500">Belanja Rp</span>
                                     <input
-                                      type="number"
-                                      min={0}
-                                      step={1}
+                                      type="text"
+                                      inputMode="numeric"
                                       value={manualTotals[entry.id] ?? String(entry.item_total || '')}
-                                      onChange={(e) => setManualTotals((prev) => ({ ...prev, [entry.id]: e.target.value }))}
+                                      onChange={(e) =>
+                                        setManualTotals((prev) => ({
+                                          ...prev,
+                                          [entry.id]: e.target.value.replace(/\D/g, '').slice(0, 7)
+                                        }))
+                                      }
                                       placeholder={est.estSubtotal > 0 ? String(est.estSubtotal) : '0'}
                                       className="num w-full min-w-0 bg-transparent text-xs font-extrabold text-[#022638] outline-none"
                                     />

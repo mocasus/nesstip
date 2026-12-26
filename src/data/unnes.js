@@ -587,9 +587,103 @@ export function normalizeWaPhone(phone) {
   return digits;
 }
 
+const ID_MOBILE_LOCAL_RE = /^08(?:1[1-9]|2[1-3]|3[1-8]|5[1-35-9]|7[78]|8[1-9]|9[5-9])\d{6,9}$/;
+
+function isObviousFakeWaLocal(local) {
+  if (!local || !local.startsWith('08')) return true;
+  const tail = local.slice(2); // 8..11 digit setelah 08
+  const sub = local.slice(4); // 6..9 digit setelah kode operator
+
+  // Semua digit setelah 08 atau setelah prefix sama (cth: 081111111111, 081200000000)
+  if (/^(\d)\1+$/.test(tail) || /^(\d)\1+$/.test(sub)) return true;
+
+  // 6+ digit berurutan sama (cth: 08129999990)
+  if (/(\d)\1{5,}/.test(tail)) return true;
+
+  // Pola 2 digit berulang penuh (cth: 081212121212, 085656565656)
+  if (/^(\d{2})\1{3,}\d?$/.test(tail) || (sub.length >= 6 && /^(\d{2})\1{2,}\d?$/.test(sub))) return true;
+
+  // Pola 3 digit berulang penuh (cth: 08123123123, 081200100100)
+  if (tail.length >= 9 && /^(\d{3})\1{2,}\d{0,2}$/.test(tail)) return true;
+  if (sub.length >= 6 && /^(\d{3})\1+$/.test(sub)) return true;
+
+  // Deret naik/turun berurutan 7+ digit (cth: 081234567890, 089876543210)
+  const seqAsc = '01234567890123456789';
+  const seqDesc = '98765432109876543210';
+  for (let i = 0; i <= tail.length - 7; i += 1) {
+    const chunk = tail.slice(i, i + 7);
+    if (seqAsc.includes(chunk) || seqDesc.includes(chunk)) return true;
+  }
+
+  return false;
+}
+
+export function validateWaPhone(phone) {
+  const rawDigits = String(phone || '').replace(/\D/g, '');
+  if (!rawDigits) {
+    return {
+      ok: false,
+      normalized: '',
+      local: '',
+      error: 'Nomor WhatsApp wajib diisi.'
+    };
+  }
+  const normalized = normalizeWaPhone(rawDigits);
+  if (!normalized.startsWith('628')) {
+    return {
+      ok: false,
+      normalized,
+      local: '',
+      error: 'Gunakan nomor seluler Indonesia (awalan 08 atau 628).'
+    };
+  }
+  const local = `0${normalized.slice(2)}`;
+  if (local.length < 10) {
+    return {
+      ok: false,
+      normalized,
+      local,
+      error: 'Nomor terlalu pendek (minimal 10 digit, contoh: 081234567890).'
+    };
+  }
+  if (local.length > 13) {
+    return {
+      ok: false,
+      normalized,
+      local,
+      error: 'Nomor terlalu panjang (maksimal 13 digit untuk nomor Indonesia).'
+    };
+  }
+  if (!ID_MOBILE_PREFIX_RE_CHECK(local)) {
+    return {
+      ok: false,
+      normalized,
+      local,
+      error: `Kode operator "${local.slice(0, 4)}" bukan prefix seluler Indonesia yang valid.`
+    };
+  }
+  if (isObviousFakeWaLocal(local)) {
+    return {
+      ok: false,
+      normalized,
+      local,
+      error: 'Nomor terdeteksi pola acak/spam. Masukkan nomor WhatsApp asli yang aktif.'
+    };
+  }
+  return {
+    ok: true,
+    normalized,
+    local,
+    error: ''
+  };
+}
+
+function ID_MOBILE_PREFIX_RE_CHECK(local) {
+  return ID_MOBILE_LOCAL_RE.test(local);
+}
+
 export function isValidWaPhone(phone) {
-  const digits = String(phone || '').replace(/\D/g, '');
-  return /^(62|0)?8\d{8,12}$/.test(digits);
+  return validateWaPhone(phone).ok;
 }
 
 export function formatWaLocal(phone) {
@@ -601,6 +695,20 @@ export function formatWaLocal(phone) {
 
 export function hasValidWaPhone(profile) {
   return isValidWaPhone(profile?.phone);
+}
+
+export function makeArisanSlug(title = '') {
+  const base = String(title || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24)
+    .replace(/-+$/g, '');
+  const prefix = base ? (base.startsWith('arisan') ? base : `arisan-${base}`) : 'arisan';
+  const rand = Math.random().toString(16).slice(2, 8).padEnd(6, '0');
+  return `${prefix.slice(0, 28).replace(/-+$/g, '')}-${rand}`;
 }
 
 export function buildWaUrl(phone, message = '') {

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Award, BadgeCheck, Bike, BookOpen, Camera, CheckCircle2, FileCheck2, QrCode, RotateCcw, ShieldAlert, Upload } from 'lucide-react';
-import { CS_WA_PHONE, formatWaLocal, getDriverBadges, isValidWaPhone } from '../data/unnes';
+import { CS_WA_PHONE, getDriverBadges, validateWaPhone } from '../data/unnes';
 import {
   fetchGoogleAvatarFromSession,
   formatBytes,
   uploadAvatar,
   uploadImage,
-  uploadPrivateKtm
+  uploadPrivateKtm,
+  verifyWaNumberOnline
 } from '../lib/nesstipApi';
 import { decodeQrisFromImageFile, isValidQrisPayload } from '../lib/qris';
 import { CsSupportButton } from './CsSupportButton';
@@ -87,9 +88,30 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
     }
   };
 
+  const waCheck = validateWaPhone(phone);
+  const waValid = waCheck.ok;
+
+  const ensureOnlineWaValid = async (rawPhone) => {
+    const check = validateWaPhone(rawPhone);
+    if (!check.ok) {
+      onToast?.(check.error || 'No. WhatsApp Indonesia wajib diisi dengan format valid.', 'warning');
+      return '';
+    }
+    const online = await verifyWaNumberOnline(check.local);
+    if (online && online.valid === false) {
+      onToast?.(online.message || 'No. WhatsApp tidak valid.', 'warning');
+      return '';
+    }
+    if (online && online.exists === false) {
+      onToast?.(online.message || 'Nomor ini tidak terdaftar di WhatsApp. Gunakan nomor aktif.', 'warning');
+      return '';
+    }
+    return check.local;
+  };
+
   const handleRequestAdminVerify = async () => {
-    if (!isValidWaPhone(phone)) {
-      onToast?.('Wajib isi No. WhatsApp Indonesia yang valid (contoh: 081234567890).', 'warning');
+    if (!waValid) {
+      onToast?.(waCheck.error || 'Wajib isi No. WhatsApp Indonesia yang valid (contoh: 081234567890).', 'warning');
       return;
     }
     if (!vehicle.trim()) {
@@ -102,7 +124,8 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
     }
     setSaving(true);
     try {
-      const normalizedPhone = formatWaLocal(phone);
+      const normalizedPhone = await ensureOnlineWaValid(phone);
+      if (!normalizedPhone) return;
       setPhone(normalizedPhone);
       await onUpdateProfile(profile.id, {
         full_name: fullName.trim() || profile.full_name,
@@ -126,13 +149,14 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
-    if (!isValidWaPhone(phone)) {
-      onToast?.('No. WhatsApp wajib diisi dengan format valid (contoh: 081234567890).', 'warning');
+    if (!waValid) {
+      onToast?.(waCheck.error || 'No. WhatsApp wajib diisi dengan format valid (contoh: 081234567890).', 'warning');
       return;
     }
     setSaving(true);
     try {
-      const normalizedPhone = formatWaLocal(phone);
+      const normalizedPhone = await ensureOnlineWaValid(phone);
+      if (!normalizedPhone) return;
       setPhone(normalizedPhone);
       await onUpdateProfile(profile.id, {
         full_name: fullName.trim() || profile.full_name,
@@ -151,8 +175,8 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
   };
 
   const handleApplyDriver = async () => {
-    if (!isValidWaPhone(phone)) {
-      onToast?.('Isi No. WhatsApp Indonesia yang valid dulu untuk mengaktifkan driver.', 'warning');
+    if (!waValid) {
+      onToast?.(waCheck.error || 'Isi No. WhatsApp Indonesia yang valid dulu untuk mengaktifkan driver.', 'warning');
       return;
     }
     if (!vehicle.trim()) {
@@ -165,7 +189,8 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
     }
     setSaving(true);
     try {
-      const normalizedPhone = formatWaLocal(phone);
+      const normalizedPhone = await ensureOnlineWaValid(phone);
+      if (!normalizedPhone) return;
       setPhone(normalizedPhone);
       await onUpdateProfile(profile.id, {
         full_name: fullName.trim() || profile.full_name,
@@ -293,7 +318,7 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
           {/* 3-Chip Account Readiness Indicator */}
           <div className="grid grid-cols-3 gap-2 sm:shrink-0">
             {[
-              { ok: isValidWaPhone(phone), label: 'WhatsApp' },
+              { ok: waValid, label: 'WhatsApp' },
               { ok: Boolean(vehicle.trim()), label: 'Kendaraan' },
               { ok: Boolean(qrisUrl || validDynamic), label: 'QRIS' }
             ].map((item) => (
@@ -354,8 +379,8 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
             <label className="block space-y-1">
               <span className="flex items-center gap-1.5 text-xs font-bold text-[#333333]">
                 No. HP / WhatsApp
-                <span className={`rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase ${isValidWaPhone(phone) ? 'bg-emerald-100 text-emerald-800' : 'bg-[#fff6cf] text-[#755800]'}`}>
-                  {isValidWaPhone(phone) ? 'Aktif' : 'Wajib'}
+                <span className={`rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase ${waValid ? 'bg-emerald-100 text-emerald-800' : 'bg-[#fff6cf] text-[#755800]'}`}>
+                  {waValid ? 'Valid' : 'Wajib'}
                 </span>
               </span>
               <input
@@ -365,13 +390,17 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s-]/g, '').slice(0, 18))}
                 placeholder="08xxxxxxxxxx"
-                className={`h-10 w-full rounded-xl border px-3 text-sm outline-none focus:border-[#0a3566] ${
-                  phone && !isValidWaPhone(phone) ? 'border-amber-400 bg-[#fffdf4]' : 'border-slate-300'
+                className={`num h-10 w-full rounded-xl border px-3 text-sm outline-none focus:border-[#0a3566] ${
+                  phone && !waValid ? 'border-amber-400 bg-[#fffdf4]' : 'border-slate-300'
                 }`}
               />
-              {!isValidWaPhone(phone) && (
+              {waValid ? (
+                <span className="block text-[10px] font-semibold text-emerald-700">
+                  Terdeteksi: <span className="num">+{waCheck.normalized}</span> — akan diverifikasi saat simpan.
+                </span>
+              ) : (
                 <span className="block text-[10px] font-semibold text-[#755800]">
-                  Wajib diisi (cth: 081234567890) agar bisa memesan atau menjadi driver.
+                  {phone ? waCheck.error : 'Wajib diisi (cth: 081234567890) agar bisa memesan atau menjadi driver.'}
                 </span>
               )}
             </label>

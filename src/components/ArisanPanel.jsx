@@ -20,7 +20,7 @@ import {
   X,
   ZoomIn
 } from 'lucide-react';
-import { fmtRp, formatDisplayName, hasValidWaPhone, playSfx } from '../data/unnes';
+import { fmtRp, formatDisplayName, formatWaLocal, hasValidWaPhone, isValidWaPhone, playSfx } from '../data/unnes';
 import {
   createArisanGroup,
   fetchArisanData,
@@ -40,6 +40,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { ReceiptZoomModal } from './PoBuyerTools';
 import { SlidingSegmented } from './SlidingSegmented';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 const FREQ_META = {
   weekly: { label: 'Mingguan', short: '/minggu' },
@@ -82,6 +83,20 @@ function buildArisanShareUrl(groupId) {
       ? window.location.origin
       : 'https://nesstip.my.id';
   return `${origin}/arisan/${encodeURIComponent(String(groupId || '').trim())}`;
+}
+
+function buildArisanInviteText(group, memberCount = 0) {
+  const freq = FREQ_META[group?.frequency] || FREQ_META.weekly;
+  const url = buildArisanShareUrl(group?.id);
+  return [
+    `*Undangan Arisan Nesstip*`,
+    `${group?.title || 'Grup Arisan'}`,
+    `Iuran: *${fmtRp(group?.amount)}${freq.short}*`,
+    `Kuota: ${memberCount}/${group?.max_members || 10} anggota`,
+    '',
+    `Daftar & cek detail lewat link ini:`,
+    url
+  ].join('\n');
 }
 
 function createDemoArisanSeed(profile) {
@@ -181,6 +196,8 @@ export function ArisanPanel({
   const [uploadBusy, setUploadBusy] = useState(false);
   const [verifyBusyId, setVerifyBusyId] = useState('');
   const [zoomProof, setZoomProof] = useState(null);
+  const [shareModalGroup, setShareModalGroup] = useState(null);
+  const [memberPhones, setMemberPhones] = useState({});
   const [copiedId, setCopiedId] = useState('');
 
   // Kocokan animation state
@@ -228,16 +245,48 @@ export function ArisanPanel({
 
   // Escape closes topmost modal first
   useEffect(() => {
-    if (!createOpen && !activeGroupId && !confirmJoinOpen) return undefined;
+    if (!createOpen && !activeGroupId && !confirmJoinOpen && !shareModalGroup) return undefined;
     const onKey = (e) => {
       if (e.key !== 'Escape' || zoomProof) return;
       if (confirmJoinOpen && !joinBusy) setConfirmJoinOpen(false);
+      else if (shareModalGroup) setShareModalGroup(null);
       else if (createOpen && !createBusy) setCreateOpen(false);
       else if (activeGroupId && !spinning) setActiveGroupId('');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [createOpen, createBusy, activeGroupId, confirmJoinOpen, joinBusy, zoomProof, spinning]);
+  }, [createOpen, createBusy, activeGroupId, confirmJoinOpen, joinBusy, shareModalGroup, zoomProof, spinning]);
+
+  // Ambil nomor WA anggota khusus Admin saat membuka detail grup nyata
+  useEffect(() => {
+    if (!isAdmin || !activeGroupId || isDemoArisan(activeGroupId) || !supabase) return undefined;
+    const userIds = Array.from(
+      new Set(
+        members
+          .filter((m) => m.group_id === activeGroupId && m.status !== 'removed' && m.user_id)
+          .map((m) => m.user_id)
+      )
+    );
+    if (userIds.length === 0) return undefined;
+    let active = true;
+    supabase
+      .from('profiles')
+      .select('id,phone')
+      .in('id', userIds)
+      .then(({ data, error }) => {
+        if (!active || error || !Array.isArray(data)) return;
+        setMemberPhones((prev) => {
+          const next = { ...prev };
+          for (const row of data) {
+            if (row?.id && row?.phone) next[row.id] = row.phone;
+          }
+          return next;
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAdmin, activeGroupId, members]);
 
   useEffect(() => {
     const id = String(initialGroupId || '').trim();
@@ -386,9 +435,36 @@ export function ArisanPanel({
     void copyText(msg, `win-${activeGroup.id}`, 'Pengumuman pemenang siap dikirim ke WA!');
   };
 
+  const handleCopyAllMemberPhones = () => {
+    if (!activeGroup) return;
+    const rows = groupMembers
+      .map((m) => {
+        const rawPhone = isDemoArisan(activeGroup.id)
+          ? (m.user_id === profile?.id ? profile?.phone : '')
+          : memberPhones[m.user_id] || '';
+        if (!isValidWaPhone(rawPhone)) return null;
+        return `${formatDisplayName(m.member_name)} — ${formatWaLocal(rawPhone)}`;
+      })
+      .filter(Boolean);
+    if (rows.length === 0) {
+      onToast?.('Belum ada nomor WA anggota valid yang tersimpan.', 'warning');
+      return;
+    }
+    const text = [
+      `Daftar WA Anggota: ${activeGroup.title} (${rows.length}/${groupMembers.length} nomor valid)`,
+      '',
+      ...rows
+    ].join('\n');
+    void copyText(text, `wa-all-${activeGroup.id}`, `${rows.length} nomor WA anggota disalin!`);
+  };
+
   const handleCreateGroup = async (e) => {
     e.preventDefault();
     if (!title.trim() || !isAdmin) return;
+    if (missingTable) {
+      onToast?.('Tabel Arisan belum aktif — jalankan supabase/migrate_v23_arisan.sql di Supabase.', 'warning');
+      return;
+    }
     const cleanAmount = Math.round(Number(String(amount).replace(/\D/g, '')) || 0);
     const cleanMax = Math.round(Number(String(maxMembers).replace(/\D/g, '')) || 0);
     if (cleanAmount < 1000) {
@@ -417,6 +493,7 @@ export function ArisanPanel({
       setCreateOpen(false);
       setActiveGroupId(created.id);
       setDetailTab('members');
+      setShareModalGroup(created);
       playSfx('success');
       onToast?.(`Grup "${created.title}" berhasil dibuat.`, 'success');
     } catch (err) {
@@ -819,11 +896,11 @@ export function ArisanPanel({
                 <div className="flex gap-2 border-t border-slate-100 pt-3.5">
                   <button
                     type="button"
-                    onClick={() => void copyText(buildArisanShareUrl(g.id), g.id, 'Link arisan disalin.')}
+                    onClick={() => setShareModalGroup(g)}
                     className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
                   >
-                    {copiedId === g.id ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Share2 className="h-3.5 w-3.5" />}
-                    <span>{copiedId === g.id ? 'Disalin' : 'Link'}</span>
+                    <Share2 className="h-3.5 w-3.5" />
+                    <span>Bagikan</span>
                   </button>
                   <button
                     type="button"
@@ -1014,11 +1091,11 @@ export function ArisanPanel({
                 )}
                 <button
                   type="button"
-                  onClick={() => void copyText(buildArisanShareUrl(activeGroup.id), `head-${activeGroup.id}`, 'Link arisan disalin.')}
+                  onClick={() => setShareModalGroup(activeGroup)}
                   className={`anim-press inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
                 >
-                  {copiedId === `head-${activeGroup.id}` ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
-                  Link
+                  <Share2 className="h-3.5 w-3.5" />
+                  Bagikan
                 </button>
                 <button
                   type="button"
@@ -1078,6 +1155,28 @@ export function ArisanPanel({
                       </button>
                     )}
                   </div>
+
+                  {groupMembers.length >= activeGroup.max_members && (
+                    <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-emerald-950">
+                      <div className="flex items-start gap-2">
+                        <WhatsAppIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#16A34A]" />
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="text-xs font-extrabold">Kuota arisan sudah penuh ({groupMembers.length}/{activeGroup.max_members})</div>
+                          <p className="text-[11px] leading-relaxed text-emerald-900/80">
+                            Bot WA saat ini belum bisa membuat grup WhatsApp otomatis. Salin seluruh nomor anggota di bawah untuk membuat grup WA manual dalam satu langkah.
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCopyAllMemberPhones}
+                        className={`anim-press inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[#16A34A] px-3 text-xs font-extrabold text-white hover:bg-[#15803D] ${FOCUS_RING}`}
+                      >
+                        {copiedId === `wa-all-${activeGroup.id}` ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                        {copiedId === `wa-all-${activeGroup.id}` ? 'Nomor WA disalin!' : 'Salin semua no. WA anggota'}
+                      </button>
+                    </div>
+                  )}
 
                   {!myMember && activeGroup.status === 'open' && groupMembers.length < activeGroup.max_members && (
                     <button
@@ -1485,6 +1584,95 @@ export function ArisanPanel({
               >
                 {joinBusy ? 'Mendaftar...' : 'Ya, gabung arisan'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {shareModalGroup && (
+        <div
+          onClick={(e) => e.target === e.currentTarget && setShareModalGroup(null)}
+          className="anim-fade fixed inset-0 z-[128] flex items-end justify-center bg-[#022638]/70 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Bagikan link arisan"
+            className="anim-dialog w-full max-w-md space-y-4 rounded-t-2xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-[#022638] shadow-2xl sm:rounded-2xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-0.5">
+                <h4 className="text-base font-extrabold">Bagikan link arisan</h4>
+                <p className="text-xs text-slate-600">{shareModalGroup.title}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShareModalGroup(null)}
+                aria-label="Tutup"
+                className={`flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 ${FOCUS_RING}`}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-500">
+                <span>Link unik arisan</span>
+                <span className="num font-bold text-[#0a3566]">
+                  {fmtRp(shareModalGroup.amount)}{(FREQ_META[shareModalGroup.frequency] || FREQ_META.weekly).short} · maks {shareModalGroup.max_members}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                <span className="min-w-0 flex-1 truncate font-mono text-[11px] font-semibold text-[#022638]">
+                  {buildArisanShareUrl(shareModalGroup.id)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void copyText(
+                      buildArisanShareUrl(shareModalGroup.id),
+                      `share-url-${shareModalGroup.id}`,
+                      'Link arisan disalin!'
+                    )
+                  }
+                  className={`anim-press inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-[#0a3566] px-2.5 text-[11px] font-bold text-[#f7ca14] hover:bg-[#022638] ${FOCUS_RING}`}
+                >
+                  {copiedId === `share-url-${shareModalGroup.id}` ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                  {copiedId === `share-url-${shareModalGroup.id}` ? 'Disalin' : 'Salin'}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const count = members.filter((m) => m.group_id === shareModalGroup.id && m.status !== 'removed').length;
+                  void copyText(
+                    buildArisanInviteText(shareModalGroup, count),
+                    `share-msg-${shareModalGroup.id}`,
+                    'Pesan undangan disalin!'
+                  );
+                }}
+                className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
+              >
+                {copiedId === `share-msg-${shareModalGroup.id}` ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
+                Salin undangan
+              </button>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  buildArisanInviteText(
+                    shareModalGroup,
+                    members.filter((m) => m.group_id === shareModalGroup.id && m.status !== 'removed').length
+                  )
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#16A34A] text-xs font-extrabold text-white hover:bg-[#15803D] ${FOCUS_RING}`}
+              >
+                <WhatsAppIcon className="h-4 w-4" />
+                Kirim via WA
+              </a>
             </div>
           </div>
         </div>

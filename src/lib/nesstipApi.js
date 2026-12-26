@@ -1,4 +1,4 @@
-import { DEFAULT_ZONES, isUnnesEmail, makeId } from '../data/unnes';
+import { DEFAULT_ZONES, isUnnesEmail, makeArisanSlug, makeId } from '../data/unnes';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').trim().toLowerCase();
@@ -471,6 +471,28 @@ export async function sendOrderMessage({ orderId, sender, body }) {
   const { data, error } = await supabase.from('order_messages').insert(row).select('*').single();
   if (error) throw error;
   return data;
+}
+
+export async function verifyWaNumberOnline(phone, timeoutMs = 5000) {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch('/api/check-wa', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone }),
+      signal: controller?.signal
+    });
+    if (!res.ok) return { ok: true, exists: null, skipped: true };
+    const data = await res.json().catch(() => null);
+    if (!data) return { ok: true, exists: null, skipped: true };
+    return data;
+  } catch {
+    // Graceful fail-open saat dev lokal tanpa serverless API atau koneksi lambat
+    return { ok: true, exists: null, skipped: true };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 export async function saveProfilePhone(profileId, phone, timeoutMs = 10000) {
@@ -1231,10 +1253,10 @@ export async function createArisanGroup({
   max_members = 10,
   qris_payload = '',
   qris_url = ''
-}) {
+}, timeoutMs = 10000) {
   requireSupabase();
   const row = {
-    id: makeId('ari'),
+    id: makeArisanSlug(title),
     title: String(title || '').trim().slice(0, 100),
     description: String(description || '').trim().slice(0, 280),
     amount: Math.max(1000, Math.round(Number(amount) || 50000)),
@@ -1248,9 +1270,29 @@ export async function createArisanGroup({
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString()
   };
-  const { data, error } = await supabase.from('arisan_groups').insert(row).select('*').single();
-  if (error) throw error;
-  return data;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    let query = supabase.from('arisan_groups').insert(row).select('*');
+    if (controller && typeof query.abortSignal === 'function') {
+      query = query.abortSignal(controller.signal);
+    }
+    const { data, error } = await query.single();
+    if (error) {
+      if (/relation .* does not exist|could not find the table|PGRST205/i.test(`${error.message || ''} ${error.code || ''}`)) {
+        throw new Error('Tabel Arisan belum aktif — jalankan supabase/migrate_v23_arisan.sql di Supabase.');
+      }
+      throw error;
+    }
+    return data;
+  } catch (err) {
+    if (err?.name === 'AbortError' || /aborted|timeout/i.test(String(err?.message || ''))) {
+      throw new Error('Koneksi ke server lambat (timeout 10 dtk). Periksa jaringan lalu coba buat grup lagi.');
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 export async function updateArisanGroup(groupId, patch) {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ShieldCheck, X } from 'lucide-react';
-import { formatWaLocal, isValidWaPhone, normalizeWaPhone } from '../data/unnes';
+import { validateWaPhone } from '../data/unnes';
+import { verifyWaNumberOnline } from '../lib/nesstipApi';
 import { WhatsAppIcon } from './WhatsAppIcon';
 
 const EXIT_MS = 280;
@@ -36,6 +37,7 @@ export function WaRequiredModal({
   const [savedOk, setSavedOk] = useState(false);
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
+  const [checkingWa, setCheckingWa] = useState(false);
   const [slowHint, setSlowHint] = useState(false);
   const [error, setError] = useState('');
   const inputRef = useRef(null);
@@ -104,23 +106,35 @@ export function WaRequiredModal({
   if (!rendered) return null;
 
   const copy = CONTEXT_COPY[context] || CONTEXT_COPY.general;
-  const valid = isValidWaPhone(phone);
-  const intlPreview = valid ? normalizeWaPhone(phone) : '';
+  const waCheck = validateWaPhone(phone);
+  const valid = waCheck.ok;
+  const intlPreview = valid ? waCheck.normalized : '';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (busy || closing) return;
-    if (!valid) {
-      setError('Masukkan nomor WhatsApp Indonesia yang valid (contoh: 081234567890).');
+    if (!waCheck.ok) {
+      setError(waCheck.error || 'Masukkan nomor WhatsApp Indonesia yang valid (contoh: 081234567890).');
       return;
     }
     setBusy(true);
+    setCheckingWa(true);
     setSlowHint(false);
     setError('');
-    clearTimeout(slowTimerRef.current);
-    slowTimerRef.current = setTimeout(() => setSlowHint(true), 2500);
     try {
-      const normalizedLocal = formatWaLocal(phone);
+      const normalizedLocal = waCheck.local;
+      const onlineCheck = await verifyWaNumberOnline(normalizedLocal);
+      setCheckingWa(false);
+      if (onlineCheck && onlineCheck.valid === false) {
+        setError(onlineCheck.message || 'Nomor WhatsApp tidak valid.');
+        return;
+      }
+      if (onlineCheck && onlineCheck.exists === false) {
+        setError(onlineCheck.message || 'Nomor ini tidak terdaftar di WhatsApp. Pastikan nomor aktif lalu coba lagi.');
+        return;
+      }
+      clearTimeout(slowTimerRef.current);
+      slowTimerRef.current = setTimeout(() => setSlowHint(true), 2500);
       await onSave(normalizedLocal);
       setSavedOk(true);
       startExitAnimation(false);
@@ -128,6 +142,7 @@ export function WaRequiredModal({
       setError(err?.message || 'Gagal menyimpan nomor WhatsApp. Coba lagi.');
     } finally {
       clearTimeout(slowTimerRef.current);
+      setCheckingWa(false);
       setSlowHint(false);
       setBusy(false);
     }
@@ -194,11 +209,15 @@ export function WaRequiredModal({
             {valid ? (
               <p className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                Terdeteksi: <span className="num">+{intlPreview}</span> — siap digunakan
+                Terdeteksi: <span className="num">+{intlPreview}</span> — format valid, siap diverifikasi
+              </p>
+            ) : phone ? (
+              <p className="text-[11px] font-semibold text-amber-700">
+                {waCheck.error}
               </p>
             ) : (
               <p className="text-[11px] text-slate-500">
-                Gunakan format Indonesia seperti <strong>081234567890</strong> atau <strong>6281234567890</strong>.
+                Gunakan nomor seluler Indonesia aktif seperti <strong>081234567890</strong> atau <strong>6281234567890</strong>.
               </p>
             )}
           </label>
@@ -237,7 +256,7 @@ export function WaRequiredModal({
                   : 'bg-[#0a3566] text-[#f7ca14] hover:bg-[#022638] disabled:opacity-50'
               }`}
             >
-              {savedOk ? 'Tersimpan!' : busy ? 'Menyimpan...' : 'Simpan & lanjut'}
+              {savedOk ? 'Tersimpan!' : checkingWa ? 'Memeriksa WA...' : busy ? 'Menyimpan...' : 'Simpan & lanjut'}
             </button>
           </div>
         </form>

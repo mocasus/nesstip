@@ -913,9 +913,17 @@ export function AdminPanel({
                   <label className="space-y-0.5">
                     <span className="block text-[10px] font-bold text-slate-500">Anjem (Rp)</span>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="numeric"
                       defaultValue={z.base_fare}
-                      onBlur={(e) => void handleSaveZoneField(z.id, { base_fare: Math.max(2000, Number(e.target.value) || z.base_fare) })}
+                      onInput={(e) => {
+                        e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '').slice(0, 7);
+                      }}
+                      onBlur={(e) => {
+                        const next = Math.max(2000, Number(e.currentTarget.value) || z.base_fare);
+                        e.currentTarget.value = String(next);
+                        if (next !== Number(z.base_fare)) void handleSaveZoneField(z.id, { base_fare: next });
+                      }}
                       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                       className="num h-9 w-full rounded-xl border border-slate-300 bg-[#f8fafc] px-2.5 text-right text-xs font-bold outline-none focus:border-[#0a3566] focus:bg-white"
                     />
@@ -923,9 +931,17 @@ export function AdminPanel({
                   <label className="space-y-0.5">
                     <span className="block text-[10px] font-bold text-slate-500">Jastip (Rp)</span>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="numeric"
                       defaultValue={z.jastip_fee}
-                      onBlur={(e) => void handleSaveZoneField(z.id, { jastip_fee: Math.max(2000, Number(e.target.value) || z.jastip_fee) })}
+                      onInput={(e) => {
+                        e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '').slice(0, 7);
+                      }}
+                      onBlur={(e) => {
+                        const next = Math.max(2000, Number(e.currentTarget.value) || z.jastip_fee);
+                        e.currentTarget.value = String(next);
+                        if (next !== Number(z.jastip_fee)) void handleSaveZoneField(z.id, { jastip_fee: next });
+                      }}
                       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                       className="num h-9 w-full rounded-xl border border-slate-300 bg-[#f8fafc] px-2.5 text-right text-xs font-bold outline-none focus:border-[#0a3566] focus:bg-white"
                     />
@@ -958,18 +974,34 @@ export function AdminPanel({
                     </td>
                     <td className="px-4 py-1.5 text-right">
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="numeric"
                         defaultValue={z.base_fare}
-                        onBlur={(e) => void handleSaveZoneField(z.id, { base_fare: Math.max(2000, Number(e.target.value) || z.base_fare) })}
+                        onInput={(e) => {
+                          e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '').slice(0, 7);
+                        }}
+                        onBlur={(e) => {
+                          const next = Math.max(2000, Number(e.currentTarget.value) || z.base_fare);
+                          e.currentTarget.value = String(next);
+                          if (next !== Number(z.base_fare)) void handleSaveZoneField(z.id, { base_fare: next });
+                        }}
                         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                         className="num h-8 w-28 rounded-lg border border-slate-300 px-2.5 text-right text-xs font-bold outline-none focus:border-[#0a3566]"
                       />
                     </td>
                     <td className="px-4 py-1.5 text-right">
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="numeric"
                         defaultValue={z.jastip_fee}
-                        onBlur={(e) => void handleSaveZoneField(z.id, { jastip_fee: Math.max(2000, Number(e.target.value) || z.jastip_fee) })}
+                        onInput={(e) => {
+                          e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '').slice(0, 7);
+                        }}
+                        onBlur={(e) => {
+                          const next = Math.max(2000, Number(e.currentTarget.value) || z.jastip_fee);
+                          e.currentTarget.value = String(next);
+                          if (next !== Number(z.jastip_fee)) void handleSaveZoneField(z.id, { jastip_fee: next });
+                        }}
                         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                         className="num h-8 w-28 rounded-lg border border-slate-300 px-2.5 text-right text-xs font-bold outline-none focus:border-[#0a3566]"
                       />
