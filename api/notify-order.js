@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import { sendNotification, setVapidDetails } from 'web-push';
 
 /**
  * Vercel Serverless Function: kirim notifikasi ke driver online saat ada order baru
@@ -33,17 +33,17 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const resendKey = process.env.RESEND_API_KEY;
-  const wacatalystKey = process.env.WACATALYST_API_KEY;
+  const resendKey = (process.env.RESEND_API_KEY || '').trim();
+  const wacatalystKey = (process.env.WACATALYST_API_KEY || '').trim();
   const wacatalystSender = normalizeIdPhone(process.env.WACATALYST_SENDER || '');
-  const fonnteToken = process.env.FONNTE_TOKEN;
+  const fonnteToken = (process.env.FONNTE_TOKEN || '').trim();
   const vapidPublic = (process.env.VAPID_PUBLIC_KEY || '').trim();
   const vapidPrivate = (process.env.VAPID_PRIVATE_KEY || '').trim();
   const vapidSubject = (process.env.VAPID_SUBJECT || 'mailto:admin@nesstip.my.id').trim();
-  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const fromEmail = process.env.NOTIFY_FROM_EMAIL || 'Nesstip UNNES <onboarding@resend.dev>';
-  const siteUrl = (process.env.SITE_URL || 'https://nesstip.my.id').replace(/\/+$/, '');
+  const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const fromEmail = (process.env.NOTIFY_FROM_EMAIL || 'Nesstip UNNES <onboarding@resend.dev>').trim();
+  const siteUrl = (process.env.SITE_URL || 'https://nesstip.my.id').trim().replace(/\/+$/, '');
 
   const wacatalystReady = Boolean(wacatalystKey && wacatalystSender);
   const webPushReady = Boolean(vapidPublic && vapidPrivate);
@@ -54,7 +54,15 @@ export default async function handler(req, res) {
     });
   }
 
-  const { order } = req.body || {};
+  let parsedBody = req.body || {};
+  if (typeof parsedBody === 'string') {
+    try {
+      parsedBody = JSON.parse(parsedBody);
+    } catch {
+      parsedBody = {};
+    }
+  }
+  const { order } = parsedBody;
   if (!order?.id) {
     return res.status(400).json({ error: 'order.id wajib diisi.' });
   }
@@ -85,24 +93,41 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: 'Order tidak ditemukan atau sudah tidak terbuka.' });
     }
 
-    // Ambil email & nomor WA driver aktif & online (kecuali pembuat order sendiri)
+    // Ambil email & nomor WA driver aktif & online (kecuali pembuat order sendiri & driver yang sedang disuspend)
     const params = new URLSearchParams({
-      select: 'id,email,phone,full_name,is_online',
+      select: 'id,email,phone,full_name,is_online,suspended_until',
       driver_status: 'eq.approved',
       is_online: 'eq.true',
       limit: '50'
     });
-    const profRes = await fetch(`${supabaseUrl}/rest/v1/profiles?${params.toString()}`, {
+    let profRes = await fetch(`${supabaseUrl}/rest/v1/profiles?${params.toString()}`, {
       headers: {
         apikey: serviceKey,
         Authorization: `Bearer ${serviceKey}`
       }
     });
     if (!profRes.ok) {
+      params.set('select', 'id,email,phone,full_name,is_online');
+      profRes = await fetch(`${supabaseUrl}/rest/v1/profiles?${params.toString()}`, {
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`
+        }
+      });
+    }
+    if (!profRes.ok) {
       return res.status(502).json({ error: 'Gagal membaca daftar driver.' });
     }
     const drivers = (await profRes.json()) || [];
-    const eligibleDrivers = drivers.filter((d) => d && d.id !== verifiedOrder.customer_id);
+    const nowMs = Date.now();
+    const eligibleDrivers = drivers.filter((d) => {
+      if (!d || d.id === verifiedOrder.customer_id) return false;
+      if (d.suspended_until) {
+        const suspMs = new Date(d.suspended_until).getTime();
+        if (Number.isFinite(suspMs) && suspMs > nowMs) return false;
+      }
+      return true;
+    });
     const emailRecipients = eligibleDrivers
       .map((d) => d.email)
       .filter((e) => e && e.includes('@'))
@@ -278,7 +303,7 @@ export default async function handler(req, res) {
     // 3. Kirim background Web Push PWA jika VAPID keys diset di Vercel
     if (webPushReady && eligibleDrivers.length > 0) {
       try {
-        webpush.setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
+        setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
         const driverIds = eligibleDrivers.map((d) => d.id).filter(Boolean);
         const inList = driverIds.map((id) => encodeURIComponent(id)).join(',');
         const subRes = await fetch(
@@ -302,7 +327,7 @@ export default async function handler(req, res) {
             subs.map(async (s) => {
               if (!s?.endpoint || !s?.p256dh || !s?.auth) return;
               try {
-                await webpush.sendNotification(
+                await sendNotification(
                   { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
                   pushPayload
                 );
@@ -329,11 +354,17 @@ export default async function handler(req, res) {
       }
     }
 
+    if (results.errors.length) {
+      console.error('[notify-order] partial warnings:', results.errors);
+    }
+
     return res.status(200).json({
       sent: results.emailSent + results.waSent + results.pushSent,
       emailSent: results.emailSent,
       waSent: results.waSent,
       pushSent: results.pushSent,
+      driversOnline: eligibleDrivers.length,
+      waTargets: waRecipients.length,
       ...(results.errors.length ? { warnings: results.errors } : {})
     });
   } catch (err) {

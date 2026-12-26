@@ -352,13 +352,26 @@ export async function createOrder(payload) {
   );
   if (res.error) throw res.error;
 
-  // Trigger non-blocking server email notification to online drivers (no-op jika RESEND_API_KEY belum diset)
+  // Trigger non-blocking WA / email / Web Push notification to online drivers
   try {
     fetch('/api/notify-order', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ order: res.data })
-    }).catch(() => {});
+    })
+      .then(async (notifyRes) => {
+        if (!notifyRes.ok) {
+          console.warn('Nesstip notify-order HTTP error:', notifyRes.status, await notifyRes.text().catch(() => ''));
+          return;
+        }
+        const info = await notifyRes.json().catch(() => null);
+        if (info?.skipped || info?.warnings?.length) {
+          console.warn('Nesstip notify-order warning:', info);
+        }
+      })
+      .catch((err) => {
+        console.warn('Nesstip notify-order fetch error:', err?.message || err);
+      });
   } catch {
     // ignore background notify error
   }
