@@ -29,6 +29,7 @@ const OpenPoPanel = lazy(() => import('./components/OpenPoPanel').then((m) => ({
 const OrderDetailModal = lazy(() => import('./components/OrderDetailModal').then((m) => ({ default: m.OrderDetailModal })));
 const ProfilePanel = lazy(() => import('./components/ProfilePanel').then((m) => ({ default: m.ProfilePanel })));
 const QnaPage = lazy(() => import('./components/QnaPage').then((m) => ({ default: m.QnaPage })));
+const ServiceLandingPage = lazy(() => import('./components/ServiceLandingPage').then((m) => ({ default: m.ServiceLandingPage })));
 const UnnesMapPicker = lazy(() => import('./components/UnnesMapPicker').then((m) => ({ default: m.UnnesMapPicker })));
 const WaRequiredModal = lazy(() => import('./components/WaRequiredModal').then((m) => ({ default: m.WaRequiredModal })));
 
@@ -562,6 +563,16 @@ export function App() {
         description:
           'Cara pesan anjem & jastip UNNES, Open PO bareng, pembayaran QRIS dinamis, panduan driver, dan solusi kendala di Nesstip.'
       },
+      '/anjem-unnes': {
+        title: 'Anjem UNNES Sekaran — Antar Jemput Mahasiswa | Nesstip',
+        description:
+          'Layanan anjem mahasiswa UNNES Sekaran, Banaran, Patemon, Kalisegoro, hingga Stasiun Poncol & Tawang. Pilih titik di peta kampus dengan acuan tarif jelas.'
+      },
+      '/jastip-unnes': {
+        title: 'Jastip UNNES Sekaran & Open PO Bareng | Nesstip',
+        description:
+          'Jasa titip makan, minum, print tugas, dan Open PO Mie Gacoan untuk mahasiswa UNNES Sekaran dengan foto struk & QRIS dinamis otomatis.'
+      },
       '/menfess': {
         title: 'Menfess UNNES — Nesstip',
         description:
@@ -957,6 +968,20 @@ export function App() {
     return (
       <Suspense fallback={<LazyFallback />}>
         <QnaPage onBack={() => navigatePath('/')} onNavigate={navigatePath} />
+      </Suspense>
+    );
+  }
+  if (pathname === '/anjem-unnes') {
+    return (
+      <Suspense fallback={<LazyFallback />}>
+        <ServiceLandingPage service="anjem" onBack={() => navigatePath('/')} onNavigate={navigatePath} />
+      </Suspense>
+    );
+  }
+  if (pathname === '/jastip-unnes') {
+    return (
+      <Suspense fallback={<LazyFallback />}>
+        <ServiceLandingPage service="jastip" onBack={() => navigatePath('/')} onNavigate={navigatePath} />
       </Suspense>
     );
   }

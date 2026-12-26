@@ -782,6 +782,12 @@ export function LandingView({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-5 font-medium">
+            <a href="/anjem-unnes" onClick={(e) => goLegal(e, '/anjem-unnes')} className="hover:text-[#0a3566]">
+              Anjem UNNES
+            </a>
+            <a href="/jastip-unnes" onClick={(e) => goLegal(e, '/jastip-unnes')} className="hover:text-[#0a3566]">
+              Jastip &amp; Open PO
+            </a>
             <a href="/qna" onClick={(e) => goLegal(e, '/qna')} className="font-bold text-[#0a3566] hover:underline">
               QnA &amp; Tutorial
             </a>
