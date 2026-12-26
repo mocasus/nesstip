@@ -506,7 +506,7 @@ export function CreateOrderModal({
               {initialOrder ? 'Pesan Lagi' : 'Buat Pesanan'}
             </h2>
             <div className="flex items-center gap-2">
-              <div className="w-[114px]">
+              <div className="w-[144px] shrink-0">
                 <SlidingSegmented
                   size="sm"
                   rounded="full"
