@@ -42,6 +42,7 @@ import {
 } from '../lib/nesstipApi';
 import { scanReceiptTotalFromFile } from '../lib/receiptOcr';
 import { supabase } from '../lib/supabase';
+import { SlidingSegmented } from './SlidingSegmented';
 
 const POOL_ORDER_STATUS = {
   joined: { label: 'Menunggu', cls: 'bg-amber-50 text-amber-900 border-amber-200' },
@@ -1128,24 +1129,41 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                 />
               </label>
 
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <span className="font-bold">Metode bayar</span>
-                <div className="grid h-10 grid-cols-2 rounded-xl bg-slate-100 p-0.5 font-bold">
-                  <button
-                    type="button"
-                    onClick={() => setJoinPay('qris')}
-                    className={`inline-flex items-center justify-center gap-1 rounded-lg ${joinPay === 'qris' ? 'bg-white text-[#0a3566] shadow-xs' : 'text-slate-500'}`}
-                  >
-                    <QrCode className="h-3.5 w-3.5" /> QRIS
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setJoinPay('cod')}
-                    className={`inline-flex items-center justify-center gap-1 rounded-lg ${joinPay === 'cod' ? 'bg-white text-[#0a3566] shadow-xs' : 'text-slate-500'}`}
-                  >
-                    <Wallet className="h-3.5 w-3.5" /> Tunai
-                  </button>
-                </div>
+                <SlidingSegmented
+                  ariaLabel="Metode bayar Open PO"
+                  value={joinPay}
+                  onChange={(next) => {
+                    if (next === joinPay) return;
+                    setJoinPay(next);
+                    onToast?.(
+                      next === 'qris'
+                        ? 'QRIS dipilih — bayar sesuai struk + jasa PO ke host.'
+                        : 'Tunai dipilih — siapkan uang pas saat titipan sampai.',
+                      'info'
+                    );
+                  }}
+                  options={[
+                    { value: 'qris', label: 'QRIS', icon: QrCode },
+                    { value: 'cod', label: 'Tunai', icon: Wallet }
+                  ]}
+                />
+                <p
+                  key={joinPay}
+                  className="anim-hint-swap flex items-center gap-1 text-[10px] font-semibold text-slate-500"
+                >
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                      joinPay === 'qris' ? 'bg-[#0a3566]' : 'bg-emerald-500'
+                    }`}
+                  />
+                  <span>
+                    {joinPay === 'qris'
+                      ? 'Transfer via QRIS setelah host mengunggah foto struk.'
+                      : 'Bayar tunai langsung ke host saat pesanan diterima.'}
+                  </span>
+                </p>
               </div>
 
               {/* Transparent Estimate Breakdown */}
@@ -1198,26 +1216,21 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
               </button>
             </div>
 
-            {/* Manage Tabs */}
+            {/* Manage Tabs (sliding pill!) */}
             <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-2.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setManageTab('aggregate')}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 font-extrabold ${
-                  manageTab === 'aggregate' ? 'bg-[#0a3566] text-[#f7ca14]' : 'bg-slate-100 text-slate-600'
-                }`}
-              >
-                <ListChecks className="h-3.5 w-3.5" /> Rekap Item ({managedAggregate.totalQty})
-              </button>
-              <button
-                type="button"
-                onClick={() => setManageTab('buyers')}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 font-extrabold ${
-                  manageTab === 'buyers' ? 'bg-[#0a3566] text-[#f7ca14]' : 'bg-slate-100 text-slate-600'
-                }`}
-              >
-                <ClipboardList className="h-3.5 w-3.5" /> Per Pemesan ({managedActiveOrders.length})
-              </button>
+              <div className="min-w-0 flex-1">
+                <SlidingSegmented
+                  tone="navy"
+                  size="sm"
+                  ariaLabel="Tampilan daftar belanja PO"
+                  value={manageTab}
+                  onChange={setManageTab}
+                  options={[
+                    { value: 'aggregate', label: `Rekap (${managedAggregate.totalQty})`, icon: ListChecks },
+                    { value: 'buyers', label: `Pemesan (${managedActiveOrders.length})`, icon: ClipboardList }
+                  ]}
+                />
+              </div>
               {managedPool.status === 'open' && (
                 <button
                   type="button"
@@ -1226,14 +1239,14 @@ export function OpenPoPanel({ profile, onRequireWa, onToast }) {
                     setPools((prev) => prev.map((p) => (p.id === managedPool.id ? up : p)));
                     onToast?.('PO ditutup — tidak menerima peserta baru.', 'info');
                   }}
-                  className="ml-auto h-8 rounded-lg border border-amber-300 bg-[#fff9db] px-2.5 text-[11px] font-extrabold text-[#755800]"
+                  className="h-8 shrink-0 rounded-lg border border-amber-300 bg-[#fff9db] px-2.5 text-[11px] font-extrabold text-[#755800]"
                 >
                   Tutup PO
                 </button>
               )}
             </div>
 
-            <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div key={manageTab} className="anim-panel flex-1 space-y-3 overflow-y-auto px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               {manageTab === 'aggregate' ? (
                 managedAggregate.items.length === 0 ? (
                   <p className="rounded-2xl border border-dashed border-slate-200 bg-[#f8fafc] p-6 text-center text-xs text-slate-500">

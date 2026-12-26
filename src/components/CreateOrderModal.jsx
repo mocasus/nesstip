@@ -33,6 +33,7 @@ import {
 import { requestCurrentPosition } from '../lib/geo';
 import { savePlace } from '../lib/nesstipApi';
 import { GeoHelpNotice } from './GeoHelpNotice';
+import { SlidingSegmented } from './SlidingSegmented';
 import { UnnesMapPicker } from './UnnesMapPicker';
 
 const ZONE_FRIENDLY_NAME = {
@@ -505,25 +506,19 @@ export function CreateOrderModal({
               {initialOrder ? 'Pesan Lagi' : 'Buat Pesanan'}
             </h2>
             <div className="flex items-center gap-2">
-              <div className="inline-flex rounded-full bg-slate-100 p-0.5 text-[11px] font-bold">
-                <button
-                  type="button"
-                  onClick={() => setMode('manual')}
-                  className={`rounded-full px-2.5 py-1 transition-colors ${
-                    mode === 'manual' ? 'bg-white text-[#0a3566] shadow-xs' : 'text-slate-500'
-                  }`}
-                >
-                  Ketik
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode('map')}
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 transition-colors ${
-                    mode === 'map' ? 'bg-[#0a3566] text-[#f7ca14] shadow-xs' : 'text-slate-500'
-                  }`}
-                >
-                  <Map className="h-3 w-3" /> Peta
-                </button>
+              <div className="w-[128px]">
+                <SlidingSegmented
+                  size="sm"
+                  rounded="full"
+                  ariaLabel="Mode pilih lokasi"
+                  value={mode}
+                  onChange={setMode}
+                  tone={mode === 'map' ? 'navy' : 'light'}
+                  options={[
+                    { value: 'manual', label: 'Ketik' },
+                    { value: 'map', label: 'Peta', icon: Map }
+                  ]}
+                />
               </div>
               <button
                 type="button"
@@ -554,8 +549,8 @@ export function CreateOrderModal({
                     : 'border-slate-200 bg-white text-[#022638] hover:border-slate-300'
                 }`}
               >
-                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${!isJastip ? 'bg-white/15 text-[#f7ca14]' : 'bg-[#eef3f8] text-[#0a3566]'}`}>
-                  <Bike className="h-4 w-4" />
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors ${!isJastip ? 'bg-white/15 text-[#f7ca14]' : 'bg-[#eef3f8] text-[#0a3566]'}`}>
+                  <Bike key={!isJastip ? 'bike-on' : 'bike-off'} className={`h-4 w-4 ${!isJastip ? 'anim-icon-pop' : ''}`} />
                 </span>
                 <span className="min-w-0">
                   <span className="block text-sm font-extrabold leading-tight">Anjem</span>
@@ -577,8 +572,8 @@ export function CreateOrderModal({
                     : 'border-slate-200 bg-white text-[#022638] hover:border-slate-300'
                 }`}
               >
-                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${isJastip ? 'bg-[#022638]/10 text-[#022638]' : 'bg-[#fff6cf] text-[#9a7200]'}`}>
-                  <ShoppingBag className="h-4 w-4" />
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors ${isJastip ? 'bg-[#022638]/10 text-[#022638]' : 'bg-[#fff6cf] text-[#9a7200]'}`}>
+                  <ShoppingBag key={isJastip ? 'bag-on' : 'bag-off'} className={`h-4 w-4 ${isJastip ? 'anim-icon-pop' : ''}`} />
                 </span>
                 <span className="min-w-0">
                   <span className="block text-sm font-extrabold leading-tight">Jastip</span>
@@ -947,28 +942,41 @@ export function CreateOrderModal({
                   )}
                 </div>
 
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <span className="block text-[11px] font-bold text-[#022638]">Bayar pakai</span>
-                  <div className="grid h-10 grid-cols-2 rounded-xl bg-slate-100 p-0.5 text-[11px] font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod('qris')}
-                      className={`inline-flex items-center justify-center gap-1 rounded-lg transition-colors ${
-                        paymentMethod === 'qris' ? 'bg-white text-[#0a3566] shadow-xs' : 'text-slate-500'
+                  <SlidingSegmented
+                    ariaLabel="Metode pembayaran"
+                    value={paymentMethod}
+                    onChange={(next) => {
+                      if (next === paymentMethod) return;
+                      setPaymentMethod(next);
+                      onToast?.(
+                        next === 'qris'
+                          ? 'QRIS dipilih — nominal terkunci otomatis setelah driver ambil order.'
+                          : 'Tunai (COD) dipilih — siapkan uang pas saat driver sampai.',
+                        'info'
+                      );
+                    }}
+                    options={[
+                      { value: 'qris', label: 'QRIS', icon: QrCode },
+                      { value: 'cod', label: 'Tunai', icon: Wallet }
+                    ]}
+                  />
+                  <p
+                    key={paymentMethod}
+                    className="anim-hint-swap flex items-center gap-1 text-[10px] font-semibold text-slate-500"
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                        paymentMethod === 'qris' ? 'bg-[#0a3566]' : 'bg-emerald-500'
                       }`}
-                    >
-                      <QrCode className="h-3.5 w-3.5" /> QRIS
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod('cod')}
-                      className={`inline-flex items-center justify-center gap-1 rounded-lg transition-colors ${
-                        paymentMethod === 'cod' ? 'bg-white text-[#0a3566] shadow-xs' : 'text-slate-500'
-                      }`}
-                    >
-                      <Wallet className="h-3.5 w-3.5" /> Tunai
-                    </button>
-                  </div>
+                    />
+                    <span>
+                      {paymentMethod === 'qris'
+                        ? 'QRIS Dinamis aktif otomatis begitu driver mengambil order.'
+                        : 'Bayar langsung ke driver saat sampai / barang tiba.'}
+                    </span>
+                  </p>
                 </div>
               </div>
 

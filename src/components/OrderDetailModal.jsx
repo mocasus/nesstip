@@ -52,6 +52,7 @@ import { supabase } from '../lib/supabase';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { GeoHelpNotice } from './GeoHelpNotice';
 import { MOTION_GRID_RIPPLE_3X3, MotionGrid, MotionGridCells } from './MotionGrid';
+import { SlidingSegmented } from './SlidingSegmented';
 import { UnnesMapPicker } from './UnnesMapPicker';
 import { VerificationBadges } from './VerificationBadges';
 import { WhatsAppIcon } from './WhatsAppIcon';
@@ -859,82 +860,58 @@ export function OrderDetailModal({
             </button>
           </div>
 
-          {/* Dedicated Segmented Tabs (Ringkasan | Bayar | Chat) once an order is taken */}
+          {/* Dedicated Sliding Segmented Tabs (Ringkasan | Bayar | Chat) once an order is taken */}
           {showPostAcceptTabs && (
-            <div className="mt-3 grid grid-cols-3 gap-1 rounded-2xl bg-[#f1f4f8] p-1" role="tablist" aria-label="Bagian pesanan">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={effectiveTab === 'overview'}
-                onClick={() => setActiveTab('overview')}
-                className={`anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold ${
-                  effectiveTab === 'overview'
-                    ? 'bg-[#0a3566] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-[#022638]'
-                }`}
-              >
-                <Navigation className={`h-3.5 w-3.5 shrink-0 ${effectiveTab === 'overview' ? 'text-[#f7ca14]' : ''}`} />
-                <span>Ringkasan</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={effectiveTab === 'payment'}
-                onClick={() => setActiveTab('payment')}
-                className={`anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold ${
-                  effectiveTab === 'payment'
-                    ? 'bg-[#0a3566] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-[#022638]'
-                }`}
-              >
-                {order.payment_method === 'qris' ? (
-                  <QrCode className={`h-3.5 w-3.5 shrink-0 ${effectiveTab === 'payment' ? 'text-[#f7ca14]' : ''}`} />
-                ) : (
-                  <CreditCard className={`h-3.5 w-3.5 shrink-0 ${effectiveTab === 'payment' ? 'text-[#f7ca14]' : ''}`} />
-                )}
-                <span>Bayar</span>
-                {order.payment_status === 'paid' ? (
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" title="Lunas" />
-                ) : order.status !== 'cancelled' ? (
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      order.payment_status === 'rejected'
-                        ? 'bg-rose-500'
-                        : order.payment_status === 'pending_verification'
-                          ? 'bg-amber-400'
-                          : 'bg-[#f7ca14]'
-                    }`}
-                    title={payMeta.label}
-                  />
-                ) : null}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={effectiveTab === 'chat'}
-                onClick={() => setActiveTab('chat')}
-                className={`anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold ${
-                  effectiveTab === 'chat'
-                    ? 'bg-[#0a3566] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-[#022638]'
-                }`}
-              >
-                <MessageCircle className={`h-3.5 w-3.5 shrink-0 ${effectiveTab === 'chat' ? 'text-[#f7ca14]' : ''}`} />
-                <span>Chat</span>
-                {unreadChat > 0 ? (
-                  <span className="num flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-extrabold text-white">
-                    {unreadChat}
-                  </span>
-                ) : messages.length > 0 ? (
-                  <span
-                    className={`num flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-extrabold ${
-                      effectiveTab === 'chat' ? 'bg-white/20 text-[#f7ca14]' : 'bg-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {messages.length}
-                  </span>
-                ) : null}
-              </button>
+            <div className="mt-3">
+              <SlidingSegmented
+                tone="navy"
+                rounded="2xl"
+                ariaLabel="Bagian pesanan"
+                value={effectiveTab}
+                onChange={setActiveTab}
+                options={[
+                  { value: 'overview', label: 'Ringkasan', icon: Navigation },
+                  {
+                    value: 'payment',
+                    label: 'Bayar',
+                    icon: order.payment_method === 'qris' ? QrCode : CreditCard,
+                    extra:
+                      order.payment_status === 'paid' ? (
+                        <span className="h-2 w-2 rounded-full bg-emerald-500" title="Lunas" />
+                      ) : order.status !== 'cancelled' ? (
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            order.payment_status === 'rejected'
+                              ? 'bg-rose-500'
+                              : order.payment_status === 'pending_verification'
+                                ? 'bg-amber-400'
+                                : 'bg-[#f7ca14]'
+                          }`}
+                          title={payMeta.label}
+                        />
+                      ) : null
+                  },
+                  {
+                    value: 'chat',
+                    label: 'Chat',
+                    icon: MessageCircle,
+                    extra:
+                      unreadChat > 0 ? (
+                        <span className="anim-badge-pop num flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-extrabold text-white">
+                          {unreadChat}
+                        </span>
+                      ) : messages.length > 0 ? (
+                        <span
+                          className={`num flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-extrabold ${
+                            effectiveTab === 'chat' ? 'bg-white/20 text-[#f7ca14]' : 'bg-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {messages.length}
+                        </span>
+                      ) : null
+                  }
+                ]}
+              />
             </div>
           )}
         </div>
