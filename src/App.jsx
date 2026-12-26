@@ -635,12 +635,26 @@ export function App() {
 
   useEffect(() => {
     if (!profile?.id || !deepLinkArisanId) return;
+    if (profile.role !== 'admin') {
+      setDeepLinkArisanId('');
+      try {
+        sessionStorage.removeItem('nesstip_pending_arisan_id');
+      } catch {
+        // ignore
+      }
+      if (/^\/arisan\//i.test(window.location.pathname)) {
+        window.history.replaceState({}, '', '/');
+        setPathname('/');
+      }
+      showToast('Fitur Arisan masih dalam uji coba khusus Admin.', 'info');
+      return;
+    }
     setActiveTab('arisan');
     if (/^\/arisan\//i.test(window.location.pathname)) {
       window.history.replaceState({}, '', '/');
       setPathname('/');
     }
-  }, [profile?.id, deepLinkArisanId]);
+  }, [profile?.id, profile?.role, deepLinkArisanId, showToast]);
 
   const handleConsumeDeepLinkArisan = useCallback(() => {
     setDeepLinkArisanId('');
@@ -1060,9 +1074,9 @@ export function App() {
     };
   }, [profile?.id]);
 
-  // Hitung grup Arisan terbuka realtime agar pill angka di sidebar menyala otomatis
+  // Hitung grup Arisan terbuka realtime khusus Admin agar pill angka di sidebar menyala otomatis
   useEffect(() => {
-    if (!profile?.id || !supabase) {
+    if (profile?.role !== 'admin' || !supabase) {
       setOpenArisanCount(0);
       return undefined;
     }
@@ -1089,7 +1103,7 @@ export function App() {
       active = false;
       supabase.removeChannel(ch);
     };
-  }, [profile?.id]);
+  }, [profile?.role]);
 
   const activeDrivers = useMemo(() => {
     const doneMap = {};
@@ -1645,7 +1659,7 @@ export function App() {
           />
         )}
 
-        {activeTab === 'arisan' && (
+        {activeTab === 'arisan' && profile?.role === 'admin' && (
           <ArisanPanel
             profile={profile}
             initialGroupId={deepLinkArisanId}

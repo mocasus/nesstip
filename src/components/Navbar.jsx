@@ -69,7 +69,6 @@ export function Navbar({
     { id: 'home', label: 'Beranda', icon: ShoppingBag },
     { id: 'orders', label: 'Pesanan', icon: ClipboardList },
     { id: 'open_po', label: 'Open PO', icon: Store, badge: openPoCount, glow: openPoCount > 0 },
-    { id: 'arisan', label: 'Arisan', icon: Dices, badge: openArisanCount, glow: openArisanCount > 0 },
     ...(isDriver ? [{ id: 'driver', label: 'Driver', icon: Bike, badge: openCount, glow: openCount > 0 }] : []),
     { id: 'menfess', label: 'Menfess', icon: MessageSquareHeart }
   ];
@@ -84,7 +83,7 @@ export function Navbar({
     { id: 'profile', label: 'Profil', icon: User, dot: missingWa }
   ];
 
-  const isDrawerTabActive = activeTab === 'open_po' || activeTab === 'arisan' || activeTab === 'admin' || (isDriver && activeTab === 'menfess');
+  const isDrawerTabActive = activeTab === 'open_po' || (isAdmin && (activeTab === 'admin' || activeTab === 'arisan')) || (isDriver && activeTab === 'menfess');
 
   return (
     <>
@@ -205,6 +204,43 @@ export function Navbar({
                 )}
                 <Shield className={`h-4 w-4 shrink-0 ${activeTab === 'admin' ? 'text-[#f7ca14]' : 'text-slate-500'}`} />
                 {!collapsed && <span>Panel Admin</span>}
+              </button>
+              <button
+                type="button"
+                title={collapsed ? 'Arisan (Testing)' : undefined}
+                onClick={() => onTabChange('arisan')}
+                className={`anim-press relative flex h-10 w-full items-center rounded-xl text-[13px] font-bold transition-[background-color,color,transform] duration-150 ${
+                  collapsed ? 'justify-center px-0' : 'justify-between px-3'
+                } ${
+                  activeTab === 'arisan'
+                    ? 'bg-[#0a3566] text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-[#f1f5f9] hover:text-[#022638]'
+                }`}
+              >
+                {activeTab === 'arisan' && !collapsed && (
+                  <span className="anim-badge-pop absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[#f7ca14]" aria-hidden="true" />
+                )}
+                <span className={`flex items-center ${collapsed ? '' : 'gap-2.5 pl-1'}`}>
+                  <Dices className={`h-4 w-4 shrink-0 ${activeTab === 'arisan' ? 'text-[#f7ca14]' : 'text-slate-500'}`} />
+                  {!collapsed && <span className="truncate">Arisan</span>}
+                </span>
+                {!collapsed && openArisanCount > 0 ? (
+                  <span className="anim-badge-pop relative inline-flex items-center">
+                    <span className="absolute inset-0 animate-ping rounded-full bg-[#f7ca14] opacity-55" aria-hidden="true" />
+                    <span className="num relative rounded-full bg-[#f7ca14] px-2 py-0.5 text-[10px] font-extrabold leading-none text-[#022638]">
+                      {openArisanCount}
+                    </span>
+                  </span>
+                ) : !collapsed ? (
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${activeTab === 'arisan' ? 'bg-white/15 text-[#f7ca14]' : 'bg-slate-100 text-slate-500'}`}>
+                    Tes
+                  </span>
+                ) : null}
+                {collapsed && openArisanCount > 0 && (
+                  <span className="anim-badge-pop num absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f7ca14] px-1 text-[9px] font-extrabold text-[#022638]">
+                    {openArisanCount}
+                  </span>
+                )}
               </button>
             </div>
           )}
@@ -330,9 +366,9 @@ export function Navbar({
               className="anim-press relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-white text-[#0a3566] shadow-2xs hover:bg-slate-50 lg:hidden"
             >
               <PanelLeft className="h-4 w-4" />
-              {openPoCount + openArisanCount + (isDriver ? openCount : 0) > 0 ? (
+              {openPoCount + (isAdmin ? openArisanCount : 0) + (isDriver ? openCount : 0) > 0 ? (
                 <span className="num absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f7ca14] px-1 text-[9px] font-extrabold text-[#022638] shadow-[0_0_8px_rgba(247,202,20,0.8)]">
-                  {openPoCount + openArisanCount + (isDriver ? openCount : 0)}
+                  {openPoCount + (isAdmin ? openArisanCount : 0) + (isDriver ? openCount : 0)}
                 </span>
               ) : isDrawerTabActive ? (
                 <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#f7ca14]" />
@@ -477,6 +513,29 @@ export function Navbar({
                   >
                     <Shield className={`h-4 w-4 shrink-0 ${activeTab === 'admin' ? 'text-[#f7ca14]' : 'text-slate-500'}`} />
                     <span>Panel Admin</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleNav('arisan')}
+                    className={`anim-press flex h-11 w-full items-center justify-between rounded-xl px-3 text-[13px] font-bold transition-colors ${
+                      activeTab === 'arisan'
+                        ? 'bg-[#0a3566] text-white'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Dices className={`h-4 w-4 shrink-0 ${activeTab === 'arisan' ? 'text-[#f7ca14]' : 'text-slate-500'}`} />
+                      <span>Arisan</span>
+                    </span>
+                    {openArisanCount > 0 ? (
+                      <span className="num rounded-full bg-[#f7ca14] px-2 py-0.5 text-[10px] font-extrabold leading-none text-[#022638]">
+                        {openArisanCount}
+                      </span>
+                    ) : (
+                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${activeTab === 'arisan' ? 'bg-white/15 text-[#f7ca14]' : 'bg-slate-100 text-slate-500'}`}>
+                        Tes
+                      </span>
+                    )}
                   </button>
                 </div>
               )}
