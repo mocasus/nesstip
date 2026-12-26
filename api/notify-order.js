@@ -2,10 +2,12 @@ import { sendNotification, setVapidDetails } from 'web-push';
 
 /**
  * Vercel Serverless Function: kirim notifikasi ke driver online saat ada order baru
- * via Email (Resend), WhatsApp Gateway (WACatalyst / Fonnte), dan/atau Web Push PWA.
+ * via Email (Resend), WhatsApp Gateway (JadibotWA / WACatalyst / Fonnte), dan/atau Web Push PWA.
  * Aktivasi env vars di Vercel Dashboard:
  *   RESEND_API_KEY            (opsional — email notif, gratis 3.000/bulan di resend.com)
  *   NOTIFY_FROM_EMAIL         (opsional — default: Nesstip UNNES <onboarding@resend.dev>)
+ *   JADIBOTWA_API_KEY         (opsional — WA notif via jadibotwa.xyz, format jb_live_...)
+ *   JADIBOTWA_NUMBER_ID       (opsional — UUID bot pengirim; kosongkan untuk bot aktif pertama)
  *   WACATALYST_API_KEY        (opsional — WA notif via wacatalyst.cadinus.com → menu API Keys)
  *   WACATALYST_SENDER         (wajib jika pakai WACatalyst — nomor pengirim format 628...)
  *   FONNTE_TOKEN              (opsional — WA notif alternatif via fonnte.com)
@@ -160,6 +162,8 @@ export default async function handler(req, res) {
   }
 
   const resendKey = (process.env.RESEND_API_KEY || '').trim();
+  const jadibotwaKey = (process.env.JADIBOTWA_API_KEY || '').trim();
+  const jadibotwaNumberId = (process.env.JADIBOTWA_NUMBER_ID || '').trim();
   const wacatalystKey = (process.env.WACATALYST_API_KEY || '').trim();
   const wacatalystSender = normalizeIdPhone(process.env.WACATALYST_SENDER || '');
   const fonnteToken = (process.env.FONNTE_TOKEN || '').trim();
@@ -173,10 +177,10 @@ export default async function handler(req, res) {
 
   const wacatalystReady = Boolean(wacatalystKey && wacatalystSender);
   const webPushReady = Boolean(vapidPublic && vapidPrivate);
-  if ((!resendKey && !wacatalystReady && !fonnteToken && !webPushReady) || !supabaseUrl || !serviceKey) {
+  if ((!resendKey && !jadibotwaKey && !wacatalystReady && !fonnteToken && !webPushReady) || !supabaseUrl || !serviceKey) {
     return res.status(200).json({
       skipped: true,
-      reason: 'Notification env vars (WACATALYST / RESEND / VAPID / SUPABASE_SERVICE_ROLE_KEY) belum diset di Vercel.'
+      reason: 'Notification env vars (JADIBOTWA / WACATALYST / RESEND / VAPID / SUPABASE_SERVICE_ROLE_KEY) belum diset di Vercel.'
     });
   }
 
@@ -383,8 +387,8 @@ export default async function handler(req, res) {
       }
     }
 
-    // 2. Kirim notif WhatsApp via WACatalyst (prioritas utama) atau Fonnte
-    if ((wacatalystReady || fonnteToken) && waRecipients.length > 0) {
+    // 2. Kirim notif WhatsApp via JadibotWA (prioritas 1), WACatalyst (prioritas 2), atau Fonnte
+    if ((jadibotwaKey || wacatalystReady || fonnteToken) && waRecipients.length > 0) {
       const waLines = [
         `*Order ${serviceLabel} Baru · Nesstip*`,
         '_Ini adalah pesan otomatis via bot Nesstip (bukan nomor pemesan)._',
@@ -406,7 +410,45 @@ export default async function handler(req, res) {
       ].filter((line) => line !== null);
       const waMsg = waLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
-      if (wacatalystReady) {
+      if (jadibotwaKey) {
+        const targets = waRecipients.slice(0, 15);
+        for (let i = 0; i < targets.length; i += 1) {
+          const stillOpen = await isOrderStillOpen(supabaseUrl, serviceKey, verifiedOrder.id);
+          if (!stillOpen) {
+            results.stoppedEarly = true;
+            break;
+          }
+          const phone = targets[i];
+          const payload = {
+            to: phone,
+            message: waMsg,
+            ...(jadibotwaNumberId ? { number_id: jadibotwaNumberId } : {})
+          };
+          try {
+            const waRes = await fetch('https://jadibotwa.xyz/api/v1/messages/send-text', {
+              method: 'POST',
+              headers: {
+                'X-API-Key': jadibotwaKey,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify(payload)
+            });
+            if (waRes.ok) {
+              const waJson = await waRes.json().catch(() => ({}));
+              if (waJson?.success === false) {
+                results.errors.push(`JadibotWA (${phone}): ${waJson.error || waJson.message || 'gagal kirim'}`);
+              } else {
+                results.waSent += 1;
+              }
+            } else {
+              results.errors.push(`JadibotWA HTTP ${waRes.status} (${phone}): ${await waRes.text()}`);
+            }
+          } catch (err) {
+            results.errors.push(`JadibotWA (${phone}): ${err?.message || 'network error'}`);
+          }
+          if (i < targets.length - 1) await sleep(1000);
+        }
+      } else if (wacatalystReady) {
         const targets = waRecipients.slice(0, 15);
         for (let i = 0; i < targets.length; i += 1) {
           // Berhenti langsung jika order sudah diambil driver lain atau dibatalkan!
