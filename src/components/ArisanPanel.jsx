@@ -201,6 +201,7 @@ export function ArisanPanel({
   const [savingWaLink, setSavingWaLink] = useState(false);
   const [sendingInvites, setSendingInvites] = useState(false);
   const [inviteSummary, setInviteSummary] = useState(null);
+  const [qrImgBroken, setQrImgBroken] = useState(false);
   const [copiedId, setCopiedId] = useState('');
 
   // Kocokan animation state
@@ -262,6 +263,7 @@ export function ArisanPanel({
 
   // Sinkronkan input link grup WA hanya saat berpindah grup (jangan hapus ketikan saat realtime refresh)
   useEffect(() => {
+    setQrImgBroken(false);
     if (!activeGroupId) {
       setWaGroupLinkInput('');
       setInviteSummary(null);
@@ -784,21 +786,38 @@ export function ArisanPanel({
   };
 
   const activeGroupQr = useMemo(() => {
-    if (!activeGroup) return { url: '', merchant: '' };
-    const staticPayload = activeGroup.qris_payload || getEnvDefaultQrisPayload() || '';
-    if (staticPayload && isValidQrisPayload(staticPayload)) {
-      try {
-        const dyn = buildDynamicQris(staticPayload, activeGroup.amount);
-        return {
-          url: renderQrDataUrl(typeof dyn === 'string' ? dyn : dyn.payload, 6, 3),
-          merchant: typeof dyn === 'object' ? dyn.merchantName : 'Arisan Nesstip'
-        };
-      } catch {
-        return { url: '', merchant: '' };
+    if (!activeGroup) return { url: '', merchant: '', fallbackUrl: '', source: 'none' };
+    const isOwnerOrAdmin = isAdmin || activeGroup.created_by === profile?.id;
+    const candidates = [
+      { source: 'group', payload: String(activeGroup.qris_payload || '').trim() },
+      { source: 'profile', payload: isOwnerOrAdmin ? String(profile?.qris_payload || '').trim() : '' },
+      { source: 'env', payload: getEnvDefaultQrisPayload() }
+    ];
+    for (const item of candidates) {
+      if (item.payload && isValidQrisPayload(item.payload)) {
+        try {
+          const dyn = buildDynamicQris(item.payload, activeGroup.amount);
+          const payloadStr = typeof dyn === 'string' ? dyn : dyn.payload;
+          const merchant = typeof dyn === 'object' ? dyn.merchantName : 'Arisan Nesstip';
+          return {
+            url: renderQrDataUrl(payloadStr, 6, 3),
+            merchant,
+            fallbackUrl: '',
+            source: item.source
+          };
+        } catch {
+          // Lanjut coba sumber QRIS berikutnya
+        }
       }
     }
-    return { url: '', merchant: '' };
-  }, [activeGroup]);
+    const fallbackUrl =
+      String(activeGroup.qris_url || '').trim() ||
+      (isOwnerOrAdmin ? String(profile?.qris_url || '').trim() : '');
+    if (fallbackUrl) {
+      return { url: '', merchant: '', fallbackUrl, source: 'image' };
+    }
+    return { url: '', merchant: '', fallbackUrl: '', source: 'none' };
+  }, [activeGroup, isAdmin, profile?.id, profile?.qris_payload, profile?.qris_url]);
 
   if (!isAdmin) {
     return (
@@ -1456,36 +1475,62 @@ export function ArisanPanel({
 
               {detailTab === 'pay' && (
                 <div className="space-y-5">
-                  {myMember ? (
-                    <div className="space-y-3 rounded-2xl border border-[#f7ca14] bg-[#fffdf2] p-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-extrabold text-[#022638]">Iuran putaran #{activeGroup.current_round}</span>
+                  <div className="space-y-3 rounded-2xl border border-[#f7ca14] bg-[#fffdf2] p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-extrabold text-[#022638]">
+                        {myMember ? `Iuran putaran #${activeGroup.current_round}` : `Pratinjau QRIS · Putaran #${activeGroup.current_round}`}
+                      </span>
+                      {myMember ? (
                         <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${(PAY_STATUS_META[paymentByMemberId[myMember.id]?.status || 'unpaid']).cls}`}>
                           {(PAY_STATUS_META[paymentByMemberId[myMember.id]?.status || 'unpaid']).label}
                         </span>
-                      </div>
-                      <div className="num text-2xl font-extrabold tracking-[-0.02em] text-[#0a3566]">{fmtRp(activeGroup.amount)}</div>
-
-                      {activeGroupQr.url ? (
-                        <div className="flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-4">
-                          <img src={activeGroupQr.url} alt="QRIS Dinamis Arisan" className="h-44 w-44 object-contain" />
-                          <span className="text-[11px] text-slate-600">{activeGroupQr.merchant} · Nominal otomatis terkunci</span>
-                          <a
-                            href={activeGroupQr.url}
-                            download={`qris-arisan-${activeGroup.id}-r${activeGroup.current_round}.png`}
-                            className={`anim-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-[11px] font-bold text-[#0a3566] hover:bg-slate-100 ${FOCUS_RING}`}
-                          >
-                            <Download className="h-3.5 w-3.5" /> Simpan QRIS
-                          </a>
-                        </div>
-                      ) : activeGroup.qris_url ? (
-                        <img src={activeGroup.qris_url} alt="QRIS Arisan" className="mx-auto h-44 w-44 rounded-xl border border-slate-200 bg-white object-contain" />
                       ) : (
-                        <p className="rounded-xl bg-white p-3 text-xs text-slate-600">
-                          QRIS belum dipasang pada Profil Admin. Upload bukti transfer manual setelah pembayaran.
-                        </p>
+                        <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+                          Pratinjau Admin
+                        </span>
                       )}
+                    </div>
+                    <div className="num text-2xl font-extrabold tracking-[-0.02em] text-[#0a3566]">{fmtRp(activeGroup.amount)}</div>
 
+                    {activeGroupQr.url ? (
+                      <div className="flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-4">
+                        <img src={activeGroupQr.url} alt="QRIS Dinamis Arisan" className="h-44 w-44 object-contain" />
+                        <span className="text-center text-[11px] text-slate-600">
+                          {activeGroupQr.merchant} · Nominal otomatis terkunci
+                          {activeGroupQr.source === 'profile' ? ' (dari Profil Admin)' : activeGroupQr.source === 'env' ? ' (default sistem)' : ''}
+                        </span>
+                        <a
+                          href={activeGroupQr.url}
+                          download={`qris-arisan-${activeGroup.id}-r${activeGroup.current_round}.png`}
+                          className={`anim-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-[11px] font-bold text-[#0a3566] hover:bg-slate-100 ${FOCUS_RING}`}
+                        >
+                          <Download className="h-3.5 w-3.5" /> Simpan QRIS
+                        </a>
+                      </div>
+                    ) : activeGroupQr.fallbackUrl && !qrImgBroken ? (
+                      <div className="flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white p-4">
+                        <img
+                          src={activeGroupQr.fallbackUrl}
+                          alt="QRIS Arisan"
+                          onError={() => setQrImgBroken(true)}
+                          className="h-44 w-44 rounded-lg object-contain"
+                        />
+                        <span className="text-center text-[11px] text-slate-600">
+                          QRIS statis (pastikan nominal transfer <strong>{fmtRp(activeGroup.amount)}</strong>)
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-dashed border-amber-300 bg-white p-4 text-xs leading-relaxed text-slate-700">
+                        <p className="font-bold text-[#022638]">
+                          {qrImgBroken ? 'Gambar QRIS gagal dimuat.' : 'QRIS belum terpasang.'}
+                        </p>
+                        <p className="mt-1 text-[11px] text-slate-600">
+                          Buka menu <strong>Profil</strong> lalu unggah foto QRIS yang jelas agar payload QRIS dinamis terbaca otomatis (atau set env <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[10px]">VITE_DEFAULT_QRIS_PAYLOAD</code> di Vercel).
+                        </p>
+                      </div>
+                    )}
+
+                    {myMember ? (
                       <label className={`anim-press flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] ${FOCUS_RING}`}>
                         <UploadCloud className="h-4 w-4" />
                         <span>{uploadBusy ? 'Mengunggah...' : paymentByMemberId[myMember.id]?.proof_url ? 'Ganti bukti bayar' : 'Upload bukti transfer'}</span>
@@ -1501,12 +1546,12 @@ export function ArisanPanel({
                           }}
                         />
                       </label>
-                    </div>
-                  ) : (
-                    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-xs text-slate-600">
-                      Gabung grup di tab <strong>Peserta</strong> untuk menguji pembayaran sebagai anggota.
-                    </div>
-                  )}
+                    ) : (
+                      <p className="rounded-xl border border-dashed border-slate-300 bg-white/80 p-3 text-center text-[11px] text-slate-600">
+                        Gabung grup di tab <strong>Peserta</strong> jika ingin menguji upload bukti bayar sebagai anggota.
+                      </p>
+                    )}
+                  </div>
 
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
