@@ -145,6 +145,17 @@ export function CreateOrderModal({
 
   useEffect(() => () => clearTimeout(debounceRef.current), []);
 
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || busy) return;
+      if (confirmOpen) setConfirmOpen(false);
+      else onClose?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, busy, confirmOpen, onClose]);
+
   if (!open) return null;
 
   const isJastip = serviceType === 'jastip';
@@ -360,36 +371,45 @@ export function CreateOrderModal({
       className="anim-fade fixed inset-0 z-50 flex items-end justify-center bg-[#022638]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
     >
       <div className="anim-dialog flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
-        {/* Clean Minimal Header */}
-        <div className="flex items-center justify-between px-5 pb-2 pt-4">
-          <h2 className="text-base font-extrabold text-[#022638]">
-            {initialOrder ? 'Pesan lagi' : 'Pesan cepat'}
-          </h2>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setMode(mode === 'map' ? 'manual' : 'map')}
-              className={`anim-press inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold ${
-                mode === 'map'
-                  ? 'border-[#0a3566] bg-[#0a3566] text-[#f7ca14]'
-                  : 'border-slate-200 bg-slate-50 text-[#0a3566]'
-              }`}
-            >
-              <Map className="h-3.5 w-3.5" />
-              {mode === 'map' ? 'Ketik' : 'Peta'}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Tutup"
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-slate-500 hover:bg-slate-50"
-            >
-              <X className="h-4 w-4" />
-            </button>
+        {/* Sticky Minimal Header */}
+        <div className="shrink-0 border-b border-slate-100 px-5 pb-3 pt-2.5 sm:pt-4">
+          <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-slate-200 sm:hidden" aria-hidden="true" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-base font-extrabold leading-tight text-[#022638]">
+                {initialOrder ? 'Pesan lagi' : isJastip ? 'Pesan Jastip' : 'Pesan Anjem'}
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                {isJastip ? 'Titip beli dari 1 atau beberapa tempat' : 'Antar jemput sekitar kampus & Semarang'}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setMode(mode === 'map' ? 'manual' : 'map')}
+                className={`anim-press inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold ${
+                  mode === 'map'
+                    ? 'border-[#0a3566] bg-[#0a3566] text-[#f7ca14]'
+                    : 'border-slate-200 bg-slate-50 text-[#0a3566] hover:bg-[#e9eff6]'
+                }`}
+              >
+                <Map className="h-3.5 w-3.5" />
+                {mode === 'map' ? 'Ketik' : 'Peta'}
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Tutup"
+                className="anim-press flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-[#022638]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
 
-        <form onSubmit={validateBeforeConfirm} className="space-y-3.5 overflow-y-auto px-5 pb-5 pt-2">
+        <form onSubmit={validateBeforeConfirm} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-5 py-3.5">
           {/* 1. Service Toggle */}
           <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#f1f4f8] p-1">
             <button
@@ -400,7 +420,7 @@ export function CreateOrderModal({
                 setError('');
               }}
               className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-extrabold ${
-                !isJastip ? 'bg-[#0a3566] text-white shadow-xs' : 'text-slate-600'
+                !isJastip ? 'bg-[#0a3566] text-white shadow-xs' : 'text-slate-600 hover:text-[#022638]'
               }`}
             >
               <Bike className={`h-4 w-4 shrink-0 ${!isJastip ? 'text-[#f7ca14]' : ''}`} />
@@ -411,7 +431,7 @@ export function CreateOrderModal({
               type="button"
               onClick={() => { setServiceType('jastip'); setError(''); }}
               className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-extrabold ${
-                isJastip ? 'bg-[#f7ca14] text-[#022638] shadow-xs' : 'text-slate-600'
+                isJastip ? 'bg-[#f7ca14] text-[#022638] shadow-xs' : 'text-slate-600 hover:text-[#022638]'
               }`}
             >
               <ShoppingBag className="h-4 w-4 shrink-0" />
@@ -420,7 +440,7 @@ export function CreateOrderModal({
             </button>
           </div>
 
-          {/* 1-tap Popular Route Templates (including Stasiun Tawang/Poncol 23-25k!) */}
+          {/* 1-tap Popular Route Templates (including Stasiun Tawang/Poncol) */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
             {QUICK_ROUTE_TEMPLATES.map((tpl) => (
               <button
@@ -469,46 +489,46 @@ export function CreateOrderModal({
               >
                 <span>{tpl.label}</span>
                 <span className="num rounded bg-[#f7ca14] px-1 py-0.5 text-[9px] font-extrabold text-[#022638]">
-                  {tpl.tag}
+                  ~{tpl.tag}
                 </span>
               </button>
             ))}
           </div>
 
-          {/* 1-tap Saved Places (Kos / Kampus / Warung Favorit) */}
+          {/* Compact Saved Places Strip */}
           {(savedPlaces.length > 0 || profile?.id) && (
-            <div className="space-y-1.5 rounded-2xl border border-slate-200/80 bg-[#f8fafc] p-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-[#022638]">
-                  <Bookmark className="h-3.5 w-3.5 text-[#0a3566]" />
-                  <span>Alamat tersimpan</span>
-                  <div className="inline-flex rounded-lg bg-white p-0.5 text-[10px] font-bold shadow-xs">
+            <div className="space-y-1.5 rounded-2xl border border-slate-200/75 bg-[#f8fafc] px-2.5 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-bold text-slate-600">
+                  <Bookmark className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
+                  <span className="truncate font-extrabold text-[#022638]">Tersimpan</span>
+                  <div className="inline-flex shrink-0 rounded-lg bg-white p-0.5 text-[10px] font-extrabold shadow-xs">
                     <button
                       type="button"
                       onClick={() => setSaveChipTarget('pickup')}
-                      className={`rounded-md px-1.5 py-0.5 ${saveChipTarget === 'pickup' ? 'bg-[#0a3566] text-[#f7ca14]' : 'text-slate-500'}`}
+                      className={`rounded-md px-1.5 py-0.5 transition-colors ${saveChipTarget === 'pickup' ? 'bg-[#0a3566] text-[#f7ca14]' : 'text-slate-500'}`}
                     >
-                      ke A
+                      A
                     </button>
                     <button
                       type="button"
                       onClick={() => setSaveChipTarget('dropoff')}
-                      className={`rounded-md px-1.5 py-0.5 ${saveChipTarget === 'dropoff' ? 'bg-[#f7ca14] text-[#022638]' : 'text-slate-500'}`}
+                      className={`rounded-md px-1.5 py-0.5 transition-colors ${saveChipTarget === 'dropoff' ? 'bg-[#f7ca14] text-[#022638]' : 'text-slate-500'}`}
                     >
-                      ke B
+                      B
                     </button>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowQuickSave((v) => !v)}
-                  className="text-[10px] font-extrabold text-[#0a3566] hover:underline"
+                  className="shrink-0 text-[10px] font-extrabold text-[#0a3566] hover:underline"
                 >
-                  {showQuickSave ? 'Tutup' : `+ Simpan titik ${saveChipTarget === 'pickup' ? 'A' : 'B'}`}
+                  {showQuickSave ? 'Tutup' : `+ Simpan ${saveChipTarget === 'pickup' ? 'A' : 'B'}`}
                 </button>
               </div>
 
-              {savedPlaces.length > 0 ? (
+              {savedPlaces.length > 0 && (
                 <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
                   {savedPlaces.map((sp) => (
                     <button
@@ -545,16 +565,10 @@ export function CreateOrderModal({
                     </button>
                   ))}
                 </div>
-              ) : (
-                !showQuickSave && (
-                  <p className="text-[11px] text-slate-500">
-                    Belum ada alamat tersimpan — klik <strong>+ Simpan titik</strong> agar pesan berikutnya cukup 1 tap.
-                  </p>
-                )
               )}
 
               {showQuickSave && (
-                <div className="flex items-center gap-1.5 pt-1">
+                <div className="flex items-center gap-1.5 pt-0.5">
                   <input
                     value={quickSaveLabel}
                     onChange={(e) => setQuickSaveLabel(e.target.value)}
@@ -816,7 +830,7 @@ export function CreateOrderModal({
           )}
 
           {/* 2. Single Note / Jastip List Field */}
-          <div className="space-y-1">
+          <div className="space-y-1.5 border-t border-slate-100 pt-3">
             {isJastip ? (
               <>
                 <textarea
@@ -825,24 +839,24 @@ export function CreateOrderModal({
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Apa yang dititipkan? (cth: Gacoan Lv 2 + Es Teklek)"
-                  className="w-full rounded-xl border border-amber-200 bg-[#fffdf4] p-3 text-sm outline-none focus:border-[#0a3566]"
+                  className="w-full rounded-xl border border-amber-200 bg-[#fffdf4] p-3 text-sm outline-none placeholder:text-slate-400 focus:border-[#0a3566] focus:bg-white"
                 />
                 <p className="text-[11px] text-[#755800]">
-                  Total belanja &amp; ongkir akhir diisi jastiper — QRIS dinamis otomatis menyesuaikan.
+                  Total belanja barang &amp; ongkir akhir diisi jastiper — QRIS dinamis otomatis ikut.
                 </p>
               </>
             ) : (
               <input
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Catatan opsional (cth: bawa helm 1)"
-                className="h-10 w-full rounded-xl border border-slate-200 bg-[#f8fafc] px-3 text-xs outline-none focus:border-[#0a3566] focus:bg-white"
+                placeholder="Catatan opsional untuk driver (cth: bawa helm 1)"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-[#f8fafc] px-3 text-xs outline-none placeholder:text-slate-400 focus:border-[#0a3566] focus:bg-white"
               />
             )}
           </div>
 
-          {/* 3. Compact Schedule + Zone Pill + Payment Switch Row */}
-          <div className="space-y-2 pt-0.5">
+          {/* 3. Schedule + Zone + Payment Controls */}
+          <div className="space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -853,92 +867,92 @@ export function CreateOrderModal({
                     return next;
                   });
                 }}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold ${
+                className={`anim-press inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold ${
                   scheduledEnabled
                     ? 'border-[#0a3566] bg-[#0a3566] text-[#f7ca14]'
                     : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-[#e9eff6]'
                 }`}
               >
                 <CalendarClock className="h-3.5 w-3.5" />
-                {scheduledEnabled ? 'Dijadwalkan' : 'Jadwalkan nanti (opsional)'}
+                {scheduledEnabled ? 'Dijadwalkan' : 'Jadwalkan nanti'}
               </button>
               {scheduledEnabled && (
                 <input
                   type="datetime-local"
                   value={scheduledAt}
                   onChange={(e) => setScheduledAt(e.target.value)}
-                  className="h-8 flex-1 min-w-[180px] rounded-full border border-[#0a3566]/30 bg-white px-3 text-[11px] font-semibold outline-none focus:border-[#0a3566]"
+                  className="h-8 min-w-[180px] flex-1 rounded-full border border-[#0a3566]/30 bg-white px-3 text-[11px] font-semibold outline-none focus:border-[#0a3566]"
                 />
               )}
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            {mode === 'manual' ? (
-              <div ref={zoneMenuRef} className="relative">
+            <div className="flex items-center justify-between gap-2">
+              {mode === 'manual' ? (
+                <div ref={zoneMenuRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setZoneMenuOpen((v) => !v)}
+                    className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-[11px] font-bold text-[#022638] hover:border-[#0a3566]/30"
+                  >
+                    <MapPin className="h-3.5 w-3.5 text-[#0a3566]" />
+                    <span>{selectedZone?.area_group}</span>
+                    <ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform ${zoneMenuOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {zoneMenuOpen && (
+                    <div className="anim-dialog absolute bottom-full left-0 z-40 mb-1.5 max-h-56 w-64 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
+                      {zoneList.map((z) => {
+                        const active = z.id === zoneId;
+                        return (
+                          <button
+                            key={z.id}
+                            type="button"
+                            onClick={() => {
+                              setZoneId(z.id);
+                              setZoneMenuOpen(false);
+                            }}
+                            className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs ${
+                              active ? 'bg-[#0a3566] text-white' : 'text-[#022638] hover:bg-slate-100'
+                            }`}
+                          >
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#f7ca14]" />}
+                              <span className="truncate font-bold">{z.name}</span>
+                            </span>
+                            <span className={`num shrink-0 font-extrabold ${active ? 'text-[#f7ca14]' : 'text-[#0a3566]'}`}>
+                              ~{fmtRp(isJastip ? z.jastip_fee : z.base_fare)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <span className="num inline-flex h-9 items-center gap-1 rounded-xl bg-[#e9eff6] px-3 text-[11px] font-bold text-[#0a3566]">
+                  <MapPin className="h-3.5 w-3.5" /> {distanceKm} km
+                </span>
+              )}
+
+              <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-bold">
                 <button
                   type="button"
-                  onClick={() => setZoneMenuOpen((v) => !v)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-bold text-[#022638]"
+                  onClick={() => setPaymentMethod('qris')}
+                  className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 transition-colors ${
+                    paymentMethod === 'qris' ? 'bg-white text-[#0a3566] shadow-2xs' : 'text-slate-500'
+                  }`}
                 >
-                  <MapPin className="h-3.5 w-3.5 text-[#0a3566]" />
-                  <span>{selectedZone?.area_group}</span>
-                  <ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform ${zoneMenuOpen ? 'rotate-180' : ''}`} />
+                  <QrCode className="h-3.5 w-3.5" /> QRIS
                 </button>
-                {zoneMenuOpen && (
-                  <div className="anim-dialog absolute bottom-full left-0 z-40 mb-1.5 max-h-56 w-64 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
-                    {zoneList.map((z) => {
-                      const active = z.id === zoneId;
-                      return (
-                        <button
-                          key={z.id}
-                          type="button"
-                          onClick={() => {
-                            setZoneId(z.id);
-                            setZoneMenuOpen(false);
-                          }}
-                          className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs ${
-                            active ? 'bg-[#0a3566] text-white' : 'text-[#022638] hover:bg-slate-100'
-                          }`}
-                        >
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#f7ca14]" />}
-                            <span className="truncate font-bold">{z.name}</span>
-                          </span>
-                          <span className={`num shrink-0 font-extrabold ${active ? 'text-[#f7ca14]' : 'text-[#0a3566]'}`}>
-                            {fmtRp(isJastip ? z.jastip_fee : z.base_fare)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('cod')}
+                  className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 transition-colors ${
+                    paymentMethod === 'cod' ? 'bg-white text-[#0a3566] shadow-2xs' : 'text-slate-500'
+                  }`}
+                >
+                  <Wallet className="h-3.5 w-3.5" /> Tunai
+                </button>
               </div>
-            ) : (
-              <span className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#e9eff6] px-2.5 text-[11px] font-bold text-[#0a3566]">
-                <MapPin className="h-3.5 w-3.5" /> {distanceKm} km
-              </span>
-            )}
-
-            <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-bold">
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('qris')}
-                className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 ${
-                  paymentMethod === 'qris' ? 'bg-white text-[#0a3566] shadow-2xs' : 'text-slate-500'
-                }`}
-              >
-                <QrCode className="h-3.5 w-3.5" /> QRIS
-              </button>
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('cod')}
-                className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 ${
-                  paymentMethod === 'cod' ? 'bg-white text-[#0a3566] shadow-2xs' : 'text-slate-500'
-                }`}
-              >
-                <Wallet className="h-3.5 w-3.5" /> Tunai
-              </button>
             </div>
           </div>
 
@@ -951,29 +965,39 @@ export function CreateOrderModal({
               onDismiss={() => setGeoInfo(null)}
             />
           )}
+          </div>
 
-          <p className="rounded-xl border border-slate-200 bg-[#f8fafc] px-3 py-2 text-[11px] leading-relaxed text-slate-600">
-            <strong className="text-[#022638]">Catatan tarif:</strong> harga dari Nesstip hanya <strong>acuan awal</strong>. Ongkir akhir bersifat fleksibel dan bisa disepakati bersama driver lewat chat/WA.
-          </p>
+          {/* Sticky Footer: Calm Reference Price + Express CTA */}
+          <div className="shrink-0 space-y-2 border-t border-slate-100 bg-white px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+            <div className="flex items-end justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[11px] font-bold text-[#022638]">
+                  Acuan {isJastip ? 'jasa' : 'ongkir'}
+                  {extraStops > 0 ? ` (+${extraStops} tempat)` : ''}
+                </div>
+                <p className="truncate text-[10px] text-slate-500">
+                  Harga estimasi — tarif akhir disepakati bersama driver
+                </p>
+              </div>
+              <span className="num shrink-0 text-lg font-extrabold leading-none text-[#0a3566]">
+                ~{fmtRp(serviceFee)}
+              </span>
+            </div>
 
-          {/* Express Submit Button */}
-          <button
-            type="submit"
-            disabled={busy || sameMapPoint}
-            className="anim-press flex h-12 w-full items-center justify-between rounded-2xl bg-[#0a3566] px-5 text-sm font-extrabold text-white shadow-lg shadow-[#0a3566]/20 hover:bg-[#022638] disabled:opacity-50"
-          >
-            <span>{busy ? 'Mengirim...' : 'Lanjut konfirmasi'}</span>
-            <span className="num text-[#f7ca14]">
-              ~{fmtRp(serviceFee)}
-              {extraStops > 0 ? ` (+${extraStops})` : ''}
-            </span>
-          </button>
+            <button
+              type="submit"
+              disabled={busy || sameMapPoint}
+              className="anim-press flex h-12 w-full items-center justify-center rounded-2xl bg-[#0a3566] px-5 text-sm font-extrabold text-[#f7ca14] shadow-lg shadow-[#0a3566]/18 hover:bg-[#022638] disabled:opacity-50"
+            >
+              {busy ? 'Mengirim...' : 'Lanjut konfirmasi'}
+            </button>
+          </div>
         </form>
 
         {/* Pre-submit Confirmation Dialog (prevent accidental taps) */}
         {confirmOpen && (
-          <div className="anim-fade absolute inset-0 z-50 flex items-center justify-center bg-[#022638]/65 p-4">
-            <div className="anim-dialog w-full max-w-sm space-y-4 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl">
+          <div className="anim-fade absolute inset-0 z-50 flex items-center justify-center bg-[#022638]/65 p-4 backdrop-blur-[2px]">
+            <div className="anim-dialog w-full max-w-sm space-y-3.5 rounded-3xl bg-white p-5 text-[#022638] shadow-2xl">
               <div className="space-y-1">
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#e9eff6] px-2.5 py-0.5 text-[10px] font-extrabold text-[#0a3566]">
                   {isJastip ? <ShoppingBag className="h-3 w-3 text-[#d4a400]" /> : <Bike className="h-3 w-3" />}
@@ -982,23 +1006,28 @@ export function CreateOrderModal({
                 <h3 className="text-base font-extrabold">Sudah yakin dengan pesananmu?</h3>
               </div>
 
-              <div className="space-y-2 rounded-2xl border border-slate-200 bg-[#f8fafc] p-3.5 text-xs">
-                <div>
-                  <span className="block text-[10px] font-bold uppercase text-slate-400">
-                    {isJastip ? 'Beli di (A)' : 'Jemput (A)'}
-                  </span>
-                  <span className="font-bold text-[#022638]">
-                    {(mode === 'map' ? pickup?.label : pickupPlaces.filter((p) => p.trim()).join(' · ')) || '-'}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-[10px] font-bold uppercase text-slate-400">Antar ke (B)</span>
-                  <span className="font-bold text-[#022638]">
-                    {(mode === 'map' ? dropoff?.label : dropoffText) || '-'}
-                  </span>
+              <div className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-[#f8fafc] p-3.5 text-xs">
+                <div className="relative pl-5">
+                  <span className="absolute bottom-2 left-[5px] top-2.5 border-l-2 border-dashed border-slate-300" aria-hidden="true" />
+                  <div className="relative pb-2">
+                    <span className="absolute -left-5 top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#0a3566] text-[8px] font-extrabold text-[#f7ca14]">A</span>
+                    <span className="block text-[10px] font-bold uppercase text-slate-400">
+                      {isJastip ? 'Beli di' : 'Jemput'}
+                    </span>
+                    <span className="font-bold text-[#022638]">
+                      {(mode === 'map' ? pickup?.label : pickupPlaces.filter((p) => p.trim()).join(' · ')) || '-'}
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <span className="absolute -left-5 top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#f7ca14] text-[8px] font-extrabold text-[#022638]">B</span>
+                    <span className="block text-[10px] font-bold uppercase text-slate-400">Antar ke</span>
+                    <span className="font-bold text-[#022638]">
+                      {(mode === 'map' ? dropoff?.label : dropoffText) || '-'}
+                    </span>
+                  </div>
                 </div>
                 {scheduledEnabled && scheduledAt && (
-                  <div>
+                  <div className="border-t border-slate-200/80 pt-2">
                     <span className="block text-[10px] font-bold uppercase text-slate-400">Jadwal booking</span>
                     <span className="font-bold text-[#0a3566]">
                       {new Date(scheduledAt).toLocaleString('id-ID', {
@@ -1012,25 +1041,27 @@ export function CreateOrderModal({
                   </div>
                 )}
                 {note.trim() && (
-                  <div>
+                  <div className="border-t border-slate-200/80 pt-2">
                     <span className="block text-[10px] font-bold uppercase text-slate-400">Catatan</span>
                     <span className="text-slate-700">{note.trim()}</span>
                   </div>
                 )}
-                <div className="flex items-center justify-between border-t border-slate-200 pt-2">
-                  <span className="text-slate-600">
-                    Acuan · {paymentMethod === 'qris' ? 'QRIS Dinamis' : 'Tunai (COD)'}
-                    {distanceKm > 0 ? ` · ${distanceKm} km` : ` · ${selectedZone?.area_group}`}
-                  </span>
-                  <strong className="num text-sm font-extrabold text-[#0a3566]">{fmtRp(serviceFee)}</strong>
+                <div className="flex items-end justify-between border-t border-slate-200/80 pt-2.5">
+                  <div>
+                    <span className="block text-slate-600">
+                      {paymentMethod === 'qris' ? 'QRIS Dinamis' : 'Tunai (COD)'}
+                      {distanceKm > 0 ? ` · ${distanceKm} km` : ` · ${selectedZone?.area_group}`}
+                    </span>
+                    <span className="block text-[10px] text-slate-400">
+                      Harga acuan · akhir disepakati driver
+                    </span>
+                  </div>
+                  <strong className="num text-base font-extrabold text-[#0a3566]">~{fmtRp(serviceFee)}</strong>
                 </div>
-                <p className="text-[10px] leading-relaxed text-slate-500">
-                  Harga dari Nesstip hanya acuan — nominal akhir dapat disesuaikan sesuai kesepakatan dengan driver.
-                </p>
               </div>
 
               <p className="rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-[11px] leading-relaxed text-[#755800]">
-                Setelah terkirim, pesanan baru bisa dibatalkan setelah <strong>1 menit 15 detik</strong>. Pastikan rute dan nominal sudah sesuai agar tidak merugikan driver.
+                Setelah terkirim, pembatalan baru dibuka setelah <strong>1 menit 15 detik</strong>.
               </p>
 
               <div className="flex gap-2.5">
@@ -1038,7 +1069,7 @@ export function CreateOrderModal({
                   type="button"
                   disabled={busy}
                   onClick={() => setConfirmOpen(false)}
-                  className="h-10 flex-1 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700"
+                  className="anim-press h-10 flex-1 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
                 >
                   Ubah dulu
                 </button>
@@ -1046,7 +1077,7 @@ export function CreateOrderModal({
                   type="button"
                   disabled={busy}
                   onClick={handleConfirmSubmit}
-                  className="anim-press h-10 flex-1 rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14] disabled:opacity-60"
+                  className="anim-press h-10 flex-1 rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:opacity-60"
                 >
                   {busy ? 'Mengirim...' : 'Ya, pesan'}
                 </button>
