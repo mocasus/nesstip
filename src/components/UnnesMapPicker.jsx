@@ -8,19 +8,34 @@ const TILE_LAYERS = {
     id: 'street',
     label: 'Jalan',
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    options: { maxZoom: 19 }
+    options: {
+      maxZoom: 19,
+      updateWhenIdle: true,
+      updateWhenZooming: false,
+      keepBuffer: 2
+    }
   },
   clean: {
     id: 'clean',
     label: 'Bersih',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-    options: { maxZoom: 19 }
+    options: {
+      maxZoom: 19,
+      updateWhenIdle: true,
+      updateWhenZooming: false,
+      keepBuffer: 2
+    }
   },
   satellite: {
     id: 'satellite',
     label: 'Satelit',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    options: { maxZoom: 19 }
+    options: {
+      maxZoom: 19,
+      updateWhenIdle: true,
+      updateWhenZooming: false,
+      keepBuffer: 2
+    }
   }
 };
 
@@ -96,6 +111,7 @@ export function UnnesMapPicker({
   const lastDirectPickAtRef = useRef(0);
   const lastPanEndAtRef = useRef(0);
   const isDraggingMarkerRef = useRef(false);
+  const lastActivePinRef = useRef('');
 
   const [mapStyle, setMapStyle] = useState('street');
   const [tilesOffline, setTilesOffline] = useState(false);
@@ -142,7 +158,10 @@ export function UnnesMapPicker({
   const handleZoom = (delta) => {
     const map = mapRef.current;
     if (!map) return;
-    const next = Math.max(map.getMinZoom() || 3, Math.min(map.getMaxZoom() || 19, map.getZoom() + delta));
+    const minZ = typeof map.getMinZoom === 'function' ? map.getMinZoom() : 4;
+    const maxZ = typeof map.getMaxZoom === 'function' ? map.getMaxZoom() : 19;
+    const current = Math.round(map.getZoom());
+    const next = Math.max(minZ, Math.min(maxZ, current + delta));
     map.setZoom(next, { animate: true });
   };
 
@@ -162,8 +181,9 @@ export function UnnesMapPicker({
     const map = L.map(el, {
       center: [UNNES_CENTER.lat, UNNES_CENTER.lng],
       zoom: 15,
-      minZoom: 11,
+      minZoom: 4,
       maxZoom: 19,
+      preferCanvas: true,
       zoomControl: false,
       attributionControl: false,
       doubleClickZoom: false,
@@ -171,11 +191,11 @@ export function UnnesMapPicker({
       touchZoom: true,
       scrollWheelZoom: !readOnly,
       inertia: true,
-      inertiaDeceleration: 2600,
-      inertiaMaxSpeed: 1800,
+      inertiaDeceleration: 3000,
+      inertiaMaxSpeed: 1500,
       bounceAtZoomLimits: false,
       zoomAnimation: true,
-      fadeAnimation: true,
+      fadeAnimation: false,
       markerZoomAnimation: true
     });
 
@@ -203,11 +223,16 @@ export function UnnesMapPicker({
     const t2 = setTimeout(() => map.invalidateSize({ animate: false }), 420);
 
     let observer;
+    let resizeTimer;
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(() => {
-        if (!isDraggingMarkerRef.current) {
-          map.invalidateSize({ animate: false, pan: false });
-        }
+        if (isDraggingMarkerRef.current) return;
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          if (mapRef.current && !isDraggingMarkerRef.current) {
+            mapRef.current.invalidateSize({ animate: false, pan: false });
+          }
+        }, 120);
       });
       observer.observe(el);
     }
@@ -216,6 +241,7 @@ export function UnnesMapPicker({
       cancelAnimationFrame(rafId);
       clearTimeout(t1);
       clearTimeout(t2);
+      clearTimeout(resizeTimer);
       observer?.disconnect();
       map.remove();
       mapRef.current = null;
@@ -290,11 +316,15 @@ export function UnnesMapPicker({
     const lLng = hasLive ? Number(liveCustomerPoint.lng) : 0;
     const isSat = mapStyle === 'satellite';
 
+    const activePinKey = `${readOnly ? 'ro' : activeTarget}`;
+    const shouldUpdateIcon = activePinKey !== lastActivePinRef.current;
+    if (shouldUpdateIcon) lastActivePinRef.current = activePinKey;
+
     if (hasP) {
-      const iconA = makePinIcon('A', 'pickup', !readOnly && activeTarget === 'pickup');
+      const isActiveA = !readOnly && activeTarget === 'pickup';
       if (!pickupMarkerRef.current) {
         const marker = L.marker([pLat, pLng], {
-          icon: iconA,
+          icon: makePinIcon('A', 'pickup', isActiveA),
           draggable: !readOnly,
           autoPan: !readOnly,
           autoPanPadding: [36, 36],
@@ -318,7 +348,7 @@ export function UnnesMapPicker({
         }
         pickupMarkerRef.current = marker;
       } else {
-        pickupMarkerRef.current.setIcon(iconA);
+        if (shouldUpdateIcon) pickupMarkerRef.current.setIcon(makePinIcon('A', 'pickup', isActiveA));
         if (!isDraggingMarkerRef.current) {
           pickupMarkerRef.current.setLatLng([pLat, pLng]);
         }
@@ -330,10 +360,10 @@ export function UnnesMapPicker({
     }
 
     if (hasD) {
-      const iconB = makePinIcon('B', 'dropoff', !readOnly && activeTarget === 'dropoff');
+      const isActiveB = !readOnly && activeTarget === 'dropoff';
       if (!dropoffMarkerRef.current) {
         const marker = L.marker([dLat, dLng], {
-          icon: iconB,
+          icon: makePinIcon('B', 'dropoff', isActiveB),
           draggable: !readOnly,
           autoPan: !readOnly,
           autoPanPadding: [36, 36],
@@ -357,7 +387,7 @@ export function UnnesMapPicker({
         }
         dropoffMarkerRef.current = marker;
       } else {
-        dropoffMarkerRef.current.setIcon(iconB);
+        if (shouldUpdateIcon) dropoffMarkerRef.current.setIcon(makePinIcon('B', 'dropoff', isActiveB));
         if (!isDraggingMarkerRef.current) {
           dropoffMarkerRef.current.setLatLng([dLat, dLng]);
         }
@@ -510,7 +540,7 @@ export function UnnesMapPicker({
       {/* Offline / slow tile notice (only shown when tiles actually fail) */}
       {tilesOffline && (
         <div className="pointer-events-none absolute inset-x-0 bottom-12 z-[390] flex justify-center px-3">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#022638]/85 px-3 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#022638]/90 px-3 py-1 text-[10px] font-bold text-white shadow-sm">
             <WifiOff className="h-3 w-3 text-[#f7ca14]" />
             Peta lambat — pin &amp; jarak tetap aktif
           </span>
@@ -520,7 +550,7 @@ export function UnnesMapPicker({
       {/* Top Overlay: readOnly legend OR interactive instruction pill */}
       {readOnly && (hasP || hasD || hasLive) && (
         <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-[400] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 rounded-full bg-[#022638]/85 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
+          <div className="flex items-center gap-1.5 rounded-full bg-[#022638]/90 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm">
             {hasP && (
               <span className="inline-flex items-center gap-1">
                 <span className="inline-block h-2 w-2 rounded-full bg-[#0a3566] ring-1 ring-[#f7ca14]" /> A
@@ -543,7 +573,7 @@ export function UnnesMapPicker({
               onClick={cycleMapStyle}
               title={`Ganti tampilan peta (${currentLayer.label})`}
               aria-label={`Ganti tampilan peta, saat ini ${currentLayer.label}`}
-              className="anim-press inline-flex h-8 items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 px-2 text-[10px] font-extrabold text-[#0a3566] shadow-sm backdrop-blur-sm hover:bg-white"
+              className="anim-press inline-flex h-8 items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 px-2 text-[10px] font-extrabold text-[#0a3566] shadow-sm hover:bg-white"
             >
               <Layers className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{currentLayer.label}</span>
@@ -553,7 +583,7 @@ export function UnnesMapPicker({
               onClick={() => fitRoute(true)}
               title="Pusatkan seluruh rute"
               aria-label="Pusatkan seluruh rute"
-              className="anim-press inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm backdrop-blur-sm hover:bg-white"
+              className="anim-press inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm hover:bg-white"
             >
               <Maximize2 className="h-3.5 w-3.5" />
             </button>
@@ -564,7 +594,7 @@ export function UnnesMapPicker({
       {!readOnly && (
         <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-[400] flex items-center justify-between gap-2">
           {!hideTopOverlay ? (
-            <span className="rounded-full bg-[#022638]/90 px-3 py-1 text-[11px] font-bold text-[#f7ca14] shadow-sm backdrop-blur-sm">
+            <span className="rounded-full bg-[#022638]/92 px-3 py-1 text-[11px] font-bold text-[#f7ca14] shadow-sm">
               Ketuk / geser pin {activeTarget === 'pickup' ? 'A (Jemput)' : 'B (Tujuan)'}
             </span>
           ) : (
@@ -576,7 +606,7 @@ export function UnnesMapPicker({
               onClick={cycleMapStyle}
               title={`Ganti tampilan peta (${currentLayer.label})`}
               aria-label={`Ganti tampilan peta, saat ini ${currentLayer.label}`}
-              className="anim-press inline-flex h-8 items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 px-2.5 text-[10px] font-extrabold text-[#0a3566] shadow-sm backdrop-blur-sm hover:bg-white"
+              className="anim-press inline-flex h-8 items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 px-2.5 text-[10px] font-extrabold text-[#0a3566] shadow-sm hover:bg-white"
             >
               <Layers className="h-3.5 w-3.5" />
               <span>{currentLayer.label}</span>
@@ -586,7 +616,7 @@ export function UnnesMapPicker({
                 type="button"
                 onClick={onUseGps}
                 aria-label="Gunakan lokasi GPS"
-                className="anim-press inline-flex h-8 items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 px-2.5 text-[11px] font-bold text-[#0a3566] shadow-sm backdrop-blur-sm hover:bg-white"
+                className="anim-press inline-flex h-8 items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 px-2.5 text-[11px] font-bold text-[#0a3566] shadow-sm hover:bg-white"
               >
                 <Crosshair className="h-3.5 w-3.5" /> GPS
               </button>
@@ -598,8 +628,8 @@ export function UnnesMapPicker({
       {/* Bottom-left Distance Chip */}
       {distanceKm > 0 && (
         <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-[400]">
-          <span className="num inline-flex items-center gap-1 rounded-full border border-white/25 bg-[#022638]/85 px-2.5 py-1 text-[10px] font-extrabold text-white shadow-sm backdrop-blur-sm">
-            {distanceKm.toFixed(1)} km
+          <span className="num inline-flex items-center gap-1 rounded-full border border-white/25 bg-[#022638]/90 px-2.5 py-1 text-[10px] font-extrabold text-white shadow-sm">
+            {distanceKm >= 100 ? Math.round(distanceKm) : distanceKm.toFixed(1)} km
           </span>
         </div>
       )}
@@ -612,7 +642,7 @@ export function UnnesMapPicker({
             onClick={() => handleZoom(1)}
             aria-label="Perbesar peta"
             title="Perbesar peta"
-            className="anim-press flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm backdrop-blur-sm hover:bg-white"
+            className="anim-press flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm hover:bg-white"
           >
             <Plus className="h-4 w-4" />
           </button>
@@ -621,7 +651,7 @@ export function UnnesMapPicker({
             onClick={() => handleZoom(-1)}
             aria-label="Perkecil peta"
             title="Perkecil peta"
-            className="anim-press flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm backdrop-blur-sm hover:bg-white"
+            className="anim-press flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm hover:bg-white"
           >
             <Minus className="h-4 w-4" />
           </button>
@@ -630,7 +660,7 @@ export function UnnesMapPicker({
             onClick={() => fitRoute(true)}
             aria-label="Pusatkan seluruh rute"
             title="Pusatkan seluruh rute"
-            className="anim-press mt-0.5 flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm backdrop-blur-sm hover:bg-white"
+            className="anim-press mt-0.5 flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm hover:bg-white"
           >
             <Maximize2 className="h-3.5 w-3.5" />
           </button>
