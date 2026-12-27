@@ -15,6 +15,7 @@ import {
   Power,
   QrCode,
   ShoppingBag,
+  Sparkles,
   Star,
   X
 } from 'lucide-react';
@@ -32,11 +33,35 @@ import {
 import { formatCooldownMmSs, isOrderExpired, ORDER_EXPIRE_MS } from '../lib/nesstipApi';
 import { isValidQrisPayload } from '../lib/qris';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
+import { GuidedTour } from './GuidedTour';
 import { PushToggleButton } from './PushToggleButton';
 import { QrisGuideDialog } from './QrisGuideDialog';
 import { WhatsAppIcon } from './WhatsAppIcon';
 
 const TAKEN_NOTICE_TTL_MS = 15 * 60 * 1000;
+
+const DRIVER_TOUR_STEPS = [
+  {
+    selector: '[data-tour="driver-toggle"]',
+    title: 'Nyalakan Mode Online',
+    desc: 'Tekan tombol ini saat siap narik supaya profilmu tampil di Beranda dan notifikasi order baru langsung masuk.'
+  },
+  {
+    selector: '[data-tour="driver-utils"]',
+    title: 'Suara, Push HP & QRIS',
+    desc: 'Pastikan Suara Aktif dan Push HP menyala agar tidak ketinggalan order. Badge hijau menandakan QRIS Dinamis siap dipakai.'
+  },
+  {
+    selector: '[data-tour="driver-metrics"]',
+    title: 'Ringkasan Cepat',
+    desc: 'Pantau jumlah order terbuka, order yang sedang kamu antar, dan total jasa terkumpul langsung dari satu baris.'
+  },
+  {
+    selector: '[data-tour="driver-board"]',
+    title: 'Ambil Order dari Papan Ini',
+    desc: 'Filter Anjem/Jastip, cek rute A→B & rating pemesan, lalu tekan Ambil untuk mengunci pesanan dan membuka chat + WA pemesan.'
+  }
+];
 
 function formatCompactRp(v) {
   const n = Number(v) || 0;
@@ -67,6 +92,7 @@ export function DriverPanel({
   const [acceptBusyId, setAcceptBusyId] = useState(null);
   const [confirmTakeOrder, setConfirmTakeOrder] = useState(null);
   const [qrisGuideOpen, setQrisGuideOpen] = useState(false);
+  const [driverTourOpen, setDriverTourOpen] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const isOnline = profile.is_online !== false;
   const hasWa = hasValidWaPhone(profile);
@@ -242,6 +268,14 @@ export function DriverPanel({
                   />
                   {isOnline && hasValidQris && hasWa ? 'Online' : isOnline ? `${readyCount}/3 siap` : 'Istirahat'}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setDriverTourOpen(true)}
+                  className="anim-press inline-flex items-center gap-1 rounded-full border border-[#0a3566]/15 bg-[#eef3f8] px-2.5 py-0.5 text-[10px] font-extrabold text-[#0a3566] hover:bg-[#dce6f2]"
+                >
+                  <Sparkles className="h-3 w-3 text-[#b78900]" />
+                  <span>Tur</span>
+                </button>
               </div>
               <p className="truncate text-xs text-slate-500">
                 {!hasValidQris
@@ -257,6 +291,7 @@ export function DriverPanel({
 
           <button
             type="button"
+            data-tour="driver-toggle"
             disabled={toggling || !onToggleOnline}
             onClick={async () => {
               setToggling(true);
@@ -278,7 +313,10 @@ export function DriverPanel({
         </div>
 
         {/* Symmetric Utility Chips (clean 2x2 grid on mobile, single baseline row on desktop) */}
-        <div className="mt-3.5 grid grid-cols-2 gap-2 border-t border-slate-200/70 pt-3 sm:flex sm:flex-wrap sm:items-center">
+        <div
+          data-tour="driver-utils"
+          className="mt-3.5 grid grid-cols-2 gap-2 border-t border-slate-200/70 pt-3 sm:flex sm:flex-wrap sm:items-center"
+        >
           {onToggleSound && (
             <button
               type="button"
@@ -391,7 +429,10 @@ export function DriverPanel({
       )}
 
       {/* Balanced 3-Metric Strip (identical heights & baselines on mobile and desktop) */}
-      <div className="grid min-w-0 grid-cols-3 items-stretch gap-2 sm:gap-3">
+      <div
+        data-tour="driver-metrics"
+        className="grid min-w-0 grid-cols-3 items-stretch gap-2 sm:gap-3"
+      >
         <div className="surface-card flex h-full min-w-0 flex-col justify-between gap-1.5 rounded-2xl border border-slate-200/80 bg-white px-3 py-3 sm:p-4">
           <p className="truncate text-[10px] font-semibold leading-4 text-slate-500 sm:text-[11px]">Order terbuka</p>
           <p className="num text-lg font-extrabold leading-none tracking-tight text-[#b78900] sm:text-2xl">
@@ -478,7 +519,7 @@ export function DriverPanel({
       )}
 
       {/* Order Board Section */}
-      <section className="space-y-3">
+      <section data-tour="driver-board" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-extrabold tracking-tight text-[#022638]">
             Order board UNNES
@@ -1003,6 +1044,14 @@ export function DriverPanel({
         open={qrisGuideOpen}
         onClose={() => setQrisGuideOpen(false)}
         onPickFile={onGoProfile || undefined}
+      />
+
+      <GuidedTour
+        open={driverTourOpen}
+        steps={DRIVER_TOUR_STEPS}
+        storageKey="nesstip_tour_driver_v1"
+        title="Tur Panel Driver"
+        onClose={() => setDriverTourOpen(false)}
       />
     </div>
   );

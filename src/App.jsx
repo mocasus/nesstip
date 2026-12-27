@@ -8,9 +8,11 @@ import {
   MessageCircle,
   RotateCcw,
   ShoppingBag,
+  Sparkles,
   Star
 } from 'lucide-react';
 import { AccountStatusScreen } from './components/AccountStatusScreen';
+import { GuidedTour } from './components/GuidedTour';
 import { LandingView } from './components/LandingView';
 import { LdrsLoader, LoadingScreen } from './components/LoadingScreen';
 import { LobbyFeed } from './components/LobbyFeed';
@@ -35,6 +37,34 @@ const QnaPage = lazy(() => import('./components/QnaPage').then((m) => ({ default
 const ServiceLandingPage = lazy(() => import('./components/ServiceLandingPage').then((m) => ({ default: m.ServiceLandingPage })));
 const UnnesMapPicker = lazy(() => import('./components/UnnesMapPicker').then((m) => ({ default: m.UnnesMapPicker })));
 const WaRequiredModal = lazy(() => import('./components/WaRequiredModal').then((m) => ({ default: m.WaRequiredModal })));
+
+const HOME_TOUR_STEPS = [
+  {
+    selector: '[data-tour="hero-actions"]',
+    title: 'Pesan Anjem atau Jastip',
+    desc: 'Pilih Anjem untuk antar-jemput atau Jastip untuk titip belanja sekitar UNNES. Estimasi tarif langsung tampil sebelum dikirim.'
+  },
+  {
+    selector: '[data-tour="home-map"]',
+    title: 'Peta Area UNNES',
+    desc: 'Cek rute jemput–tujuan, ganti layer Jalan / Bersih / Satelit, atau zoom bebas sampai luar kota.'
+  },
+  {
+    selector: '[data-tour="home-orders"]',
+    title: 'Pantau Pesanan Terbaru',
+    desc: 'Ketuk order aktif untuk melihat Kode Ketemu 4 digit, tab Bayar QRIS Dinamis, chat driver, dan tombol darurat.'
+  },
+  {
+    selector: '[data-tour="home-drivers"]',
+    title: 'Driver & Ulasan Asli',
+    desc: 'Ketuk kartu driver mana pun untuk cek rata-rata rating, kendaraan, jam aktif, dan ulasan pelanggan sebelumnya.'
+  },
+  {
+    selector: '[data-tour="home-driver-cta"]',
+    title: 'Mau Jadi Driver?',
+    desc: 'Tidak wajib email UNNES! Siapkan No. WA, info kendaraan, dan screenshot QRIS Dinamis valid di tab Profil.'
+  }
+];
 
 function LazyFallback({ compact = false, themeId }) {
   const resolved = themeId || readCachedLoadingSettings().theme;
@@ -223,6 +253,7 @@ export function App() {
   const autoPromptedWaRef = useRef(null);
   const recentSeenRef = useRef({});
   const [toast, setToast] = useState(null);
+  const [homeTourOpen, setHomeTourOpen] = useState(false);
   const toastTimer = useRef(null);
 
   const showToast = useCallback((msg, tone) => {
@@ -1227,7 +1258,15 @@ export function App() {
     return (
       <Suspense fallback={<LazyFallback />}>
         <MenfessPanel standalone onBack={() => navigatePath('/')} onToast={showToast} />
-        <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+        <GuidedTour
+        open={homeTourOpen}
+        steps={HOME_TOUR_STEPS}
+        storageKey="nesstip_tour_home_v1"
+        title="Tur Beranda Nesstip"
+        onClose={() => setHomeTourOpen(false)}
+      />
+
+      <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
       </Suspense>
     );
   }
@@ -1329,6 +1368,14 @@ export function App() {
                       <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                       <span className="num">{Math.max(1, onlineCount)} online</span>
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => setHomeTourOpen(true)}
+                      className="anim-press inline-flex items-center gap-1 rounded-full border border-[#f7ca14]/40 bg-[#f7ca14]/15 px-3 py-1 text-[#f7ca14] hover:bg-[#f7ca14]/25"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      <span>Tur</span>
+                    </button>
                   </div>
                   <h1 className="text-2xl font-extrabold leading-[1.15] tracking-[-0.025em] sm:text-[2rem]">
                     Mau dijemput atau nitip apa di UNNES hari ini?
@@ -1338,7 +1385,10 @@ export function App() {
                   </p>
                 </div>
 
-                <div className="grid w-full grid-cols-2 gap-2.5 sm:w-auto sm:flex sm:flex-nowrap">
+                <div
+                  data-tour="hero-actions"
+                  className="grid w-full grid-cols-2 gap-2.5 sm:w-auto sm:flex sm:flex-nowrap"
+                >
                   <button
                     type="button"
                     onClick={() => openCreateWithCheck('anjem')}
@@ -1368,7 +1418,10 @@ export function App() {
 
             {/* Balanced 2-Col Bento: Campus Map + Recent Orders */}
             <section className="grid min-w-0 gap-5 lg:grid-cols-[1.1fr_0.9fr]">
-              <div className="surface-card flex min-w-0 flex-col gap-3 rounded-3xl border border-slate-200/80 bg-white p-4">
+              <div
+                data-tour="home-map"
+                className="surface-card flex min-w-0 flex-col gap-3 rounded-3xl border border-slate-200/80 bg-white p-4"
+              >
                 <div className="flex items-center justify-between gap-2 px-1">
                   <div>
                     <h2 className="text-sm font-extrabold text-[#022638]">Peta area UNNES</h2>
@@ -1394,7 +1447,10 @@ export function App() {
                 </Suspense>
               </div>
 
-              <div className="surface-card flex min-w-0 flex-col gap-3 rounded-3xl border border-slate-200/80 bg-white p-4">
+              <div
+                data-tour="home-orders"
+                className="surface-card flex min-w-0 flex-col gap-3 rounded-3xl border border-slate-200/80 bg-white p-4"
+              >
                 <div className="flex items-center justify-between gap-2 px-1">
                   <div>
                     <h2 className="text-sm font-extrabold text-[#022638]">Pesanan terbaru</h2>
@@ -1489,7 +1545,7 @@ export function App() {
             )}
 
             {/* Full-Width Drivers Grid (roomy, balanced cards) */}
-            <section className="space-y-3">
+            <section data-tour="home-drivers" className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-extrabold tracking-tight text-[#022638]">Driver &amp; jastiper aktif</h2>
@@ -1500,6 +1556,7 @@ export function App() {
                 {profile.driver_status !== 'approved' && profile.role !== 'admin' && (
                   <button
                     type="button"
+                    data-tour="home-driver-cta"
                     onClick={() => setActiveTab('profile')}
                     className="anim-press rounded-xl border border-[#0a3566]/20 bg-white px-3.5 py-1.5 text-xs font-bold text-[#0a3566] hover:bg-[#eef3f8]"
                   >
@@ -1904,6 +1961,14 @@ export function App() {
           />
         </Suspense>
       )}
+
+      <GuidedTour
+        open={homeTourOpen}
+        steps={HOME_TOUR_STEPS}
+        storageKey="nesstip_tour_home_v1"
+        title="Tur Beranda Nesstip"
+        onClose={() => setHomeTourOpen(false)}
+      />
 
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
     </div>

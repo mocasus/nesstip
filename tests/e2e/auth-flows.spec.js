@@ -576,3 +576,66 @@ test('driver with static-only QRIS is blocked from accepting orders and prompted
 
   await ctx.close();
 });
+
+test('interactive game-style spotlight tour highlights elements cleanly on desktop and mobile', async ({ browser }) => {
+  const outDir = 'C:\\Users\\MyBook Hype AMD\\.gemini\\antigravity-cli\\brain\\f9eb818d-e06f-4f75-b865-bbc04725c14a\\scratch';
+  const db = createMockDb('drv-1');
+  db.orders.push({
+    id: 'ord-tour-1',
+    customer_id: 'cust-1',
+    customer_name: 'Raka Pratama',
+    service_type: 'anjem',
+    pickup_detail: 'FMIPA Gedung D6',
+    dropoff_detail: 'Kos Sekaran Gang Mangga',
+    distance_km: 1.4,
+    service_fee: 7000,
+    goods_total: 0,
+    total_price: 7000,
+    payment_method: 'qris',
+    payment_status: 'unpaid',
+    status: 'open',
+    created_at: new Date().toISOString()
+  });
+  const pageErrors = [];
+
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await installMockSupabase(page, db);
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('body')).toContainText('Bima', { timeout: 15_000 });
+  await page.getByRole('button', { name: /Driver/i }).first().click();
+
+  // Launch Driver spotlight tour
+  await page.getByRole('button', { name: /^Tur$/i }).click();
+  await expect(page.getByRole('dialog')).toContainText('Misi 1 / 4');
+  await expect(page.getByRole('dialog')).toContainText('Nyalakan Mode Online');
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: `${outDir}\\tour-driver-desktop.png` });
+
+  // Advance to last step (Order board) and finish
+  await page.getByRole('button', { name: /Lanjut/i }).click();
+  await expect(page.getByRole('dialog')).toContainText('Misi 2 / 4');
+  await page.getByRole('button', { name: /Lanjut/i }).click();
+  await expect(page.getByRole('dialog')).toContainText('Misi 3 / 4');
+  await page.getByRole('button', { name: /Lanjut/i }).click();
+  await expect(page.getByRole('dialog')).toContainText('Misi 4 / 4');
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: `${outDir}\\tour-driver-board-desktop.png` });
+  await page.getByRole('button', { name: /Selesai!/i }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+
+  // Check mobile Home tour
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: /Beranda/i }).first().click();
+  await page.getByRole('button', { name: /^Tur$/i }).click();
+  await expect(page.getByRole('dialog')).toContainText('Misi 1 /');
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: `${outDir}\\tour-home-mobile.png` });
+  await page.getByRole('button', { name: /Lewati/i }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+
+  expect(pageErrors).toEqual([]);
+  await ctx.close();
+});
