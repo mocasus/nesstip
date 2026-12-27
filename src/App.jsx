@@ -10,6 +10,7 @@ import {
   ShoppingBag,
   Star
 } from 'lucide-react';
+import { AccountStatusScreen } from './components/AccountStatusScreen';
 import { LandingView } from './components/LandingView';
 import { LdrsLoader, LoadingScreen } from './components/LoadingScreen';
 import { LobbyFeed } from './components/LobbyFeed';
@@ -1260,6 +1261,15 @@ export function App() {
     );
   }
 
+  // Fullscreen lock for permanently banned accounts (admins are never locked out)
+  if (
+    profile.role !== 'admin' &&
+    isProfileSuspended(profile) &&
+    new Date(profile.suspended_until).getFullYear() >= 2090
+  ) {
+    return <AccountStatusScreen profile={profile} onLogout={handleSignOut} />;
+  }
+
   const activeOrder = myOrders.find((o) => o.status !== 'completed' && o.status !== 'cancelled') || null;
 
   return (
@@ -1298,23 +1308,7 @@ export function App() {
           </div>
         )}
         {isProfileSuspended(profile) && (
-          <div className="mb-4 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
-            {new Date(profile.suspended_until).getFullYear() >= 2090 ? (
-              <strong>Akunmu dibanned permanen dari Nesstip.</strong>
-            ) : (
-              <>
-                <strong>Akun sedang disuspend sementara</strong> hingga{' '}
-                {new Date(profile.suspended_until).toLocaleString('id-ID', {
-                  day: 'numeric',
-                  month: 'short',
-                  hour: '2-digit',
-                  minute: '2-digit'
-                })}
-                .
-              </>
-            )}
-            {profile.suspend_reason ? ` Alasan: ${profile.suspend_reason}` : ''}
-          </div>
+          <AccountStatusScreen profile={profile} />
         )}
         {activeTab === 'home' && (
           <div className="anim-panel space-y-6">

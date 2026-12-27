@@ -29,11 +29,11 @@ const QUICK_GUIDES = [
     icon: ShoppingBag,
     accent: 'bg-[#0a3566] text-[#f7ca14]',
     steps: [
-      'Masuk dengan Google atau OTP email kampus.',
-      'Isi nomor WhatsApp aktif sekali saja.',
-      'Pilih Anjem atau Jastip, lalu tentukan titik A dan B.',
-      'Cek tarif acuan, pilih QRIS atau Tunai, lalu pesan.',
-      'Cocokkan kode ketemu 4 digit saat driver datang.'
+      'Masuk dengan Google atau kode OTP email biasa. Tidak wajib pakai email UNNES — akun @students.unnes.ac.id hanya otomatis terverifikasi lebih cepat.',
+      'Lengkapi nomor WhatsApp aktif sekali di awal (format 08xxxxxxxxxx).',
+      'Pilih Anjem atau Jastip, tentukan titik A dan B lewat mode Ketik, Peta, atau GPS.',
+      'Cek estimasi ongkir & waktu, pilih QRIS atau Tunai, lalu kirim pesanan.',
+      'Setelah driver mengambil order, cocokkan kode ketemu 4 digit, pantau di tab Bayar & Chat, lalu beri rating.'
     ]
   },
   {
@@ -42,183 +42,294 @@ const QUICK_GUIDES = [
     icon: Bike,
     accent: 'bg-[#f7ca14] text-[#022638]',
     steps: [
-      'Lengkapi Profil: nama, WA aktif, dan info kendaraan.',
-      'Upload foto QRIS statis sekali (otomatis sinkron semua HP).',
-      'Aktifkan mode driver lalu ubah status ke Online.',
-      'Klik Ambil saat order masuk dari web atau notif WA.',
-      'Ubah status Otw → Jalan → Selesai setelah sampai.'
+      'Buka tab Profil lalu isi nama, WA aktif, dan info kendaraan (contoh: Beat Hitam · H 1234 AB).',
+      'Upload foto QRIS statis sekali — otomatis tersinkron ke semua HP dan jadi QRIS Dinamis.',
+      'Aktifkan mode driver, buka tab Driver, lalu nyalakan status Online & Bunyi ON.',
+      'Cek rating pemesan, metode bayar, dan rute di papan order lalu klik Ambil.',
+      'Ubah status Otw → Jalan → Selesai (untuk Jastip, isi total belanja akhir agar QRIS pas).'
     ]
   }
 ];
 
-// Each answer uses short readable paragraphs or crisp bullet points — no dense walls of text
+// Clean, scannable, YET detailed and practical answers (short intro + concrete bullets + edge cases)
 const FAQ_ITEMS = [
   {
     cat: 'akun',
     q: 'Kenapa wajib mengisi nomor WhatsApp?',
-    a: 'Agar komunikasi jemput, antar, dan notifikasi order berjalan cepat.',
+    a: 'Nomor WhatsApp dibutuhkan supaya penjemputan, konfirmasi barang jastip, dan notifikasi order baru bisa berjalan cepat tanpa salah sasaran.',
     bullets: [
-      'Cukup diisi sekali di awal.',
-      'Hanya terlihat oleh lawan transaksi pada order aktif.',
-      'Nomor dicek otomatis agar tidak ada nomor palsu.'
+      'Cukup diisi sekali di awal sebelum memesan, ikut Open PO/Arisan, atau menjadi driver.',
+      'Sistem otomatis menolak format nomor yang tidak valid atau pola palsu (seperti angka berulang/berurutan).',
+      'Nomor WA pribadimu disembunyikan dan hanya terlihat oleh lawan transaksi pada pesanan yang sudah aktif.'
+    ]
+  },
+  {
+    cat: 'akun',
+    q: 'Apakah jadi driver wajib pakai akun email UNNES? Apakah data saya aman?',
+    a: 'Tidak wajib — kamu tetap bisa mendaftar dan aktif sebagai driver menggunakan email biasa seperti Gmail.',
+    bullets: [
+      'Pakai akun @students.unnes.ac.id, @mail.unnes.ac.id, atau @unnes.ac.id hanya membuat proses lebih cepat karena langsung otomatis terverifikasi tanpa menunggu lama.',
+      'Semua akun (email biasa maupun UNNES) bisa menjadi driver selama nomor WA aktif sudah valid dan foto QRIS sudah terpasang.',
+      'Data pribadimu (email, No. WA, foto KTM privat, dan riwayat order) aman: hanya dipakai untuk operasional transaksi & verifikasi keamanan, serta tidak dijual atau disalahgunakan.'
     ]
   },
   {
     cat: 'akun',
     q: 'Apa bedanya badge biru dan badge emas?',
+    a: 'Kedua badge membantu pemesan dan driver menilai tingkat verifikasi akun sebelum bertransaksi.',
     bullets: [
-      'Biru (Terverifikasi UNNES): otomatis untuk email resmi @unnes.ac.id / @students.unnes.ac.id.',
-      'Emas (Rekomendasi Admin): diberikan admin setelah cek WA, kendaraan, dan KTM privat.'
+      'Biru (Terverifikasi UNNES): diberikan otomatis jika masuk memakai email resmi @students.unnes.ac.id, @mail.unnes.ac.id, atau @unnes.ac.id.',
+      'Emas (Rekomendasi Admin): verifikasi lanjutan opsional yang diberikan langsung oleh admin setelah memeriksa nomor WA, kendaraan, dan foto KTM privat.'
     ]
   },
   {
     cat: 'pemesan',
     q: 'Bagaimana cara pilih titik jemput dan tujuan di peta?',
+    a: 'Kamu bisa memilih lokasi dengan tiga cara sesuai kenyamananmu saat sedang di jalan atau di kos.',
     bullets: [
-      'Mode Ketik: ketik nama tempat, pilih saran UNNES, atau tempel link Google Maps.',
-      'Mode Peta: ketuk atau geser pin A (jemput) dan B (tujuan).',
-      'Tombol Layer: ganti tampilan Jalan, Bersih, atau Satelit.',
-      'Bisa di-zoom dari detail gang kos hingga rute di atas 100 km.'
+      'Mode Ketik: ketik nama tempat, pilih saran otomatis sekitar UNNES, atau tempel tautan Google Maps (koordinat dibaca otomatis).',
+      'Mode Peta: ketuk layar atau geser pin A (jemput) dan B (tujuan) langsung. Template cepat seperti Stasiun Tawang/Poncol otomatis mencoba mengambil lokasi GPS terkinimu.',
+      'Tombol Layer: pindah antara tampilan Jalan (OpenStreetMap), Bersih (Esri Street), dan Satelit (Esri Imagery) untuk melihat gang kecil di Sekaran.',
+      'Zoom bebas: bisa diperbesar sampai detail gang kos atau diperkecil untuk rute jarak jauh 100 km+.'
     ]
   },
   {
     cat: 'pemesan',
     q: 'Apakah tarif yang tampil sudah harga pasti?',
-    a: 'Belum. Harga yang tampil hanya acuan awal (Anjem mulai Rp 7.000, Jastip mulai Rp 6.000 + Rp 2.000 per toko tambahan). Nominal akhir bisa disepakati bersama driver lewat chat.'
+    a: 'Tidak — nominal dari Nesstip adalah acuan awal berdasarkan zona dan jarak lurus sekitar kampus UNNES.',
+    bullets: [
+      'Anjem mulai sekitar Rp 7.000, sedangkan Jastip mulai Rp 6.000 (+ Rp 2.000 per tempat beli tambahan).',
+      'Harga akhir tetap fleksibel dan bisa disepakati bersama driver lewat chat jika ada kondisi khusus seperti hujan deras, jam malam, antre panjang, atau barang besar.',
+      'Untuk Jastip, total akhir akan mencakup harga barang belanjaan asli sesuai struk toko.'
+    ]
   },
   {
     cat: 'pemesan',
     q: 'Kapan chat dan pembayaran QRIS bisa dipakai?',
-    a: 'Setelah ada driver yang mengambil pesananmu. Selama masih mencari driver, pembayaran ditutup agar tidak salah transfer. Saat order selesai atau batal, chat otomatis dikunci.'
+    a: 'Tab Bayar dan Chat sengaja baru aktif setelah ada driver yang mengambil pesananmu supaya tidak terjadi salah transfer ke orang yang salah.',
+    bullets: [
+      'Saat status masih Mencari driver, kamu hanya melihat ringkasan rute, timer tunggu, dan tombol batalkan (setelah 5 menit).',
+      'Begitu status berubah menjadi Diterima driver, chat realtime, tombol WhatsApp, dan kode QRIS Dinamis langsung terbuka.',
+      'Saat pesanan berstatus Selesai atau Dibatalkan, form kirim pesan dikunci otomatis agar riwayat transaksi tetap utuh untuk arsip atau laporan.'
+    ]
   },
   {
     cat: 'pemesan',
     q: 'Apa fungsi Kode Ketemu 4 digit?',
-    a: 'PIN 4 digit yang sama tampil di layar pemesan dan driver. Cocokkan saat bertemu supaya tidak salah naik motor atau salah terima titipan di area ramai kampus.'
+    a: 'Setiap pesanan yang sudah diambil driver menghasilkan PIN 4 digit yang sama di layar pemesan dan driver.',
+    bullets: [
+      'Cocokkan angka tersebut saat bertemu di titik jemput atau serah terima jastip.',
+      'Membantu mencegah salah naik motor atau salah terima pesanan di area ramai seperti gerbang FMIPA, FBS, atau depan Burjo.'
+    ]
   },
   {
     cat: 'pemesan',
     q: 'Kalau pesanan lama belum diambil driver bagaimana?',
+    a: 'Sistem memiliki pengingat dan pembersihan otomatis supaya kamu tidak menunggu tanpa kejelasan.',
     bullets: [
-      'Setelah 10 menit: bot otomatis mengirim pengingat WA ke driver online dan update ke pemesan.',
-      'Setelah 24 jam tanpa driver: pesanan otomatis dibatalkan agar papan order tetap bersih.'
+      'Setelah 10 menit masih Mencari driver: bot otomatis mengirim pengingat WhatsApp ke driver online dan satu pesan update status ke pemesan.',
+      'Kamu juga tetap bisa membatalkan pesanan kapan saja setelah melewati jeda 5 menit pertama.',
+      'Setelah 24 jam tetap tidak ada yang mengambil (dihitung dari jam jadwal untuk order terjadwal), pesanan otomatis dibatalkan agar papan order tetap bersih.'
     ]
   },
   {
     cat: 'pemesan',
     q: 'Bisakah jastip beberapa toko atau jadwalkan nanti?',
+    a: 'Bisa keduanya langsung dari form Buat Pesanan.',
     bullets: [
-      'Tekan "+ Tambah tempat beli (+Rp 2rb)" untuk hingga 6 toko sekaligus.',
-      'Aktifkan "Jadwalkan nanti" minimal 5 menit dari sekarang.'
+      'Multi-tempat Jastip: tekan "+ Tambah tempat beli (+Rp 2rb)" untuk menitip dari hingga 6 toko atau warung berbeda dalam satu pesanan.',
+      'Order terjadwal: aktifkan "Jadwalkan nanti" dan pilih tanggal serta jam minimal 5 menit dari waktu sekarang. Pesanan akan tetap muncul di papan driver dengan label jadwal.'
     ]
   },
   {
     cat: 'pemesan',
     q: 'Di mana melihat estimasi waktu dan ulasan driver?',
-    a: 'Estimasi waktu (~X mnt) tampil di samping jarak. Ketuk kartu driver di Beranda untuk melihat rating, kendaraan, jam aktif, dan ulasan.'
+    a: 'Estimasi waktu (~X mnt) tampil otomatis di samping jarak saat membuat pesanan, di papan order driver, serta di header detail pesanan.',
+    bullets: [
+      'Di Beranda, ketuk kartu driver mana pun untuk melihat rata-rata rating, jumlah order selesai, jenis kendaraan (bisa disalin), jam aktif, dan ulasan pelanggan sebelumnya.',
+      'Setelah menyelesaikan pesanan, kamu juga bisa menyimpan driver tersebut ke daftar Driver Favorit.'
+    ]
   },
   {
     cat: 'driver',
     q: 'Apakah driver bisa memberi rating ke pemesan?',
-    a: 'Bisa. Setelah order selesai, driver bisa menilai pemesan dengan bintang dan catatan singkat. Rata-rata rating pemesan akan tampil di papan order.'
+    a: 'Ya, Nesstip menerapkan rating bintang dua arah untuk menjaga kepercayaan antara pemesan dan driver.',
+    bullets: [
+      'Setelah pesanan resmi Selesai, muncul kartu "Nilai pemesan" di detail order driver (1–5 bintang + catatan opsional).',
+      'Rata-rata rating pemesan akan tampil di kartu order terbuka di papan driver sehingga driver bisa menilai rekam jejak pemesan sebelum mengambil order.'
+    ]
   },
   {
     cat: 'driver',
     q: 'Bagaimana notifikasi order baru ke WA driver bekerja?',
-    a: 'Saat ada order baru, bot mengirim notif WA ke driver yang sedang Online. Begitu satu driver mengambil order, pengiriman ke driver berikutnya otomatis berhenti agar tidak spam.'
+    a: 'Setiap ada pesanan baru, server mengirimkan notifikasi ke driver yang berstatus Online lewat WhatsApp (dan email/Web Push jika diaktifkan).',
+    bullets: [
+      'Pengiriman WA memakai antrean otomatis dan langsung berhenti begitu ada satu driver yang mengambil pesanan agar tidak terjadi spam.',
+      'Di notifikasi email, alamat email driver lain disembunyikan demi menjaga privasi semua driver.',
+      'Pastikan nomor WA di Profil sudah aktif dan notifikasi browser diizinkan untuk mendapatkan push instan.'
+    ]
   },
   {
     cat: 'driver',
     q: 'Cara berhenti menerima order saat istirahat?',
-    a: 'Buka tab Driver lalu tekan "Ubah ke Offline". Kamu tetap bisa memesan sebagai customer seperti biasa.'
+    a: 'Buka tab Driver lalu tekan tombol "Ubah ke Offline".',
+    bullets: [
+      'Saat Offline, namamu otomatis berhenti menerima notifikasi order baru dan tidak tampil sebagai siap narik.',
+      'Kamu tetap bisa memakai akun yang sama untuk memesan Anjem, Jastip, Open PO, atau Arisan kapan saja.',
+      'Aktifkan lagi ke Online kapan pun kamu siap menerima order.'
+    ]
   },
   {
     cat: 'driver',
     q: 'Kenapa ada pesan WA dari bot otomatis?',
-    a: 'Notifikasi order dikirim oleh bot Nesstip, bukan nomor pribadi pemesan. Jangan membalas ke bot — buka aplikasi, ambil order, lalu hubungi pemesan lewat tombol WA di dalam pesanan.'
+    a: 'Pesan notifikasi order baru bertuliskan "Ini adalah pesan otomatis via bot Nesstip" dikirim oleh sistem server, bukan dari nomor pribadi pemesan.',
+    bullets: [
+      'Jangan membalas langsung ke nomor bot tersebut karena pesanmu tidak akan masuk ke pemesan.',
+      'Buka web Nesstip, klik Ambil order, lalu gunakan tab Chat atau tombol WhatsApp pribadi pemesan yang baru muncul di dalam detail pesanan.'
+    ]
   },
   {
     cat: 'bayar',
     q: 'Bagaimana cara kerja QRIS Dinamis?',
-    a: 'Driver upload foto QRIS statis sekali di Profil (langsung sinkron di semua HP). Saat ada pesanan, nominal otomatis terkunci pas di kode QRIS — tinggal scan lewat DANA, GoPay, OVO, ShopeePay, atau m-Banking.'
+    a: 'Driver cukup mengunggah foto QRIS statis sekali di menu Profil (mendukung DANA, GoPay, OVO, ShopeePay, dan m-Banking).',
+    bullets: [
+      'Foto QRIS yang diunggah langsung tersimpan di server sehingga otomatis sinkron meski kamu login di perangkat/HP lain.',
+      'Saat transaksi berlangsung, Nesstip mengubah payload EMVCo statis tersebut menjadi QRIS Dinamis dengan nominal terkunci pas sesuai total pesanan (jasa + belanja).',
+      'Tidak ada potongan biaya platform — dana transfer langsung masuk ke rekening/e-wallet driver.'
+    ]
   },
   {
     cat: 'bayar',
     q: 'Untuk Jastip, kapan total belanja diketahui?',
-    a: 'Driver akan mengisi total belanja dan ongkir akhir di tab Bayar (lengkap dengan pratinjau total baru). Begitu disimpan, kode QRIS langsung mengikuti nominal terbaru.'
+    a: 'Total belanja akhir diisi oleh driver setelah barang benar-benar dibeli (atau dikonfirmasi dulu lewat chat bila harga item berbeda).',
+    bullets: [
+      'Saat driver mengubah angka jasa atau belanja di tab Bayar, muncul pratinjau Total baru secara langsung sebelum disimpan.',
+      'Begitu disimpan, kode QRIS Dinamis otomatis ikut berubah ke nominal terbaru dan pemesan bisa langsung scan lalu mengunggah bukti transfer.'
+    ]
   },
   {
     cat: 'bayar',
     q: 'Bagaimana cara kerja Scan Struk otomatis (OCR)?',
-    a: 'Driver cukup upload foto struk belanja asli. Sistem otomatis membaca total belanja (mengabaikan baris tunai, kembalian, dan pajak) lalu memperbarui total QRIS.'
+    a: 'Khusus pesanan Jastip, driver bisa mengunggah foto struk/nota belanja asli untuk mempermudah perhitungan total.',
+    bullets: [
+      'Sistem membaca angka total belanja secara otomatis dan berusaha mengabaikan baris tunai, kembalian, atau pajak yang bukan total akhir.',
+      'Total Akhir dihitung otomatis sebagai Harga Belanja + Jasa Driver lalu langsung memperbarui QRIS Dinamis.',
+      'Tetap periksa kembali angka hasil bacaan OCR sebelum menekan Simpan.'
+    ]
   },
   {
     cat: 'open_po',
     q: 'Apa itu Open PO dan di mana menunya?',
-    a: 'Open PO adalah titip bareng saat driver menuju tempat ramai seperti Mie Gacoan atau Kopi Kenangan supaya ongkir lebih hemat. Menunya ada di Sidebar kiri (desktop) atau tombol Menu kiri atas (HP).'
+    a: 'Open PO adalah fitur titip bareng saat driver memang sedang menuju tempat makan atau toko ramai sehingga ongkir menjadi lebih hemat.',
+    bullets: [
+      'Di desktop, menu Open PO ada di Sidebar kiri. Di HP, tekan tombol Menu di pojok kiri atas untuk membuka drawer.',
+      'Setiap PO memiliki link unik yang bisa langsung dibagikan — saat dibuka, detail PO otomatis langsung tampil.',
+      'Biaya jasa bisa diatur per item maupun flat sesuai pengaturan host.'
+    ]
   },
   {
     cat: 'open_po',
     q: 'Kenapa tidak ada Mie Gacoan Sekaran?',
-    a: 'Belum ada cabang resmi di Sekaran. Cabang terdekat adalah Mie Gacoan Banyumanik (Jl. Sukun Raya) dan Setiabudi (Tembalang), sehingga jarak & tarif mengikuti cabang asli.'
+    a: 'Saat ini belum ada cabang resmi Mie Gacoan di sekitar Sekaran.',
+    bullets: [
+      'Cabang terdekat dari kampus UNNES adalah Mie Gacoan Banyumanik (Jl. Sukun Raya) dan Mie Gacoan Setiabudi (Tembalang).',
+      'Jarak dan estimasi ongkir otomatis mengikuti lokasi cabang asli Semarang Atas tersebut agar perhitungan tetap realistis untuk driver.'
+    ]
   },
   {
     cat: 'open_po',
     q: 'Bagaimana cara ikut nitip di Open PO?',
-    a: 'Buka Open PO, pilih PO yang aktif, lalu tekan Ikut Nitip. Untuk Mie Gacoan tersedia pilihan cepat per menu beserta level pedas (Lv 0–Lv 8).'
+    a: 'Pilih Open PO yang masih berstatus terbuka dan belum melewati jam tutup, lalu tekan Ikut Nitip.',
+    bullets: [
+      'Untuk PO Mie Gacoan atau Kopi Kenangan, tersedia pilihan menu cepat lengkap dengan kategori dan level pedas (Lv 0–Lv 8).',
+      'Harga dihitung realtime saat kamu menambah atau mengurangi item, lalu muncul dialog konfirmasi 2 lapis sebelum dikirim.',
+      'Pemesan dapat mengunggah bukti bayar dan memakai tombol Laporkan dengan alasan jelas bila ada kendala dengan host.'
+    ]
   },
   {
     cat: 'open_po',
     q: 'Bagaimana host merekap pesanan peserta?',
-    a: 'Tekan Kelola peserta lalu buka tab Rekap Item. Pesanan yang sama otomatis digabung (misalnya 3× Mie Gacoan Lv 2) dan bisa disalin sekali klik.'
+    a: 'Host menekan Kelola peserta pada kartu PO lalu membuka tab Rekap Item.',
+    bullets: [
+      'Semua item yang sama otomatis digabung (misalnya 3× Mie Gacoan Lv 2) lengkap dengan daftar nama pemesan dan nomor WA.',
+      'Host bisa mencentang item yang sudah dibeli di kasir, memperbesar foto/info peserta, dan menyalin seluruh daftar sekali klik lewat tombol Salin Rekap Item.'
+    ]
   },
   {
     cat: 'arisan',
     q: 'Bagaimana cara ikut dan bayar Arisan?',
+    a: 'Arisan Nesstip memudahkan pengelolaan arisan kampus secara transparan lewat satu link unik.',
     bullets: [
-      'Buka menu Arisan atau buka link undangan nesstip.my.id/arisan/kode.',
-      'Pastikan nomor WA sudah terisi, lalu gabung ke grup yang tersedia.',
-      'Bayar iuran lewat QRIS di tab Bayar lalu upload bukti transfer.'
+      'Buka menu Arisan di sidebar/drawer atau buka langsung link undangan (nesstip.my.id/arisan/<kode>).',
+      'Pastikan nomor WhatsApp aktif sudah tersimpan, lalu tekan gabung pada grup yang masih tersedia.',
+      'Bayar iuran lewat kode QRIS yang tampil di tab Bayar lalu unggah bukti transfer agar admin bisa menandai lunas.'
     ]
   },
   {
     cat: 'arisan',
     q: 'Di mana link grup WA dan pengundian Arisan?',
-    a: 'Setelah admin memasang link grup WhatsApp, tombol Gabung grup WA otomatis muncul untuk anggota. Pengundian dilakukan admin saat kuota dan pembayaran sudah beres.'
+    a: 'Koordinasi peserta dan pengundian pemenang dikelola langsung oleh admin grup arisan.',
+    bullets: [
+      'Setelah admin menambahkan tautan grup WhatsApp resmi, tombol Gabung grup WA otomatis muncul bagi anggota yang sudah bergabung.',
+      'Admin dapat mengunduh/menyalin rekap anggota serta menjalankan pengundian pemenang setelah kuota dan status pembayaran beres.'
+    ]
   },
   {
     cat: 'keamanan',
     q: 'Kenapa harus menunggu 5 menit sebelum membatalkan order?',
-    a: 'Agar tidak terjadi salah pencet atau order iseng yang merugikan driver yang sudah bersiap. Aturan ini dikunci di tampilan, API, dan server. Driver tetap bebas membatalkan tanpa sanksi bila toko tutup atau barang habis.'
+    a: 'Jeda minimal 5 menit dibuat untuk mencegah salah pencet dan order iseng yang merugikan driver yang sudah bersiap atau menuju lokasi.',
+    bullets: [
+      'Aturan ini dikunci di tiga lapisan sekaligus: tombol tampilan, validasi API, dan trigger database server (jam HP tidak bisa memanipulasi jeda).',
+      'Berlaku untuk pemesan baik sebelum diambil (Mencari driver) maupun saat order sudah berjalan.',
+      'Driver tetap bebas membatalkan tanpa sanksi bila toko tutup, barang habis, order lama, atau pemesan tidak merespons.'
+    ]
   },
   {
     cat: 'keamanan',
-    q: 'Berapa batas batal harian per akun?',
+    q: 'Berapa batas batal harian dan apa bedanya Suspend dengan Banned?',
+    a: 'Sistem membatasi pembatalan berulang secara otomatis sekaligus menyediakan penindakan manual oleh admin untuk pelanggaran berat.',
     bullets: [
-      'Maksimal 3× pembatalan pemesan dalam 24 jam.',
-      'Melebihi batas akan memicu jeda otomatis 30 menit.',
-      'Pembatalan bebas sanksi (toko tutup / order lama / sistem) tidak dihitung.'
+      'Batas batal harian: maks. 3× pembatalan pemesan dalam 24 jam. Melebihi batas otomatis memicu jeda ringan 30 menit sebelum bisa membuat order baru.',
+      'Alasan bebas sanksi dari driver, sistem (auto-batal 24 jam), atau admin tidak dihitung ke batas tersebut.',
+      'Suspend sementara: akses buat/ambil order dijeda sampai waktu tertentu lengkap dengan hitung mundur, alasan, dan tombol ajukan banding. Kamu tetap bisa melihat riwayat pesanan lama.',
+      'Banned permanen: seluruh akses akun dikunci ke layar Banned permanen (bisa mengajukan banding via CS WA atau keluar dari akun).'
     ]
   },
   {
     cat: 'keamanan',
     q: 'Bagaimana fitur Bagikan Rute dan CS / Darurat?',
-    a: 'Pada order aktif, tekan Bagikan rute untuk mengirim kode ketemu, nama & plat driver, serta rute A→B ke teman/keluarga. Jika ada kendala di jalan, tekan CS / Darurat untuk langsung chat WhatsApp CS.'
+    a: 'Kedua tombol keamanan ini otomatis muncul di tab Ringkasan selama pesanan sedang aktif (Diterima, Otw, atau Jalan).',
+    bullets: [
+      'Bagikan rute: mengirim ringkasan perjalanan berisi kode ketemu, nama & plat driver, titik A→B, dan status lewat menu Share HP (atau salin otomatis).',
+      'CS / Darurat: membuka chat WhatsApp CS Nesstip dengan ID order, kode ketemu, rute, dan status yang sudah terisi otomatis agar admin bisa langsung membantu.'
+    ]
   },
   {
     cat: 'keamanan',
     q: 'Bagaimana cara melaporkan akun bermasalah?',
-    a: 'Buka detail pesanan → tab Ringkasan → tekan Laporkan. Laporan hanya dilihat Admin bersama riwayat chat untuk tindakan Suspend, cabut mode driver, atau Banned.'
+    a: 'Buka detail pesanan yang bermasalah → masuk tab Ringkasan → tekan tombol Laporkan.',
+    bullets: [
+      'Pilih alasan yang sesuai (misalnya order fiktif, tidak merespons, atau perilaku tidak sopan) lalu tuliskan kronologi singkat.',
+      'Laporan bersifat rahasia dan hanya dilihat Admin bersama riwayat chat pesanan sebagai bahan penindakan (Suspend, cabut mode driver, atau Banned).'
+    ]
   },
   {
     cat: 'keamanan',
     q: 'Kenapa tombol WhatsApp baru muncul setelah order diambil?',
-    a: 'Demi privasi kedua pihak. Nomor WA dan tombol WhatsApp hanya muncul pada pesanan yang sudah diambil dan hanya bisa dilihat pemesan, driver tersebut, serta admin.'
+    a: 'Demi melindungi privasi kedua belah pihak dari penyalahgunaan atau pesan spam di luar transaksi.',
+    bullets: [
+      'Selama order masih terbuka (Mencari driver), nomor WA pribadi pemesan disembunyikan dari papan publik.',
+      'Begitu order diambil, tombol WhatsApp dan Template WA aktif khusus untuk pemesan, driver yang mengambil, dan admin.'
+    ]
   },
   {
     cat: 'akun',
     q: 'Apa itu Menfess Anonim?',
-    a: 'Papan pesan anonim mahasiswa UNNES (/menfess) untuk berbagi cerita atau salam kampus tanpa menampilkan identitas pengirim. Bisa dipakai langsung tanpa harus memesan.'
+    a: 'Menfess Anonim (/menfess) adalah papan pesan anonim khusus mahasiswa UNNES untuk berbagi cerita, pertanyaan, info kampus, atau salam tanpa menampilkan identitas.',
+    bullets: [
+      'Bisa diakses dan dibaca langsung tanpa harus membuat pesanan.',
+      'Balasan pada setiap menfess juga tetap anonim dan dapat dibagikan ke Saluran WA Nesstip oleh admin.'
+    ]
   }
 ];
 
@@ -268,7 +379,7 @@ export function QnaPage({ onBack, onNavigate }) {
               Panduan &amp; Tanya Jawab
             </h1>
             <p className="text-[15px] leading-relaxed text-slate-600">
-              Cara pesan, jadi driver, pembayaran QRIS, dan aturan di Nesstip.
+              Cara pesan, jadi driver, pembayaran QRIS, Open PO, Arisan, dan aturan di Nesstip.
             </p>
           </div>
 

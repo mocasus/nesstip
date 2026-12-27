@@ -729,6 +729,71 @@ export function DriverPanel({
         </div>
       </section>
 
+      {/* Completed Driver History (re-openable for 2-way customer rating & chat transcript) */}
+      {myDone.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-extrabold tracking-tight text-[#022638] sm:text-base">
+              Riwayat selesai ({myDone.length})
+            </h2>
+            {myDone.some((o) => !o.customer_rating) && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
+                Belum dirating: {myDone.filter((o) => !o.customer_rating).length}
+              </span>
+            )}
+          </div>
+          <div className="grid min-w-0 grid-cols-1 gap-2.5 md:grid-cols-2">
+            {[...myDone]
+              .sort((a, b) => new Date(b.completed_at || b.created_at) - new Date(a.completed_at || a.created_at))
+              .slice(0, 6)
+              .map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => onSelectOrder(o)}
+                  className="surface-card card-hover flex w-full min-w-0 flex-col gap-2 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3.5 text-left"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-extrabold text-[#022638]">
+                      {o.service_type === 'jastip' ? (
+                        <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-[#d4a400]" />
+                      ) : (
+                        <Bike className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
+                      )}
+                      <span className="truncate">
+                        {o.service_type === 'jastip' ? 'Jastip' : 'Anjem'} · {formatDisplayName(o.customer_name)}
+                      </span>
+                    </span>
+                    <span className="num shrink-0 text-xs font-extrabold text-[#022638]">
+                      {fmtRp(o.service_fee)}
+                    </span>
+                  </div>
+                  <p className="truncate text-xs font-semibold text-slate-600">
+                    {o.pickup_detail} → {o.dropoff_detail}
+                  </p>
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px]">
+                    <span className="text-slate-400">
+                      {fmtDateRelative(o.completed_at || o.created_at)}
+                    </span>
+                    {o.customer_rating ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                        <Star className="h-3 w-3 fill-emerald-600 text-emerald-600" />
+                        Rating {o.customer_rating}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                        <Star className="h-3 w-3 text-amber-700" />
+                        Nilai pemesan
+                      </span>
+                    )}
+                  </div>
+                </button>
+              ))}
+          </div>
+        </section>
+      )}
+
       {/* Collapsible Driver Guide */}
       <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
         <button

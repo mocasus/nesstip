@@ -183,7 +183,6 @@ export function UnnesMapPicker({
       zoom: 15,
       minZoom: 4,
       maxZoom: 19,
-      preferCanvas: true,
       zoomControl: false,
       attributionControl: false,
       doubleClickZoom: false,
@@ -243,6 +242,7 @@ export function UnnesMapPicker({
       clearTimeout(t2);
       clearTimeout(resizeTimer);
       observer?.disconnect();
+      map.stop();
       map.remove();
       mapRef.current = null;
       tileLayerRef.current = null;

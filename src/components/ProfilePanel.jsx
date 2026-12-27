@@ -393,7 +393,9 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
                 <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
                 <div className="text-[11px] leading-relaxed text-[#333333]">
                   <strong className="text-[#0a3566]">Terverifikasi UNNES</strong>{' '}
-                  {badges.isUnnesVerified ? '(Aktif)' : '— pakai @students.unnes.ac.id.'}
+                  {badges.isUnnesVerified
+                    ? '(Aktif)'
+                    : '— opsional, tidak wajib untuk jadi driver (email @students.unnes.ac.id hanya otomatis terverifikasi lebih cepat).'}
                 </div>
               </div>
               <div className="flex items-start gap-2">

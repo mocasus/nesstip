@@ -433,8 +433,8 @@ export function LandingView({
                   <p className="flex items-start gap-2 pt-0.5 text-[11px] leading-relaxed text-slate-600">
                     <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
                     <span>
-                      Akun <strong className="text-[#022638]">@students.unnes.ac.id</strong> otomatis dapat badge <strong>Terverifikasi UNNES</strong>. Wajib isi No. WA sebelum memesan, dan upload QRIS di Profil untuk aktif sebagai driver.{' '}
-                      <span className="font-semibold text-slate-500">Ribet? Yaudah sih — ragumu, rugimu.</span>
+                      Daftar &amp; jadi driver <strong className="text-[#022638]">tidak wajib pakai akun UNNES</strong> — email biasa (Gmail) juga boleh. Pakai <strong className="text-[#022638]">@students.unnes.ac.id</strong> hanya biar lebih cepat karena otomatis terverifikasi. Data kamu aman dan tidak disalahgunakan.{' '}
+                      <span className="font-semibold text-slate-500">Wajib isi No. WA sebelum memesan &amp; upload QRIS untuk aktif sebagai driver.</span>
                     </span>
                   </p>
                 </div>
@@ -653,7 +653,7 @@ export function LandingView({
               Dua tingkat verifikasi driver
             </h2>
             <p className="text-base text-slate-600">
-              Cukup pakai email kampus untuk badge verifikasi, lalu upload QRIS saat siap mengambil order.
+              Tidak wajib pakai email kampus — email biasa tetap bisa jadi driver. Data akun dan dokumenmu aman, hanya dipakai untuk operasional &amp; keamanan order.
             </p>
           </div>
 
@@ -664,14 +664,14 @@ export function LandingView({
                   <BadgeCheck className="h-4 w-4 text-[#f7ca14]" />
                   Terverifikasi UNNES
                 </span>
-                <h3 className="text-xl font-extrabold text-[#022638]">Otomatis untuk email kampus</h3>
+                <h3 className="text-xl font-extrabold text-[#022638]">Lebih cepat dengan email kampus</h3>
                 <p className="text-sm leading-relaxed text-slate-600">
-                  Pengguna <strong className="text-[#022638]">@students.unnes.ac.id</strong> atau{' '}
-                  <strong className="text-[#022638]">@mail.unnes.ac.id</strong> langsung menerima badge resmi kampus. Semua akun tetap mulai sebagai pemesan, wajib isi No. WA, dan upload QRIS valid di Profil untuk jadi driver.
+                  Akun <strong className="text-[#022638]">@students.unnes.ac.id</strong> atau{' '}
+                  <strong className="text-[#022638]">@mail.unnes.ac.id</strong> otomatis terverifikasi tanpa menunggu lama. Bukan syarat wajib — semua email tetap bisa daftar &amp; jadi driver dengan mengisi No. WA aktif dan upload QRIS valid di Profil.
                 </p>
               </div>
               <div className="flex items-center gap-2 border-t border-[#0a3566]/10 pt-3.5 text-xs font-bold text-[#0a3566]">
-                <QrCode className="h-4 w-4" /> Aktivasi driver wajib upload QRIS
+                <QrCode className="h-4 w-4" /> Opsional email kampus · wajib No. WA &amp; QRIS
               </div>
             </div>
 
