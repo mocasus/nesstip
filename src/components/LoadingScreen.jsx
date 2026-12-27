@@ -22,6 +22,19 @@ import 'ldrs/react/Trefoil.css';
 import 'ldrs/react/Waveform.css';
 import { DEFAULT_LOADING_SETTINGS, getLoadingTheme, normalizeLoadingSettings } from '../data/loadingThemes';
 
+export const THEME_LOADER_COLORS = {
+  'unnes-classic': '#0a3566',
+  'midnight-campus': '#f7ca14',
+  'minimal-editorial': '#0f172a',
+  'gacoan-warm': '#b45309',
+  'emerald-speed': '#065f46',
+  'blueprint-tech': '#0284c7',
+  'sunset-banaran': '#e11d48',
+  'neo-brutal': '#022638',
+  'aurora-glass': '#4f46e5',
+  'monochrome-ink': '#18181b'
+};
+
 export function LdrsLoader({ themeId, size, color }) {
   switch (themeId) {
     case 'midnight-campus':

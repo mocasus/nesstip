@@ -35,14 +35,19 @@ const ServiceLandingPage = lazy(() => import('./components/ServiceLandingPage').
 const UnnesMapPicker = lazy(() => import('./components/UnnesMapPicker').then((m) => ({ default: m.UnnesMapPicker })));
 const WaRequiredModal = lazy(() => import('./components/WaRequiredModal').then((m) => ({ default: m.WaRequiredModal })));
 
-function LazyFallback({ compact = false }) {
+function LazyFallback({ compact = false, themeId }) {
+  const resolved = themeId || readCachedLoadingSettings().theme;
   return (
     <div
       className={`flex flex-col items-center justify-center gap-2.5 ${compact ? 'h-[240px]' : 'min-h-[40vh]'}`}
       role="status"
       aria-label="Memuat..."
     >
-      <LdrsLoader themeId="unnes-classic" size={30} color="#0a3566" />
+      <LdrsLoader
+        themeId={resolved}
+        size={resolved === 'emerald-speed' ? 46 : resolved === 'neo-brutal' ? 24 : 30}
+        color={resolved === 'midnight-campus' ? '#0a3566' : undefined}
+      />
       <span className="text-[11px] font-semibold tracking-wide text-slate-400">Memuat...</span>
     </div>
   );
@@ -1773,6 +1778,7 @@ export function App() {
             allOrders={orders}
             profile={profile}
             profiles={profiles}
+            loadingSettings={loadingSettings}
             favoriteDriverIds={favoriteDriverIds}
             onToggleFavoriteDriver={handleToggleFavoriteDriver}
             onClose={() => setSelectedOrderId(null)}

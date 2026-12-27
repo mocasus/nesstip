@@ -68,6 +68,7 @@ import {
 import { supabase } from '../lib/supabase';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { GeoHelpNotice } from './GeoHelpNotice';
+import { LdrsLoader } from './LoadingScreen';
 import { MOTION_GRID_RIPPLE_3X3, MotionGrid, MotionGridCells } from './MotionGrid';
 import { SlidingSegmented } from './SlidingSegmented';
 import { UnnesMapPicker } from './UnnesMapPicker';
@@ -128,6 +129,7 @@ export function OrderDetailModal({
   allOrders = [],
   profile,
   profiles = [],
+  loadingSettings,
   favoriteDriverIds = [],
   onToggleFavoriteDriver,
   onClose,
@@ -1455,8 +1457,10 @@ export function OrderDetailModal({
             </div>
           )}
 
-          {/* Polished Customer Waiting Radar Card (GPU-only rings + live elapsed + auto-reminder) */}
+          {/* Customer Waiting Card synced with AdminPanel global LDRS loader + live elapsed + auto-reminder */}
           {isCustomer && order.status === 'open' && (() => {
+            const activeThemeId = loadingSettings?.theme || 'unnes-classic';
+            const isDarkLoader = activeThemeId === 'midnight-campus';
             const createdMs = order.created_at ? new Date(order.created_at).getTime() : 0;
             const elapsedSec = createdMs && !Number.isNaN(createdMs) ? Math.max(0, Math.floor((searchNowMs - createdMs) / 1000)) : 0;
             const elMin = Math.floor(elapsedSec / 60);
@@ -1477,18 +1481,25 @@ export function OrderDetailModal({
             return (
               <div className="relative overflow-hidden rounded-2xl border border-[#0a3566]/18 bg-[linear-gradient(135deg,#ffffff_0%,#f4f8fc_100%)] p-4 shadow-sm">
                 <div className="flex items-center gap-3.5">
-                  <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
-                    <span className="radar-ring" aria-hidden="true" />
-                    <span className="radar-ring radar-ring-delay" aria-hidden="true" />
-                    <span className="relative z-10 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0a3566] shadow-md shadow-[#0a3566]/20">
-                      <span className="anim-driver-glide text-[#f7ca14]">
-                        {order.service_type === 'jastip' ? (
-                          <ShoppingBag className="h-5 w-5" />
-                        ) : (
-                          <Bike className="h-5 w-5" />
-                        )}
-                      </span>
-                    </span>
+                  <div
+                    className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-sm ${
+                      isDarkLoader
+                        ? 'bg-[#041a33] ring-1 ring-[#f7ca14]/35'
+                        : 'border border-slate-200/80 bg-white'
+                    }`}
+                  >
+                    <LdrsLoader
+                      themeId={activeThemeId}
+                      size={
+                        activeThemeId === 'emerald-speed'
+                          ? 40
+                          : activeThemeId === 'sunset-banaran'
+                            ? 36
+                            : activeThemeId === 'neo-brutal'
+                              ? 22
+                              : 28
+                      }
+                    />
                     <span
                       className="absolute -right-0.5 -top-0.5 z-20 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white shadow-sm"
                       aria-hidden="true"
