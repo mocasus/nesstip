@@ -296,7 +296,7 @@ export default async function handler(req, res) {
     const emailRecipients = eligibleDrivers
       .map((d) => d.email)
       .filter((e) => e && e.includes('@'))
-      .slice(0, 50);
+      .slice(0, 10);
     const waRecipients = [...new Set(
       eligibleDrivers.map((d) => normalizeIdPhone(d.phone)).filter(Boolean)
     )].slice(0, 50);
