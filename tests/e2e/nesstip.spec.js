@@ -90,3 +90,31 @@ test('/qna reflects 5-minute cancel policy and has zero mobile overflow', async 
   expect(pageErrors).toEqual([]);
   await ctx.close();
 });
+
+test('all service pages & invite deep links have zero mobile overflow', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  const pageErrors = [];
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+
+  for (const route of ['/anjem-unnes', '/jastip-unnes', '/menfess', '/privacy', '/terms']) {
+    await page.goto(route, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(300);
+    const ov = await page.evaluate(() => ({
+      scrollW: document.documentElement.scrollWidth,
+      innerW: window.innerWidth
+    }));
+    expect(ov.scrollW, `overflow on ${route}`).toBeLessThanOrEqual(ov.innerW);
+  }
+
+  await page.addInitScript(() => {
+    localStorage.setItem('nesstip_loading_settings_v1', JSON.stringify({ theme: 'unnes-classic', duration_ms: 300 }));
+  });
+  await page.goto('/arisan/TestCode12', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('body')).toContainText('Arisan Nesstip');
+  await page.goto('/po/test-po-123', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('body')).toContainText('Open PO');
+
+  expect(pageErrors).toEqual([]);
+  await ctx.close();
+});

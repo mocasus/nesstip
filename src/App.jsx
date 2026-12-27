@@ -1242,6 +1242,11 @@ export function App() {
             Kamu membuka undangan <span className="text-[#f7ca14]">Open PO</span> — silakan masuk dulu di bawah, detail PO akan langsung terbuka otomatis.
           </div>
         )}
+        {deepLinkArisanId && (
+          <div className="bg-[#0a3566] px-4 py-2.5 text-center text-xs font-bold text-white">
+            Kamu membuka undangan <span className="text-[#f7ca14]">Arisan Nesstip</span> — silakan masuk dulu di bawah, grup arisan akan langsung terbuka otomatis.
+          </div>
+        )}
         <LandingView
           onGoogleLogin={handleGoogleLogin}
           onSendOtp={handleSendOtp}

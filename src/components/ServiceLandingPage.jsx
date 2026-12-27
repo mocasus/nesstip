@@ -35,7 +35,7 @@ export function ServiceLandingPage({ service = 'anjem', onBack, onNavigate }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#f5f7fa] text-[#022638]">
+    <div className="min-h-screen overflow-x-clip bg-[#f5f7fa] text-[#022638]">
       {/* Header */}
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4 sm:px-5">
@@ -133,11 +133,11 @@ export function ServiceLandingPage({ service = 'anjem', onBack, onNavigate }) {
             </span>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {DEFAULT_ZONES.map((z) => (
               <div
                 key={z.id}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"
+                className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4"
               >
                 <div className="min-w-0">
                   <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
@@ -161,7 +161,7 @@ export function ServiceLandingPage({ service = 'anjem', onBack, onNavigate }) {
 
         {/* Konten spesifik Anjem vs Jastip */}
         {isJastip ? (
-          <section className="grid gap-5 md:grid-cols-2">
+          <section className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2">
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
               <div className="mb-3 flex items-center gap-2">
                 <Store className="h-4 w-4 text-[#0a3566]" />
@@ -198,7 +198,7 @@ export function ServiceLandingPage({ service = 'anjem', onBack, onNavigate }) {
             </div>
           </section>
         ) : (
-          <section className="grid gap-5 md:grid-cols-2">
+          <section className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2">
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
               <div className="mb-3 flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-[#0a3566]" />
