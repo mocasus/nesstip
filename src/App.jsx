@@ -1763,6 +1763,7 @@ export function App() {
         <Suspense fallback={null}>
           <OrderDetailModal
             order={selectedOrder}
+            allOrders={orders}
             profile={profile}
             profiles={profiles}
             favoriteDriverIds={favoriteDriverIds}

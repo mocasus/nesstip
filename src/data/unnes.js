@@ -77,6 +77,24 @@ export const CS_WA_PHONE = '083191853153';
 export const MIN_CUSTOMER_CANCEL_SEC = 300;
 export const MIN_CUSTOMER_CANCEL_MS = MIN_CUSTOMER_CANCEL_SEC * 1000;
 export const MIN_CUSTOMER_CANCEL_LABEL = '5 menit';
+export const MAX_CUSTOMER_DAILY_CANCELS = 3;
+export const DAILY_CANCEL_SUSPEND_MS = 30 * 60 * 1000;
+export const OPEN_ORDER_REMINDER_MS = 10 * 60 * 1000;
+
+export function getCustomerRatingStats(orders = [], customerId) {
+  if (!customerId || !Array.isArray(orders)) return { avg: 0, count: 0 };
+  let sum = 0;
+  let count = 0;
+  for (const o of orders) {
+    if (o?.customer_id !== customerId) continue;
+    const r = Number(o.customer_rating);
+    if (Number.isFinite(r) && r >= 1 && r <= 5) {
+      sum += r;
+      count += 1;
+    }
+  }
+  return count > 0 ? { avg: sum / count, count } : { avg: 0, count: 0 };
+}
 
 export function getCustomerCancelWaitSec(order, nowMs = Date.now()) {
   if (!order?.created_at) return 0;

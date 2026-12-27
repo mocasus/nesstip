@@ -416,6 +416,74 @@
   pointer-events: none;
 }
 
+/* Polished searching-driver radar & glide animations (GPU-only) */
+@keyframes radarExpand {
+  0% {
+    transform: scale(0.72);
+    opacity: 0.72;
+  }
+  70% {
+    opacity: 0.16;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+@keyframes driverGlide {
+  0%, 100% {
+    transform: translate3d(-2px, 0, 0) rotate(-3deg);
+  }
+  50% {
+    transform: translate3d(2px, -1px, 0) rotate(3deg);
+  }
+}
+
+@keyframes searchShimmer {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(220%, 0, 0);
+  }
+}
+
+.radar-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 1rem;
+  border: 2px solid #f7ca14;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: radarExpand 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.radar-ring-delay {
+  animation-delay: 1.1s;
+}
+
+.anim-driver-glide {
+  will-change: transform;
+  animation: driverGlide 2s ease-in-out infinite;
+}
+
+.search-shimmer-bar {
+  position: relative;
+  overflow: hidden;
+}
+
+.search-shimmer-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(247, 202, 20, 0.9), transparent);
+  will-change: transform;
+  animation: searchShimmer 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 /* Toast transition & countdown bar */
 @keyframes toastIn {
   from {
@@ -583,7 +651,10 @@
     transition: none !important;
   }
   .pin-pulse::after,
-  .live-dot-pulse::after {
+  .live-dot-pulse::after,
+  .radar-ring,
+  .anim-driver-glide,
+  .search-shimmer-bar::after {
     animation: none !important;
   }
   .stepper-fill,

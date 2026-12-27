@@ -39,15 +39,25 @@ import {
   fmtSchedule,
   fmtTime,
   getCustomerCancelWaitSec,
+  getCustomerRatingStats,
   getDriverBadges,
   getOrderHandshakeCode,
+  MAX_CUSTOMER_DAILY_CANCELS,
   MIN_CUSTOMER_CANCEL_LABEL,
   MIN_CUSTOMER_CANCEL_MS,
+  OPEN_ORDER_REMINDER_MS,
   ORDER_STATUS_META,
   PAYMENT_STATUS_META
 } from '../data/unnes';
 import { getGeoErrorInfo } from '../lib/geo';
-import { createOrderReport, fetchOrderMessages, sendOrderMessage, uploadImage } from '../lib/nesstipApi';
+import {
+  createOrderReport,
+  fetchOrderMessages,
+  recordCustomerDailyCancelCooldown,
+  sendOrderMessage,
+  triggerOpenOrderReminder,
+  uploadImage
+} from '../lib/nesstipApi';
 import { scanReceiptTotalFromFile } from '../lib/receiptOcr';
 import {
   buildDynamicQris,
@@ -115,6 +125,7 @@ const STEPS = [
 
 export function OrderDetailModal({
   order,
+  allOrders = [],
   profile,
   profiles = [],
   favoriteDriverIds = [],
@@ -132,6 +143,12 @@ export function OrderDetailModal({
   const [uploading, setUploading] = useState(false);
   const [ratingVal, setRatingVal] = useState(order?.rating || 5);
   const [reviewText, setReviewText] = useState(order?.review || '');
+  const [custRatingVal, setCustRatingVal] = useState(order?.customer_rating || 5);
+  const [custReviewText, setCustReviewText] = useState(order?.customer_review || '');
+  const [custRatingBusy, setCustRatingBusy] = useState(false);
+  const [searchNowMs, setSearchNowMs] = useState(() => Date.now());
+  const [reminderNotice, setReminderNotice] = useState(Boolean(order?.open_reminder_sent_at));
+  const remindedIdsRef = useRef(new Set());
   const [editFee, setEditFee] = useState(String(order?.service_fee || 0));
   const [editBudget, setEditBudget] = useState(String(order?.item_budget || 0));
   const [savingFee, setSavingFee] = useState(false);
@@ -200,6 +217,9 @@ export function OrderDetailModal({
     if (!order?.id || !supabase) return undefined;
     setRatingVal(order.rating || 5);
     setReviewText(order.review || '');
+    setCustRatingVal(order.customer_rating || 5);
+    setCustReviewText(order.customer_review || '');
+    setReminderNotice(Boolean(order.open_reminder_sent_at));
     setEditFee(String(order.service_fee || 0));
     setEditBudget(String(order.item_budget || 0));
     fetchOrderMessages(order.id).then(setMessages).catch(() => {});
@@ -299,6 +319,34 @@ export function OrderDetailModal({
       bodyScrollRef.current.scrollTop = 0;
     }
   }, [activeTab]);
+
+  // Live 1s timer & auto-reminder trigger saat customer menunggu driver (> 10 menit)
+  useEffect(() => {
+    if (!order?.id || !isCustomer || order.status !== 'open') return undefined;
+    const tick = () => {
+      const now = Date.now();
+      setSearchNowMs(now);
+      const refMs = new Date(order.scheduled_at || order.created_at || 0).getTime();
+      if (
+        refMs > 0 &&
+        !Number.isNaN(refMs) &&
+        now - refMs >= OPEN_ORDER_REMINDER_MS &&
+        !order.open_reminder_sent_at &&
+        !remindedIdsRef.current.has(order.id)
+      ) {
+        remindedIdsRef.current.add(order.id);
+        triggerOpenOrderReminder(order.id).then((res) => {
+          if (res?.ok && !res?.result?.skipped) {
+            setReminderNotice(true);
+            onToast?.('Pengingat otomatis dikirim ke driver online.', 'info');
+          }
+        });
+      }
+    };
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [order?.id, order?.status, order?.created_at, order?.scheduled_at, order?.open_reminder_sent_at, isCustomer, onToast]);
 
   // Keep relative GPS freshness label accurate while modal stays open
   useEffect(() => {
@@ -1368,9 +1416,23 @@ export function OrderDetailModal({
                 <p className="text-sm font-extrabold text-[#022638]">
                   {order.pickup_detail} → {order.dropoff_detail}
                 </p>
-                <p className="text-xs text-slate-600">
-                  Pemesan: <strong>{order.customer_name}</strong> · Acuan jasa{' '}
-                  <strong className="num text-[#0a3566]">{fmtRp(order.service_fee)}</strong>
+                <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+                  <span>
+                    Pemesan: <strong>{order.customer_name}</strong>
+                  </span>
+                  {(() => {
+                    const cr = getCustomerRatingStats(allOrders, order.customer_id);
+                    if (!cr.count) return null;
+                    return (
+                      <span className="num inline-flex items-center gap-0.5 rounded-full bg-[#fff9db] px-1.5 py-0.5 text-[10px] font-extrabold text-[#755800]">
+                        <Star className="h-2.5 w-2.5 fill-[#f7ca14] text-[#d4a400]" />
+                        {cr.avg.toFixed(1)} ({cr.count})
+                      </span>
+                    );
+                  })()}
+                  <span>
+                    · Acuan jasa <strong className="num text-[#0a3566]">{fmtRp(order.service_fee)}</strong>
+                  </span>
                 </p>
               </div>
               <button
@@ -1393,36 +1455,81 @@ export function OrderDetailModal({
             </div>
           )}
 
-          {/* Customer Waiting Radar Card + Reminder */}
-          {isCustomer && order.status === 'open' && (
-            <div className="space-y-2.5 rounded-2xl border border-[#0a3566]/15 bg-white p-4 shadow-sm">
-              <div className="flex items-center gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#0a3566] shadow-sm">
+          {/* Polished Customer Waiting Radar Card (GPU-only rings + live elapsed + auto-reminder) */}
+          {isCustomer && order.status === 'open' && (() => {
+            const createdMs = order.created_at ? new Date(order.created_at).getTime() : 0;
+            const elapsedSec = createdMs && !Number.isNaN(createdMs) ? Math.max(0, Math.floor((searchNowMs - createdMs) / 1000)) : 0;
+            const elMin = Math.floor(elapsedSec / 60);
+            const elSec = elapsedSec % 60;
+            const elapsedStr = `${String(elMin).padStart(2, '0')}:${String(elSec).padStart(2, '0')}`;
+            const isPast10m = elapsedSec * 1000 >= OPEN_ORDER_REMINDER_MS || reminderNotice || Boolean(order.open_reminder_sent_at);
+            const isPast2m = elapsedSec >= 120;
+            const titleText = isPast10m
+              ? 'Pengingat WA dikirim ke driver'
+              : isPast2m
+                ? 'Masih mencarikan driver...'
+                : 'Mencari driver UNNES...';
+            const descText = isPast10m
+              ? 'Sudah menunggu >10 menit. Kami sudah mengingatkan driver online — kamu bisa lanjut menunggu atau batalkan.'
+              : isPast2m
+                ? 'Ordermu masih terbuka di papan driver. Halaman otomatis berubah begitu ada yang menerima.'
+                : 'Menghubungi driver online di sekitar kampus. Halaman otomatis berubah saat ada yang mengambil.';
+            return (
+              <div className="relative overflow-hidden rounded-2xl border border-[#0a3566]/18 bg-[linear-gradient(135deg,#ffffff_0%,#f4f8fc_100%)] p-4 shadow-sm">
+                <div className="flex items-center gap-3.5">
+                  <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
+                    <span className="radar-ring" aria-hidden="true" />
+                    <span className="radar-ring radar-ring-delay" aria-hidden="true" />
+                    <span className="relative z-10 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0a3566] shadow-md shadow-[#0a3566]/20">
+                      <span className="anim-driver-glide text-[#f7ca14]">
+                        {order.service_type === 'jastip' ? (
+                          <ShoppingBag className="h-5 w-5" />
+                        ) : (
+                          <Bike className="h-5 w-5" />
+                        )}
+                      </span>
+                    </span>
+                    <span
+                      className="absolute -right-0.5 -top-0.5 z-20 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white shadow-sm"
+                      aria-hidden="true"
+                    >
+                      <span className="h-2 w-2 rounded-full bg-emerald-500 live-dot-pulse text-emerald-500" />
+                    </span>
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="truncate text-sm font-extrabold text-[#022638]">{titleText}</div>
+                      <span className="num inline-flex shrink-0 items-center gap-1 rounded-full bg-[#0a3566] px-2 py-0.5 text-[10px] font-extrabold text-[#f7ca14]">
+                        {elapsedStr}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-slate-600">{descText}</p>
+                  </div>
+                </div>
+
+                {/* Indeterminate GPU-only shimmer progress track */}
+                <div className="search-shimmer-bar mt-3 h-1 w-full rounded-full bg-[#0a3566]/10" aria-hidden="true" />
+
+                <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-[11px] leading-relaxed text-[#6b5000]">
                   <MotionGrid
                     gridSize={[3, 3]}
                     frames={MOTION_GRID_RIPPLE_3X3}
-                    duration={180}
-                    className="gap-1"
+                    duration={200}
+                    className="mt-0.5 shrink-0 gap-0.5"
                     aria-hidden="true"
                   >
                     <MotionGridCells
-                      className="size-1.5 rounded-full bg-white/25"
-                      activeClassName="bg-[#f7ca14]"
+                      className="size-1 rounded-full bg-amber-300/60"
+                      activeClassName="bg-[#0a3566]"
                     />
                   </MotionGrid>
-                </span>
-                <div className="min-w-0">
-                  <div className="text-sm font-extrabold text-[#022638]">Mencari driver UNNES...</div>
-                  <p className="text-xs text-slate-600">
-                    Driver online sudah diberi tahu. Halaman otomatis berubah saat ada yang mengambil.
-                  </p>
+                  <span>
+                    <strong className="text-[#022638]">Pengingat pemesan:</strong> pastikan WhatsApp aktif. Tab <strong>Bayar</strong> &amp; <strong>Chat</strong> otomatis terbuka setelah driver menerima order.
+                  </span>
                 </div>
               </div>
-              <div className="space-y-1 rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-[11px] leading-relaxed text-[#6b5000]">
-                <strong className="text-[#022638]">Pengingat pemesan:</strong> pastikan WhatsApp aktif agar mudah dihubungi. Tab <strong>Bayar</strong> &amp; <strong>Chat</strong> otomatis terbuka setelah driver menerima order.
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Matched Driver Card (consolidated badges, rating, copyable vehicle plate) */}
           {isCustomer && order.driver_id && order.status !== 'cancelled' && (
@@ -1924,7 +2031,21 @@ export function OrderDetailModal({
                             onToast?.(`Tunggu ${MIN_CUSTOMER_CANCEL_LABEL} setelah order dibuat sebelum membatalkan.`, 'warning');
                             return Promise.resolve();
                           }
-                          return onUpdateOrder(order.id, { status: 'cancelled', cancelled_by: 'customer', cancel_reason: 'Dibatalkan pemesan sebelum diambil driver' }).then(() => onToast?.('Pesanan dibatalkan.', 'warning'));
+                          return onUpdateOrder(order.id, {
+                            status: 'cancelled',
+                            cancelled_by: 'customer',
+                            cancel_reason: 'Dibatalkan pemesan sebelum diambil driver'
+                          }).then(async () => {
+                            const lim = await recordCustomerDailyCancelCooldown(profile?.id);
+                            if (lim?.limited) {
+                              onToast?.(
+                                `Pesanan dibatalkan. Batas batal harian (${MAX_CUSTOMER_DAILY_CANCELS}×/24 jam) tercapai — jeda otomatis 30 menit aktif.`,
+                                'warning'
+                              );
+                            } else {
+                              onToast?.('Pesanan dibatalkan.', 'warning');
+                            }
+                          });
                         }
                       });
                     }}
@@ -1938,7 +2059,7 @@ export function OrderDetailModal({
                     <span>
                       {cancelWaitSec > 0
                         ? <>Pesanan baru bisa dibatalkan setelah <strong>{MIN_CUSTOMER_CANCEL_LABEL}</strong> untuk mencegah pembatalan iseng / salah pencet.</>
-                        : <><strong>Peringatan:</strong> batalkan hanya jika benar-benar perlu — pembatalan sembarangan dapat tercatat untuk evaluasi admin.</>}
+                        : <><strong>Peringatan:</strong> maks <strong>{MAX_CUSTOMER_DAILY_CANCELS}× batal / 24 jam</strong>. Melebihi batas memicu jeda otomatis <strong>30 menit</strong>.</>}
                     </span>
                   </p>
                 </div>
@@ -2111,7 +2232,7 @@ export function OrderDetailModal({
             </button>
           )}
 
-          {/* Customer Rating */}
+          {/* Customer Rating (Customer → Driver) */}
           {isCustomer && order.status === 'completed' && !order.rating && (
             <div className="space-y-2.5 rounded-2xl border border-[#f7ca14]/60 bg-[#fff9db] p-4">
               <div className="text-xs font-extrabold text-[#022638]">Beri rating untuk {order.driver_name}</div>
@@ -2137,6 +2258,69 @@ export function OrderDetailModal({
                   Kirim
                 </button>
               </div>
+            </div>
+          )}
+
+          {/* Two-Way Rating (Driver → Customer) */}
+          {isAssignedDriver && order.status === 'completed' && !order.customer_rating && (
+            <div className="space-y-2.5 rounded-2xl border border-[#0a3566]/20 bg-[#f7f9fc] p-4">
+              <div className="text-xs font-extrabold text-[#022638]">
+                Nilai pemesan: {order.customer_name}
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Membantu driver lain mengenali pemesan yang kooperatif &amp; tepat waktu.
+              </p>
+              <div className="flex gap-1">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button key={star} type="button" onClick={() => setCustRatingVal(star)} className="anim-press p-1">
+                    <Star className={`h-6 w-6 ${star <= custRatingVal ? 'fill-[#f7ca14] text-[#d4a400]' : 'text-slate-300'}`} />
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  value={custReviewText}
+                  onChange={(e) => setCustReviewText(e.target.value)}
+                  placeholder="Catatan singkat pemesan (opsional)..."
+                  className="h-9 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
+                />
+                <button
+                  type="button"
+                  disabled={custRatingBusy}
+                  onClick={async () => {
+                    setCustRatingBusy(true);
+                    try {
+                      await onUpdateOrder(order.id, {
+                        customer_rating: custRatingVal,
+                        customer_review: custReviewText.trim()
+                      });
+                      onToast?.('Penilaian pemesan tersimpan. Makasih!', 'success');
+                    } catch (err) {
+                      onToast?.(err?.message || 'Gagal menyimpan penilaian.', 'warning');
+                    } finally {
+                      setCustRatingBusy(false);
+                    }
+                  }}
+                  className="anim-press h-9 rounded-xl bg-[#0a3566] px-3.5 text-xs font-bold text-white disabled:opacity-60"
+                >
+                  {custRatingBusy ? '...' : 'Kirim'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {order.status === 'completed' && Number(order.customer_rating) > 0 && (isAssignedDriver || isAdmin || isCustomer) && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs">
+              <div className="min-w-0">
+                <span className="font-bold text-[#022638]">Rating pemesan:</span>{' '}
+                {order.customer_review && (
+                  <span className="text-slate-600">“{order.customer_review}”</span>
+                )}
+              </div>
+              <span className="num inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#fff9db] px-2 py-0.5 text-[11px] font-extrabold text-[#755800]">
+                <Star className="h-3 w-3 fill-[#f7ca14] text-[#d4a400]" />
+                {Number(order.customer_rating).toFixed(1)}
+              </span>
             </div>
           )}
 

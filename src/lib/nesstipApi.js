@@ -1,8 +1,10 @@
 import {
+  DAILY_CANCEL_SUSPEND_MS,
   DEFAULT_ZONES,
   isUnnesEmail,
   makeArisanSlug,
   makeId,
+  MAX_CUSTOMER_DAILY_CANCELS,
   MIN_CUSTOMER_CANCEL_LABEL,
   MIN_CUSTOMER_CANCEL_MS
 } from '../data/unnes';
@@ -367,6 +369,50 @@ export async function fetchAllOrderMessages(limit = 500) {
 
 export async function createOrder(payload) {
   requireSupabase();
+  // Guard lapis aplikasi: batas batal harian (maks 3x/24 jam → jeda otomatis 30 menit)
+  if (payload?.customer_id) {
+    try {
+      const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const [profRes, cancRes] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('cancel_cooldown_until')
+          .eq('id', payload.customer_id)
+          .maybeSingle(),
+        supabase
+          .from('orders')
+          .select('id,cancelled_by,created_at')
+          .eq('customer_id', payload.customer_id)
+          .eq('status', 'cancelled')
+          .gte('created_at', since24h)
+          .limit(20)
+      ]);
+      const cooldownMs = profRes?.data?.cancel_cooldown_until
+        ? new Date(profRes.data.cancel_cooldown_until).getTime()
+        : 0;
+      if (cooldownMs > Date.now()) {
+        const leftMin = Math.max(1, Math.ceil((cooldownMs - Date.now()) / 60_000));
+        throw new Error(`Akun sedang jeda pembatalan otomatis (${leftMin} menit lagi).`);
+      }
+      const cancels24h = (cancRes?.data || []).filter(
+        (o) => !['driver', 'system', 'admin'].includes(String(o.cancelled_by || 'customer'))
+      ).length;
+      if (cancels24h >= MAX_CUSTOMER_DAILY_CANCELS) {
+        const untilMs = Date.now() + DAILY_CANCEL_SUSPEND_MS;
+        supabase
+          .from('profiles')
+          .update({ cancel_cooldown_until: new Date(untilMs).toISOString() })
+          .eq('id', payload.customer_id)
+          .then(() => {})
+          .catch(() => {});
+        throw new Error(
+          `Batas batal harian tercapai (${MAX_CUSTOMER_DAILY_CANCELS}× dalam 24 jam). Tunggu 30 menit sebelum membuat order baru.`
+        );
+      }
+    } catch (err) {
+      if (/jeda pembatalan|Batas batal harian/i.test(String(err?.message || ''))) throw err;
+    }
+  }
   // Biarkan PostgreSQL default now() menetapkan created_at agar jam HP tidak bisa memperpendek jeda batal 5 menit
   const row = {
     id: makeId('ns'),
@@ -407,6 +453,48 @@ export async function createOrder(payload) {
   }
 
   return res.data;
+}
+
+export async function recordCustomerDailyCancelCooldown(customerId) {
+  if (!isSupabaseConfigured || !supabase || !customerId) return { limited: false, count: 0, untilMs: 0 };
+  try {
+    const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { data } = await supabase
+      .from('orders')
+      .select('id,cancelled_by')
+      .eq('customer_id', customerId)
+      .eq('status', 'cancelled')
+      .gte('created_at', since24h)
+      .limit(20);
+    const count = (data || []).filter(
+      (o) => !['driver', 'system', 'admin'].includes(String(o.cancelled_by || 'customer'))
+    ).length;
+    if (count >= MAX_CUSTOMER_DAILY_CANCELS) {
+      const untilMs = Date.now() + DAILY_CANCEL_SUSPEND_MS;
+      const untilIso = new Date(untilMs).toISOString();
+      try {
+        localStorage.setItem(`nesstip_penalty_${customerId}`, String(untilMs));
+      } catch {
+        // ignore storage errors
+      }
+      await updateProfile(customerId, { cancel_cooldown_until: untilIso }).catch(() => {});
+      return { limited: true, count, untilMs };
+    }
+    return { limited: false, count, untilMs: 0 };
+  } catch {
+    return { limited: false, count: 0, untilMs: 0 };
+  }
+}
+
+export function triggerOpenOrderReminder(orderId) {
+  if (!orderId || typeof fetch !== 'function') return Promise.resolve(null);
+  return fetch('/api/remind-open-orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId })
+  })
+    .then((r) => (r.ok ? r.json().catch(() => null) : null))
+    .catch(() => null);
 }
 
 export async function updateOrder(orderId, patch) {

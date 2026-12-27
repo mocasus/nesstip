@@ -13,6 +13,7 @@ import {
   MapPin,
   Power,
   ShoppingBag,
+  Star,
   X
 } from 'lucide-react';
 import {
@@ -21,6 +22,7 @@ import {
   fmtRp,
   fmtSchedule,
   formatDisplayName,
+  getCustomerRatingStats,
   hasValidWaPhone,
   ORDER_STATUS_META,
   playOrderChime
@@ -520,6 +522,16 @@ export function DriverPanel({
                           <MapPin className="h-3 w-3 shrink-0 text-[#0a3566]" />
                           <span className="truncate font-semibold text-slate-700">{o.customer_name}</span>
                         </span>
+                        {(() => {
+                          const cr = getCustomerRatingStats(orders, o.customer_id);
+                          if (!cr.count) return null;
+                          return (
+                            <span className="num inline-flex items-center gap-0.5 rounded-full bg-[#fff9db] px-1.5 py-0.5 text-[10px] font-extrabold text-[#755800]">
+                              <Star className="h-2.5 w-2.5 fill-[#f7ca14] text-[#d4a400]" />
+                              {cr.avg.toFixed(1)} ({cr.count})
+                            </span>
+                          );
+                        })()}
                         {o.scheduled_at && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-[#fff6cf] px-2 py-0.5 text-[10px] font-extrabold text-[#755800]">
                             <CalendarClock className="h-3 w-3" />
