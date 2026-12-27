@@ -12,6 +12,7 @@ import {
   Clock,
   MapPin,
   Power,
+  QrCode,
   ShoppingBag,
   Star,
   X
@@ -28,6 +29,7 @@ import {
   playOrderChime
 } from '../data/unnes';
 import { formatCooldownMmSs, isOrderExpired, ORDER_EXPIRE_MS } from '../lib/nesstipApi';
+import { isValidQrisPayload } from '../lib/qris';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { PushToggleButton } from './PushToggleButton';
 import { WhatsAppIcon } from './WhatsAppIcon';
@@ -53,6 +55,7 @@ export function DriverPanel({
   onAcceptOrder,
   onRequireWa,
   onToggleOnline,
+  onGoProfile,
   onCreateOrder,
   onToast
 }) {
@@ -64,6 +67,7 @@ export function DriverPanel({
   const [nowTick, setNowTick] = useState(() => Date.now());
   const isOnline = profile.is_online !== false;
   const hasWa = hasValidWaPhone(profile);
+  const hasValidQris = isValidQrisPayload(profile?.qris_payload);
 
   useEffect(() => {
     const t = setInterval(() => setNowTick(Date.now()), 30_000);
@@ -192,6 +196,32 @@ export function DriverPanel({
               className="anim-press h-8 shrink-0 rounded-xl bg-[#0a3566] px-3.5 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638]"
             >
               Isi No. WA
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* QRIS Dinamis Missing / Static-Only Warning */}
+      {!hasValidQris && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-900">
+          <div className="flex items-start gap-2.5">
+            <QrCode className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+            <div>
+              <strong>
+                {profile?.qris_url
+                  ? 'QRIS kamu masih statis / belum terbaca otomatis.'
+                  : 'QRIS Dinamis belum terpasang.'}
+              </strong>{' '}
+              Semua pesanan wajib memakai QRIS Dinamis nominal pas. Upload ulang screenshot QRIS yang jelas di Profil agar bisa mengambil order.
+            </div>
+          </div>
+          {onGoProfile && (
+            <button
+              type="button"
+              onClick={onGoProfile}
+              className="anim-press h-8 shrink-0 rounded-xl bg-rose-700 px-3.5 text-xs font-extrabold text-white hover:bg-rose-800"
+            >
+              Upload QRIS
             </button>
           )}
         </div>
@@ -569,12 +599,28 @@ export function DriverPanel({
                           disabled={acceptBusyId === o.id || penaltyLeftMs > 0}
                           onClick={() => {
                             if (!hasWa) {
-                              onRequireWa?.('driver', () => setConfirmTakeOrder(o));
+                              onRequireWa?.('driver', () => {
+                                if (!hasValidQris) {
+                                  onToast?.('Upload ulang foto QRIS yang jelas di menu Profil agar QRIS Dinamis aktif.', 'warning');
+                                  onGoProfile?.();
+                                  return;
+                                }
+                                setConfirmTakeOrder(o);
+                              });
+                              return;
+                            }
+                            if (!hasValidQris) {
+                              onToast?.('QRIS Dinamis belum valid! Upload ulang foto QRIS yang jelas di menu Profil.', 'error');
+                              onGoProfile?.();
                               return;
                             }
                             setConfirmTakeOrder(o);
                           }}
-                          className="anim-press h-10 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:cursor-not-allowed disabled:opacity-55"
+                          className={`anim-press h-10 rounded-xl px-4 text-xs font-extrabold disabled:cursor-not-allowed disabled:opacity-55 ${
+                            !hasValidQris
+                              ? 'bg-rose-700 text-white hover:bg-rose-800'
+                              : 'bg-[#0a3566] text-[#f7ca14] hover:bg-[#022638]'
+                          }`}
                         >
                           {acceptBusyId === o.id
                             ? 'Mengambil...'
@@ -582,7 +628,9 @@ export function DriverPanel({
                               ? `Jeda ${formatCooldownMmSs(penaltyLeftMs)}`
                               : !hasWa
                                 ? 'Isi WA & Ambil'
-                                : 'Ambil'}
+                                : !hasValidQris
+                                  ? 'Upload QRIS'
+                                  : 'Ambil'}
                         </button>
                       </div>
                     </div>

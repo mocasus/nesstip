@@ -53,6 +53,7 @@ import {
   updateMenfessStatus,
   updateOrderReport
 } from '../lib/nesstipApi';
+import { isValidQrisPayload } from '../lib/qris';
 import { supabase } from '../lib/supabase';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { AdminLoadingTab } from './AdminLoadingTab';
@@ -486,7 +487,7 @@ export function AdminPanel({
 
               <div className="grid gap-3 lg:grid-cols-2">
                 {filteredPendingVerify.map((d) => {
-                  const hasQris = Boolean(d.qris_payload || d.qris_url);
+                  const hasQris = isValidQrisPayload(d.qris_payload);
                   const hasPhone = Boolean((d.phone || '').trim());
                   const hasVehicle = Boolean((d.vehicle_info || '').trim());
                   const doneCount = orders.filter((o) => o.driver_id === d.id && o.status === 'completed').length;

@@ -1,4 +1,21 @@
 import { expect, test } from '@playwright/test';
+import { computeCrc16 } from '../../src/lib/qris.js';
+
+const MOCK_VALID_QRIS = (() => {
+  const tlv = (id, val) => `${id}${String(val.length).padStart(2, '0')}${val}`;
+  const tag26 = tlv('00', 'ID.CO.BRI.WWW') + tlv('01', '936000020112345678') + tlv('02', 'ID1020000000001');
+  const body =
+    tlv('00', '01') +
+    tlv('01', '11') +
+    tlv('26', tag26) +
+    tlv('52', '5812') +
+    tlv('53', '360') +
+    tlv('58', 'ID') +
+    tlv('59', 'BIMA SAKTI') +
+    tlv('60', 'SEMARANG') +
+    '6304';
+  return body + computeCrc16(body);
+})();
 
 const SUPABASE_HOST = 'mock.supabase.co';
 const STORAGE_KEY = 'sb-mock-auth-token';
@@ -53,8 +70,8 @@ function createMockDb(initialUserId) {
     driver_status: 'approved',
     is_online: true,
     vehicle_info: 'Beat Hitam · H 4321 XY',
-    qris_url: '',
-    qris_payload: '',
+    qris_url: 'https://mock.supabase.co/storage/v1/object/public/driver-qris/bima.png',
+    qris_payload: MOCK_VALID_QRIS,
     avatar_url: '',
     is_unnes_verified: true,
     is_admin_recommended: true,
@@ -480,5 +497,42 @@ test('driver onboarding card guides non-drivers cleanly on desktop and mobile', 
   await page.screenshot({ path: `${outDir}\\driver-onboard-mobile.png` });
 
   expect(pageErrors).toEqual([]);
+  await ctx.close();
+});
+
+test('driver with static-only QRIS is blocked from accepting orders and prompted to re-upload', async ({ browser }) => {
+  const db = createMockDb('drv-1');
+  db.profiles[1].qris_url = 'https://mock.supabase.co/storage/v1/object/public/driver-qris/static-only.png';
+  db.profiles[1].qris_payload = '';
+  db.orders.push({
+    id: 'ord-static-test',
+    customer_id: 'cust-1',
+    customer_name: 'Raka Pratama',
+    service_type: 'anjem',
+    pickup_detail: 'Gerbang Utama UNNES',
+    dropoff_detail: 'Sekaran Raya',
+    service_fee: 7000,
+    goods_total: 0,
+    total_price: 7000,
+    payment_method: 'qris',
+    payment_status: 'unpaid',
+    status: 'open',
+    created_at: new Date().toISOString()
+  });
+
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await ctx.newPage();
+  await installMockSupabase(page, db);
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('body')).toContainText('Bima', { timeout: 15_000 });
+  await page.getByRole('button', { name: /Driver/i }).first().click();
+
+  await expect(page.locator('body')).toContainText('QRIS kamu masih statis / belum terbaca otomatis.');
+  await expect(page.getByRole('button', { name: /Upload QRIS/i }).first()).toBeVisible();
+  await page.getByRole('button', { name: /Upload QRIS/i }).last().click();
+  await expect(page.locator('body')).toContainText('QRIS Dinamis belum valid');
+  expect(db.orders[0].status).toBe('open');
+
   await ctx.close();
 });

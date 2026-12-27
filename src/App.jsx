@@ -66,6 +66,7 @@ import {
   playOrderChime,
   UNNES_SPOTS
 } from './data/unnes';
+import { isValidQrisPayload } from './lib/qris';
 import {
   acceptOrder,
   applyCancelPenalty,
@@ -1698,14 +1699,25 @@ export function App() {
             onSelectOrder={(o) => setSelectedOrderId(o.id)}
             onAcceptOrder={handleAcceptOrder}
             onRequireWa={openWaGate}
+            onGoProfile={() => setActiveTab('profile')}
             onCreateOrder={(type) => openCreateWithCheck(type)}
             onToast={showToast}
             onToggleOnline={async (nextOnline) => {
               if (nextOnline && !hasValidWaPhone(profileRef.current)) {
                 openWaGate('driver', async () => {
+                  if (!isValidQrisPayload(profileRef.current?.qris_payload)) {
+                    showToast('Upload ulang foto QRIS yang jelas di Profil agar QRIS Dinamis aktif sebelum Online.', 'warning');
+                    setActiveTab('profile');
+                    return;
+                  }
                   await handleUpdateProfile(profileRef.current.id, { is_online: true });
                   showToast('Status driver: Online.', 'success');
                 });
+                return;
+              }
+              if (nextOnline && !isValidQrisPayload(profileRef.current?.qris_payload)) {
+                showToast('QRIS Dinamis belum valid! Upload ulang foto QRIS yang jelas di menu Profil sebelum Online.', 'error');
+                setActiveTab('profile');
                 return;
               }
               await handleUpdateProfile(profile.id, { is_online: nextOnline });

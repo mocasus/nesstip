@@ -24,7 +24,7 @@ import {
   UNNES_SPOTS,
   validateWaPhone
 } from '../../src/data/unnes.js';
-import { buildDynamicQris, computeCrc16, isValidQrisPayload } from '../../src/lib/qris.js';
+import { buildDynamicQris, computeCrc16, isValidQrisPayload, validateQrisPayload } from '../../src/lib/qris.js';
 import remindHandler from '../../api/remind-open-orders.js';
 import arisanInviteHandler from '../../api/arisan-invite.js';
 
@@ -159,6 +159,13 @@ describe('Dynamic QRIS CRC16', () => {
     expect(payload).toContain('010212');
     expect(payload).toContain('540515000');
     expect(payload.slice(-4)).toBe(computeCrc16(payload.slice(0, -4)));
+
+    // Strict rejection cases (static/corrupt/fake/missing CRC/non-IDR/non-ID)
+    expect(validateQrisPayload('').ok).toBe(false);
+    expect(validateQrisPayload('00020153033605802ID').ok).toBe(false);
+    expect(validateQrisPayload(sampleStatic.slice(0, -1) + (sampleStatic.slice(-1) === '0' ? '1' : '0')).ok).toBe(false);
+    expect(validateQrisPayload(sampleStatic.replace('5907NESSTIP', '5907')).ok).toBe(false);
+    expect(validateQrisPayload('https://example.com/qris-palsu').ok).toBe(false);
   });
 });
 

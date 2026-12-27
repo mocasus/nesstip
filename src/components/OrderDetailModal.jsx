@@ -737,7 +737,10 @@ export function OrderDetailModal({
           </a>
         </div>
       ) : order.driver_qris_url ? (
-        <div className="space-y-1 text-center">
+        <div className="space-y-1.5 text-center">
+          <p className="mx-auto max-w-xs rounded-lg bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800">
+            QRIS statis (order lama) — driver baru wajib memakai QRIS Dinamis nominal pas.
+          </p>
           <img
             src={order.driver_qris_url}
             alt="QRIS Driver"

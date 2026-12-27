@@ -14,6 +14,7 @@ import {
   MIN_CUSTOMER_CANCEL_LABEL,
   MIN_CUSTOMER_CANCEL_MS
 } from '../data/unnes';
+import { validateQrisPayload } from './qris';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').trim().toLowerCase();
@@ -539,11 +540,17 @@ export async function updateOrder(orderId, patch) {
 
 export async function acceptOrder(orderId, driverProfile, badges) {
   requireSupabase();
+  const qrisCheck = validateQrisPayload(driverProfile?.qris_payload);
+  if (!qrisCheck.ok) {
+    throw new Error(
+      `QRIS Dinamis belum valid (${qrisCheck.reason}) Upload ulang screenshot QRIS yang jelas di menu Profil sebelum mengambil order.`
+    );
+  }
   const patch = {
     driver_id: driverProfile.id,
     driver_name: driverProfile.full_name,
     driver_qris_url: driverProfile.qris_url || '',
-    driver_qris_payload: driverProfile.qris_payload || '',
+    driver_qris_payload: String(driverProfile.qris_payload).trim(),
     driver_is_unnes_verified: Boolean(badges?.isUnnesVerified),
     driver_is_admin_recommended: Boolean(badges?.isAdminRecommended),
     status: 'accepted',

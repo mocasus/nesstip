@@ -9,7 +9,7 @@ import {
   uploadPrivateKtm,
   verifyWaNumberOnline
 } from '../lib/nesstipApi';
-import { decodeQrisFromImageFile, isValidQrisPayload } from '../lib/qris';
+import { decodeAndValidateQrisFile, validateQrisPayload } from '../lib/qris';
 import { CsSupportButton } from './CsSupportButton';
 import { PushToggleButton } from './PushToggleButton';
 import { SavedPlacesCard } from './SavedPlacesCard';
@@ -29,6 +29,7 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
   const [ktmPath, setKtmPath] = useState(profile.admin_verify_doc_url || '');
   const [verifyNote, setVerifyNote] = useState(profile.admin_verify_note || '');
   const [saving, setSaving] = useState(false);
+  const [qrisError, setQrisError] = useState('');
   const [justActivatedDriver, setJustActivatedDriver] = useState(false);
   const [highlightedStep, setHighlightedStep] = useState(null);
   const waInputRef = useRef(null);
@@ -69,7 +70,9 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
     setBio(profile.bio || '');
   }, [profile.bio]);
 
-  const validDynamic = isValidQrisPayload(qrisPayload);
+  const qrisValidation = validateQrisPayload(qrisPayload);
+  const validDynamic = qrisValidation.ok;
+  const hasStaticOnlyQris = Boolean(qrisUrl) && !validDynamic;
   const badges = getDriverBadges(profile);
   const adminStatus = badges.isAdminRecommended ? 'approved' : (profile.admin_verify_status || 'none');
   const isCustomAvatar =
@@ -192,6 +195,12 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
       onToast?.(waCheck.error || 'No. WhatsApp wajib diisi dengan format valid (contoh: 081234567890).', 'warning');
       return;
     }
+    if (qrisPayload.trim() && !validDynamic) {
+      setQrisError(qrisValidation.reason);
+      onToast?.(`Kode QRIS tidak valid: ${qrisValidation.reason}`, 'error');
+      return;
+    }
+    setQrisError('');
     setSaving(true);
     try {
       const normalizedPhone = await ensureOnlineWaValid(phone);
@@ -222,10 +231,15 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
       onToast?.('Isi info kendaraan dulu untuk mengaktifkan driver.', 'warning');
       return;
     }
-    if (!qrisUrl && !validDynamic) {
-      onToast?.('Wajib upload QRIS valid terlebih dahulu sebelum mengaktifkan mode driver.');
+    if (!validDynamic) {
+      const reason = hasStaticOnlyQris
+        ? 'QRIS yang tersimpan masih statis (belum terbaca otomatis). Upload ulang screenshot QRIS yang jelas agar bisa berubah menjadi QRIS Dinamis.'
+        : qrisValidation.reason;
+      setQrisError(reason);
+      onToast?.(reason, 'error');
       return;
     }
+    setQrisError('');
     setSaving(true);
     try {
       const normalizedPhone = await ensureOnlineWaValid(phone);
@@ -254,28 +268,26 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true);
+    setQrisError('');
     try {
-      const [url, decodedPayload] = await Promise.all([
-        uploadImage('driver-qris', file, `qris-${profile.id}`),
-        decodeQrisFromImageFile(file).catch(() => '')
-      ]);
-      const nextPayload = decodedPayload || '';
+      // Validasi & decode EMVCo + CRC16 DULU sebelum menyimpan gambar ke server (auto-tolak jika tidak valid!)
+      const check = await decodeAndValidateQrisFile(file);
+      if (!check.ok) {
+        setQrisError(check.reason);
+        onToast?.(check.reason, 'error');
+        return;
+      }
+
+      const url = await uploadImage('driver-qris', file, `qris-${profile.id}`);
       setQrisUrl(url);
-      if (nextPayload) {
-        setQrisPayload(nextPayload);
-      }
-      // Langsung simpan ke Supabase agar otomatis aktif di Arisan & tersinkron di semua perangkat
-      const patch = nextPayload
-        ? { qris_url: url, qris_payload: nextPayload }
-        : { qris_url: url };
-      await onUpdateProfile(profile.id, patch);
-      if (nextPayload) {
-        onToast?.('QRIS terdeteksi & tersimpan otomatis ke akunmu (sinkron di semua perangkat).', 'success');
-      } else {
-        onToast?.('Gambar QRIS tersimpan otomatis (kode EMVCo tidak terbaca otomatis — bisa tempel manual jika ingin nominal terkunci).', 'info');
-      }
+      setQrisPayload(check.payload);
+      await onUpdateProfile(profile.id, { qris_url: url, qris_payload: check.payload });
+      const merchantLabel = check.validation?.merchantName ? ` (${check.validation.merchantName})` : '';
+      onToast?.(`QRIS Dinamis tervalidasi${merchantLabel} & tersimpan otomatis ke semua perangkat.`, 'success');
     } catch (err) {
-      onToast?.(err?.message || 'Gagal mengunggah atau menyimpan QRIS.', 'error');
+      const msg = err?.message || 'Gagal mengunggah atau memvalidasi QRIS.';
+      setQrisError(msg);
+      onToast?.(msg, 'error');
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -298,9 +310,13 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
     },
     {
       id: 'qris',
-      label: 'QRIS statis',
-      desc: validDynamic ? 'QRIS Dinamis siap' : qrisUrl ? 'Foto QRIS terpasang' : 'Otomatis jadi nominal pas',
-      ok: Boolean(qrisUrl || validDynamic)
+      label: 'QRIS Dinamis valid',
+      desc: validDynamic
+        ? `Siap · ${qrisValidation.merchantName}`
+        : hasStaticOnlyQris
+          ? 'Masih statis — upload ulang'
+          : 'Auto-tolak jika belum valid',
+      ok: validDynamic
     }
   ];
   const driverReadyCount = driverSteps.filter((s) => s.ok).length;
@@ -409,7 +425,7 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
               {[
                 { ok: waValid, label: 'WhatsApp' },
                 { ok: Boolean(vehicle.trim()), label: 'Kendaraan' },
-                { ok: Boolean(qrisUrl || validDynamic), label: 'QRIS' }
+                { ok: validDynamic, label: 'QRIS' }
               ].map((item) => (
                 <div
                   key={item.label}
@@ -675,24 +691,48 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
               </label>
             </div>
             <p className="text-[11px] leading-relaxed text-slate-600">
-              Upload foto QRIS statis kamu (DANA/GoPay/OVO/m-Banking). Nesstip otomatis mengubahnya menjadi <strong>QRIS Dinamis sesuai total order</strong>.
+              Upload screenshot QRIS statis asli (DANA/GoPay/OVO/ShopeePay/m-Banking). Sistem otomatis mengecek format <strong>EMVCo + CRC16</strong> dan <strong>menolak foto buram / bukan QRIS</strong> agar semua pembayaran driver menjadi QRIS Dinamis nominal pas.
             </p>
-            {validDynamic && (
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 border border-emerald-200">
-                <CheckCircle2 className="h-3.5 w-3.5" /> QRIS Dinamis siap digunakan
+            {validDynamic ? (
+              <div className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>QRIS Dinamis valid · {qrisValidation.merchantName}</span>
+                {qrisValidation.isDynamic && (
+                  <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-extrabold text-emerald-900">
+                    Dinamis
+                  </span>
+                )}
+              </div>
+            ) : hasStaticOnlyQris ? (
+              <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-800">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <span>
+                  Foto QRIS lama kamu <strong>belum terbaca otomatis (masih statis)</strong>. Upload ulang screenshot QRIS yang terang, lurus, dan tidak terpotong agar bisa mengaktifkan mode driver &amp; menerima order.
+                </span>
+              </div>
+            ) : null}
+            {qrisError && (
+              <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-800">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <span>{qrisError}</span>
               </div>
             )}
             {qrisUrl && (
               <img src={qrisUrl} alt="QRIS Pribadi" className="max-h-36 rounded-xl border border-slate-200 bg-white object-contain" />
             )}
             <label className="block space-y-1">
-              <span className="text-[11px] font-bold text-slate-500">Kode EMVCo QRIS (otomatis terisi saat upload gambar)</span>
+              <span className="text-[11px] font-bold text-slate-500">Kode EMVCo QRIS (otomatis terisi &amp; diverifikasi CRC16)</span>
               <textarea
                 rows={2}
                 value={qrisPayload}
-                onChange={(e) => setQrisPayload(e.target.value)}
+                onChange={(e) => {
+                  setQrisPayload(e.target.value);
+                  if (qrisError) setQrisError('');
+                }}
                 placeholder="000201010211..."
-                className="w-full rounded-xl border border-slate-300 bg-white p-2 text-[11px] font-mono outline-none focus:border-[#0a3566]"
+                className={`w-full rounded-xl border bg-white p-2 text-[11px] font-mono outline-none focus:border-[#0a3566] ${
+                  qrisPayload.trim() && !validDynamic ? 'border-rose-300' : 'border-slate-300'
+                }`}
               />
             </label>
           </div>
