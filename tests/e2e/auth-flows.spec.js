@@ -501,6 +501,7 @@ test('driver onboarding card guides non-drivers cleanly on desktop and mobile', 
 });
 
 test('driver with static-only QRIS is blocked from accepting orders and prompted to re-upload', async ({ browser }) => {
+  const outDir = 'C:\\Users\\MyBook Hype AMD\\.gemini\\antigravity-cli\\brain\\f9eb818d-e06f-4f75-b865-bbc04725c14a\\scratch';
   const db = createMockDb('drv-1');
   db.profiles[1].qris_url = 'https://mock.supabase.co/storage/v1/object/public/driver-qris/static-only.png';
   db.profiles[1].qris_payload = '';
@@ -530,6 +531,16 @@ test('driver with static-only QRIS is blocked from accepting orders and prompted
 
   await expect(page.locator('body')).toContainText('QRIS kamu masih statis / belum terbaca otomatis.');
   await expect(page.getByRole('button', { name: /Upload QRIS/i }).first()).toBeVisible();
+
+  // Verify the QRIS upload guide dialog opens cleanly
+  await page.getByRole('button', { name: /Tata cara/i }).click();
+  await expect(page.getByRole('dialog')).toContainText('Cara Upload QRIS yang Benar');
+  await expect(page.getByRole('dialog')).toContainText('Yang diterima');
+  await expect(page.getByRole('dialog')).toContainText('Otomatis ditolak');
+  await expect(page.getByRole('dialog')).toContainText('DANA');
+  await page.screenshot({ path: `${outDir}\\qris-guide-dialog.png` });
+  await page.getByRole('button', { name: /Mengerti/i }).click();
+
   await page.getByRole('button', { name: /Upload QRIS/i }).last().click();
   await expect(page.locator('body')).toContainText('QRIS Dinamis belum valid');
   expect(db.orders[0].status).toBe('open');

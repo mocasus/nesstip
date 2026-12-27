@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Award, BadgeCheck, Bike, BookOpen, Camera, CheckCircle2, FileCheck2, QrCode, RotateCcw, ShieldAlert, ShieldCheck, Upload } from 'lucide-react';
+import { ArrowRight, Award, BadgeCheck, Bike, BookOpen, Camera, CheckCircle2, FileCheck2, HelpCircle, QrCode, RotateCcw, ShieldAlert, ShieldCheck, Upload } from 'lucide-react';
 import { CS_WA_PHONE, getDriverBadges, validateWaPhone } from '../data/unnes';
 import {
   fetchGoogleAvatarFromSession,
@@ -12,6 +12,7 @@ import {
 import { decodeAndValidateQrisFile, validateQrisPayload } from '../lib/qris';
 import { CsSupportButton } from './CsSupportButton';
 import { PushToggleButton } from './PushToggleButton';
+import { QrisGuideDialog } from './QrisGuideDialog';
 import { SavedPlacesCard } from './SavedPlacesCard';
 import { VerificationBadges } from './VerificationBadges';
 
@@ -30,11 +31,13 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
   const [verifyNote, setVerifyNote] = useState(profile.admin_verify_note || '');
   const [saving, setSaving] = useState(false);
   const [qrisError, setQrisError] = useState('');
+  const [qrisGuideOpen, setQrisGuideOpen] = useState(false);
   const [justActivatedDriver, setJustActivatedDriver] = useState(false);
   const [highlightedStep, setHighlightedStep] = useState(null);
   const waInputRef = useRef(null);
   const vehicleInputRef = useRef(null);
   const qrisBoxRef = useRef(null);
+  const qrisFileInputRef = useRef(null);
   const highlightTimerRef = useRef(null);
 
   useEffect(() => () => {
@@ -274,6 +277,7 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
       const check = await decodeAndValidateQrisFile(file);
       if (!check.ok) {
         setQrisError(check.reason);
+        setQrisGuideOpen(true);
         onToast?.(check.reason, 'error');
         return;
       }
@@ -685,10 +689,27 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
               <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#022638]">
                 <QrCode className="h-4 w-4 text-[#0a3566]" /> QRIS Dinamis Driver
               </span>
-              <label className="anim-press inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#0a3566] bg-white px-2.5 text-xs font-bold text-[#0a3566]">
-                <Upload className="h-3.5 w-3.5" /> {uploading ? 'Membaca QR...' : 'Upload foto QRIS'}
-                <input type="file" accept="image/*" hidden disabled={uploading} onChange={handleUploadQris} />
-              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setQrisGuideOpen(true)}
+                  className="anim-press inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  <HelpCircle className="h-3.5 w-3.5 text-[#0a3566]" />
+                  <span>Tata cara</span>
+                </button>
+                <label className="anim-press inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#0a3566] bg-white px-2.5 text-xs font-bold text-[#0a3566]">
+                  <Upload className="h-3.5 w-3.5" /> {uploading ? 'Membaca QR...' : 'Upload foto QRIS'}
+                  <input
+                    ref={qrisFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    disabled={uploading}
+                    onChange={handleUploadQris}
+                  />
+                </label>
+              </div>
             </div>
             <p className="text-[11px] leading-relaxed text-slate-600">
               Upload screenshot QRIS statis asli (DANA/GoPay/OVO/ShopeePay/m-Banking). Sistem otomatis mengecek format <strong>EMVCo + CRC16</strong> dan <strong>menolak foto buram / bukan QRIS</strong> agar semua pembayaran driver menjadi QRIS Dinamis nominal pas.
@@ -714,7 +735,16 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
             {qrisError && (
               <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-800">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                <span>{qrisError}</span>
+                <div className="space-y-1">
+                  <p>{qrisError}</p>
+                  <button
+                    type="button"
+                    onClick={() => setQrisGuideOpen(true)}
+                    className="font-extrabold underline hover:text-rose-950"
+                  >
+                    Lihat tata cara upload QRIS yang benar
+                  </button>
+                </div>
               </div>
             )}
             {qrisUrl && (
@@ -914,6 +944,13 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
       </div>
       </div>
       </div>
+
+      <QrisGuideDialog
+        open={qrisGuideOpen}
+        errorText={qrisError}
+        onClose={() => setQrisGuideOpen(false)}
+        onPickFile={() => qrisFileInputRef.current?.click()}
+      />
     </div>
   );
 }

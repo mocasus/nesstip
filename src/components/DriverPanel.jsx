@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
+  HelpCircle,
   MapPin,
   Power,
   QrCode,
@@ -32,6 +33,7 @@ import { formatCooldownMmSs, isOrderExpired, ORDER_EXPIRE_MS } from '../lib/ness
 import { isValidQrisPayload } from '../lib/qris';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { PushToggleButton } from './PushToggleButton';
+import { QrisGuideDialog } from './QrisGuideDialog';
 import { WhatsAppIcon } from './WhatsAppIcon';
 
 const TAKEN_NOTICE_TTL_MS = 15 * 60 * 1000;
@@ -64,6 +66,7 @@ export function DriverPanel({
   const [toggling, setToggling] = useState(false);
   const [acceptBusyId, setAcceptBusyId] = useState(null);
   const [confirmTakeOrder, setConfirmTakeOrder] = useState(null);
+  const [qrisGuideOpen, setQrisGuideOpen] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const isOnline = profile.is_online !== false;
   const hasWa = hasValidWaPhone(profile);
@@ -215,15 +218,25 @@ export function DriverPanel({
               Semua pesanan wajib memakai QRIS Dinamis nominal pas. Upload ulang screenshot QRIS yang jelas di Profil agar bisa mengambil order.
             </div>
           </div>
-          {onGoProfile && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onGoProfile}
-              className="anim-press h-8 shrink-0 rounded-xl bg-rose-700 px-3.5 text-xs font-extrabold text-white hover:bg-rose-800"
+              onClick={() => setQrisGuideOpen(true)}
+              className="anim-press inline-flex h-8 shrink-0 items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 text-xs font-bold text-rose-800 hover:bg-rose-100"
             >
-              Upload QRIS
+              <HelpCircle className="h-3.5 w-3.5" />
+              <span>Tata cara</span>
             </button>
-          )}
+            {onGoProfile && (
+              <button
+                type="button"
+                onClick={onGoProfile}
+                className="anim-press h-8 shrink-0 rounded-xl bg-rose-700 px-3.5 text-xs font-extrabold text-white hover:bg-rose-800"
+              >
+                Upload QRIS
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -913,6 +926,11 @@ export function DriverPanel({
             setAcceptBusyId(null);
           }
         }}
+      />
+      <QrisGuideDialog
+        open={qrisGuideOpen}
+        onClose={() => setQrisGuideOpen(false)}
+        onPickFile={onGoProfile || undefined}
       />
     </div>
   );
