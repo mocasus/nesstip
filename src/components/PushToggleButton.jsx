@@ -65,7 +65,7 @@ export function PushToggleButton({ userId, compact = false, className = '', onTo
                 ? 'Matikan notifikasi HP'
                 : 'Aktifkan notifikasi HP (PWA)'
         }
-        className={`anim-press inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold disabled:opacity-55 ${
+        className={`anim-press inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold disabled:opacity-55 ${
           isActive
             ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
             : perm === 'denied'

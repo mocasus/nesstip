@@ -277,8 +277,8 @@ export function DriverPanel({
           </button>
         </div>
 
-        {/* Inline Compact Utility Chips */}
-        <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3">
+        {/* Symmetric Utility Chips (clean 2x2 grid on mobile, single baseline row on desktop) */}
+        <div className="mt-3.5 grid grid-cols-2 gap-2 border-t border-slate-200/70 pt-3 sm:flex sm:flex-wrap sm:items-center">
           {onToggleSound && (
             <button
               type="button"
@@ -287,7 +287,7 @@ export function DriverPanel({
                 onToggleSound(next);
                 if (next) playOrderChime();
               }}
-              className={`anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+              className={`anim-press inline-flex h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition-colors sm:w-auto ${
                 soundEnabled
                   ? 'border-[#0a3566]/20 bg-white text-[#0a3566]'
                   : 'border-slate-200 bg-slate-50 text-slate-500'
@@ -297,14 +297,12 @@ export function DriverPanel({
               <span>{soundEnabled ? 'Suara Aktif' : 'Suara Mati'}</span>
             </button>
           )}
-          <div className="min-w-[132px] flex-1 sm:flex-none">
-            <PushToggleButton userId={profile.id} compact className="h-9 w-full" onToast={onToast} />
-          </div>
+          <PushToggleButton userId={profile.id} compact className="h-9 w-full sm:w-auto" onToast={onToast} />
           {hasValidQris && (
             <button
               type="button"
               onClick={() => setQrisGuideOpen(true)}
-              className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100/70"
+              className="anim-press inline-flex h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100/70 sm:w-auto"
             >
               <QrCode className="h-3.5 w-3.5 shrink-0" />
               <span>QRIS Dinamis OK</span>
@@ -314,7 +312,9 @@ export function DriverPanel({
             <button
               type="button"
               onClick={() => onCreateOrder('anjem')}
-              className="anim-press ml-auto inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#f7ca14] px-3.5 text-xs font-extrabold text-[#022638] hover:bg-[#f8ce31]"
+              className={`anim-press inline-flex h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#f7ca14] px-3.5 text-xs font-extrabold text-[#022638] hover:bg-[#f8ce31] sm:ml-auto sm:w-auto ${
+                !hasValidQris ? 'col-span-2 sm:col-span-1' : ''
+              }`}
             >
               <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
               <span>Pesan juga</span>
@@ -390,28 +390,28 @@ export function DriverPanel({
         </div>
       )}
 
-      {/* Balanced 3-Metric Strip (always single clean row, even on mobile) */}
-      <div className="grid min-w-0 grid-cols-3 gap-2 sm:gap-3">
-        <div className="surface-card min-w-0 rounded-2xl border border-slate-200/80 bg-white px-3 py-3 sm:p-4">
-          <p className="truncate text-[10px] font-semibold text-slate-500 sm:text-[11px]">Order terbuka</p>
-          <p className="num mt-0.5 text-xl font-extrabold tracking-tight text-[#b78900] sm:text-2xl">
+      {/* Balanced 3-Metric Strip (identical heights & baselines on mobile and desktop) */}
+      <div className="grid min-w-0 grid-cols-3 items-stretch gap-2 sm:gap-3">
+        <div className="surface-card flex h-full min-w-0 flex-col justify-between gap-1.5 rounded-2xl border border-slate-200/80 bg-white px-3 py-3 sm:p-4">
+          <p className="truncate text-[10px] font-semibold leading-4 text-slate-500 sm:text-[11px]">Order terbuka</p>
+          <p className="num text-lg font-extrabold leading-none tracking-tight text-[#b78900] sm:text-2xl">
             {openOrders.length}
           </p>
         </div>
-        <div className="surface-card min-w-0 rounded-2xl border border-slate-200/80 bg-white px-3 py-3 sm:p-4">
-          <p className="truncate text-[10px] font-semibold text-slate-500 sm:text-[11px]">Sedang jalan</p>
-          <p className="num mt-0.5 text-xl font-extrabold tracking-tight text-[#0a3566] sm:text-2xl">
+        <div className="surface-card flex h-full min-w-0 flex-col justify-between gap-1.5 rounded-2xl border border-slate-200/80 bg-white px-3 py-3 sm:p-4">
+          <p className="truncate text-[10px] font-semibold leading-4 text-slate-500 sm:text-[11px]">Sedang jalan</p>
+          <p className="num text-lg font-extrabold leading-none tracking-tight text-[#0a3566] sm:text-2xl">
             {myJobs.length}
           </p>
         </div>
-        <div className="surface-card min-w-0 rounded-2xl border border-slate-200/80 bg-white px-3 py-3 sm:p-4">
+        <div className="surface-card flex h-full min-w-0 flex-col justify-between gap-1.5 rounded-2xl border border-slate-200/80 bg-white px-3 py-3 sm:p-4">
           <div className="flex items-center justify-between gap-1">
-            <p className="truncate text-[10px] font-semibold text-slate-500 sm:text-[11px]">Total jasa</p>
-            <span className="num hidden shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 sm:inline">
+            <p className="truncate text-[10px] font-semibold leading-4 text-slate-500 sm:text-[11px]">Total jasa</p>
+            <span className="num hidden shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold leading-none text-emerald-700 sm:inline">
               {myDone.length} selesai
             </span>
           </div>
-          <p className="num mt-0.5 truncate text-base font-extrabold tracking-tight text-[#022638] sm:text-2xl">
+          <p className="num truncate text-lg font-extrabold leading-none tracking-tight text-[#022638] sm:text-2xl">
             {fmtRp(earnings)}
           </p>
         </div>

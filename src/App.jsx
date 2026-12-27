@@ -1513,7 +1513,7 @@ export function App() {
                   Belum ada driver terverifikasi. Daftar lewat tab <strong>Profil</strong>.
                 </div>
               ) : (
-                <div className="anim-stagger grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="anim-stagger grid min-w-0 grid-cols-1 items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {activeDrivers.slice(0, 6).map((d) => {
                     const badges = getDriverBadges(d);
                     const isOnline = Boolean(d.is_effectively_online);
@@ -1522,11 +1522,11 @@ export function App() {
                         key={d.id}
                         type="button"
                         onClick={() => setSelectedDriver(d)}
-                        className={`surface-card anim-card-press flex min-w-0 flex-col justify-between gap-3 rounded-2xl border bg-white p-4 text-left ${
+                        className={`surface-card anim-card-press flex h-full min-w-0 flex-col justify-between gap-3 rounded-2xl border bg-white p-4 text-left ${
                           badges.isAdminRecommended ? 'border-[#f7ca14]' : 'border-slate-200/80'
                         }`}
                       >
-                        <div className="flex items-start gap-3">
+                        <div className="flex min-w-0 items-start gap-3">
                           <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-sm font-extrabold text-[#f7ca14]">
                             {d.avatar_url ? (
                               <img
@@ -1546,25 +1546,27 @@ export function App() {
                             />
                           </div>
                           <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex items-center gap-1 truncate text-sm font-extrabold text-[#022638]">
+                            <div className="flex min-w-0 items-center gap-1 text-sm font-extrabold text-[#022638]">
                               <span className="truncate">{formatDisplayName(d.full_name)}</span>
                               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
                             </div>
                             <p className="truncate text-[11px] text-slate-500">{d.vehicle_info || 'Driver UNNES'}</p>
-                            <VerificationBadges profile={d} completedCount={d.completed_count || 0} compact />
+                            <div className="min-h-[20px]">
+                              <VerificationBadges profile={d} completedCount={d.completed_count || 0} compact />
+                            </div>
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px]">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#fff6cf] px-2 py-0.5 font-bold text-[#755800]">
+                        <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px]">
+                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#fff6cf] px-2 py-0.5 font-bold text-[#755800]">
                             <Star className="h-3 w-3 fill-[#f7ca14] text-[#d4a400]" />
                             <span className="num">{Number(d.rating_avg || 5).toFixed(1)}</span>
                             {Number(d.rating_count || 0) > 0 && (
                               <span className="font-medium text-[#755800]/75">({d.rating_count})</span>
                             )}
                           </span>
-                          <span className="num font-semibold text-slate-500">
-                            {d.completed_count || 0} selesai · lihat ulasan
+                          <span className="num truncate font-semibold text-slate-500">
+                            {d.completed_count || 0} selesai · ulasan
                           </span>
                         </div>
                       </button>
