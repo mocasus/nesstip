@@ -180,16 +180,157 @@ export function DriverPanel({
     });
   };
 
+  const hasVehicle = Boolean(String(profile?.vehicle_info || '').trim());
+  const readyCount = [hasWa, hasVehicle, hasValidQris].filter(Boolean).length;
+
   return (
-    <div className="anim-dialog min-w-0 max-w-full space-y-5 overflow-x-clip">
-      {/* WA Missing Warning */}
+    <div className="anim-dialog min-w-0 max-w-full space-y-4 overflow-x-clip pb-4">
+      {/* Unified Driver Cockpit Header */}
+      <section
+        className={`surface-card relative overflow-hidden rounded-3xl border p-4 sm:p-5 transition-colors ${
+          isOnline && hasValidQris && hasWa
+            ? 'border-emerald-200/90 bg-[linear-gradient(135deg,#ffffff_0%,#f0fdf4_100%)]'
+            : 'border-slate-200/80 bg-white'
+        }`}
+      >
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3.5">
+            <div className="relative shrink-0">
+              <div
+                className={`flex h-12 w-12 items-center justify-center rounded-2xl shadow-xs transition-colors ${
+                  isOnline && hasValidQris && hasWa
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-[#0a3566] text-[#f7ca14]'
+                }`}
+              >
+                <Bike className="h-6 w-6" />
+              </div>
+              {isOnline && hasValidQris && hasWa && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5 items-center justify-center">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
+                </span>
+              )}
+            </div>
+
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-extrabold tracking-tight text-[#022638] sm:text-lg">
+                  {isOnline && hasValidQris && hasWa
+                    ? 'Siap Terima Order'
+                    : isOnline
+                      ? 'Perlu Lengkapi Syarat'
+                      : 'Sedang Offline'}
+                </h2>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
+                    isOnline && hasValidQris && hasWa
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : isOnline
+                        ? 'bg-amber-100 text-amber-900'
+                        : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      isOnline && hasValidQris && hasWa
+                        ? 'bg-emerald-500'
+                        : isOnline
+                          ? 'bg-amber-500'
+                          : 'bg-slate-400'
+                    }`}
+                  />
+                  {isOnline && hasValidQris && hasWa ? 'Online' : isOnline ? `${readyCount}/3 siap` : 'Istirahat'}
+                </span>
+              </div>
+              <p className="truncate text-xs text-slate-500">
+                {!hasValidQris
+                  ? 'Upload QRIS Dinamis valid agar bisa mulai terima order.'
+                  : !hasWa
+                    ? 'Lengkapi No. WhatsApp aktif sebelum narik.'
+                    : isOnline
+                      ? `Profil tampil di beranda · Suara ${soundEnabled ? 'aktif' : 'mati'}`
+                      : 'Nyalakan Online kapan saja saat siap menerima order.'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={toggling || !onToggleOnline}
+            onClick={async () => {
+              setToggling(true);
+              try {
+                await onToggleOnline(!isOnline);
+              } finally {
+                setToggling(false);
+              }
+            }}
+            className={`anim-press inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl px-5 text-xs font-extrabold shadow-xs disabled:opacity-60 sm:h-11 sm:rounded-2xl ${
+              isOnline
+                ? 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                : 'bg-emerald-600 text-white hover:bg-emerald-700'
+            }`}
+          >
+            <Power className="h-4 w-4" />
+            <span>{isOnline ? 'Matikan Online' : 'Mulai Online'}</span>
+          </button>
+        </div>
+
+        {/* Inline Compact Utility Chips */}
+        <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3">
+          {onToggleSound && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !soundEnabled;
+                onToggleSound(next);
+                if (next) playOrderChime();
+              }}
+              className={`anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                soundEnabled
+                  ? 'border-[#0a3566]/20 bg-white text-[#0a3566]'
+                  : 'border-slate-200 bg-slate-50 text-slate-500'
+              }`}
+            >
+              {soundEnabled ? <Bell className="h-3.5 w-3.5 shrink-0" /> : <BellOff className="h-3.5 w-3.5 shrink-0" />}
+              <span>{soundEnabled ? 'Suara Aktif' : 'Suara Mati'}</span>
+            </button>
+          )}
+          <div className="min-w-[132px] flex-1 sm:flex-none">
+            <PushToggleButton userId={profile.id} compact className="h-9 w-full" onToast={onToast} />
+          </div>
+          {hasValidQris && (
+            <button
+              type="button"
+              onClick={() => setQrisGuideOpen(true)}
+              className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100/70"
+            >
+              <QrCode className="h-3.5 w-3.5 shrink-0" />
+              <span>QRIS Dinamis OK</span>
+            </button>
+          )}
+          {onCreateOrder && (
+            <button
+              type="button"
+              onClick={() => onCreateOrder('anjem')}
+              className="anim-press ml-auto inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#f7ca14] px-3.5 text-xs font-extrabold text-[#022638] hover:bg-[#f8ce31]"
+            >
+              <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+              <span>Pesan juga</span>
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* Compact Readiness Alert (only appears if WA or Dynamic QRIS is missing) */}
       {!hasWa && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#25D366]/35 bg-[#f0fdf4] px-4 py-3 text-xs font-semibold text-[#14532d]">
           <div className="flex items-start gap-2.5">
             <WhatsAppIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#25D366]" />
             <div>
               <strong>Lengkapi No. WhatsApp dulu untuk jadi driver aktif.</strong>{' '}
-              Kamu baru bisa mengambil order atau mengubah status ke Online setelah nomor WA tersimpan.
+              Diperlukan agar kamu bisa mengambil order dan mengubah status ke Online.
             </div>
           </div>
           {onRequireWa && (
@@ -204,7 +345,6 @@ export function DriverPanel({
         </div>
       )}
 
-      {/* QRIS Dinamis Missing / Static-Only Warning */}
       {!hasValidQris && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-900">
           <div className="flex items-start gap-2.5">
@@ -215,7 +355,7 @@ export function DriverPanel({
                   ? 'QRIS kamu masih statis / belum terbaca otomatis.'
                   : 'QRIS Dinamis belum terpasang.'}
               </strong>{' '}
-              Semua pesanan wajib memakai QRIS Dinamis nominal pas. Upload ulang screenshot QRIS yang jelas di Profil agar bisa mengambil order.
+              Semua pesanan wajib memakai QRIS Dinamis nominal pas. Upload ulang screenshot QRIS yang jelas di Profil.
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -250,119 +390,28 @@ export function DriverPanel({
         </div>
       )}
 
-      {/* Cockpit Status Header Card */}
-      <section
-        className={`surface-card relative overflow-hidden rounded-3xl border p-5 transition-colors ${
-          isOnline
-            ? 'border-emerald-200 bg-[linear-gradient(135deg,#ffffff_0%,#f0fdf4_100%)]'
-            : 'border-slate-200/80 bg-white'
-        }`}
-      >
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3.5">
-            <div
-              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-sm ${
-                isOnline ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'
-              }`}
-            >
-              <Bike className="h-6 w-6" />
-            </div>
-            <div className="space-y-0.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-extrabold tracking-tight text-[#022638] sm:text-lg">
-                  {isOnline ? 'Siap Terima Order' : 'Sedang Offline'}
-                </h2>
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
-                    isOnline ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                  {isOnline ? 'Online' : 'Istirahat'}
-                </span>
-              </div>
-              <p className="text-xs text-slate-500">
-                {isOnline
-                  ? 'Notifikasi order baru aktif & profilmu tampil di beranda.'
-                  : 'Aktifkan Online kapan saja saat siap mengambil order anjem/jastip.'}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            disabled={toggling || !onToggleOnline}
-            onClick={async () => {
-              setToggling(true);
-              try {
-                await onToggleOnline(!isOnline);
-              } finally {
-                setToggling(false);
-              }
-            }}
-            className={`anim-press inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl px-5 text-xs font-extrabold shadow-xs disabled:opacity-60 ${
-              isOnline
-                ? 'border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50'
-                : 'bg-[#0a3566] text-[#f7ca14] hover:bg-[#022638]'
-            }`}
-          >
-            <Power className="h-4 w-4" />
-            <span>{isOnline ? 'Ubah ke Offline' : 'Aktifkan Online'}</span>
-          </button>
+      {/* Balanced 3-Metric Strip (always single clean row, even on mobile) */}
+      <div className="grid min-w-0 grid-cols-3 gap-2 sm:gap-3">
+        <div className="surface-card min-w-0 rounded-2xl border border-slate-200/80 bg-white px-3 py-3 sm:p-4">
+          <p className="truncate text-[10px] font-semibold text-slate-500 sm:text-[11px]">Order terbuka</p>
+          <p className="num mt-0.5 text-xl font-extrabold tracking-tight text-[#b78900] sm:text-2xl">
+            {openOrders.length}
+          </p>
         </div>
-
-        {/* Perfectly Aligned Uniform Utility Row */}
-        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-200/70 pt-3.5 sm:grid-cols-3">
-          {onToggleSound && (
-            <button
-              type="button"
-              onClick={() => {
-                const next = !soundEnabled;
-                onToggleSound(next);
-                if (next) playOrderChime();
-              }}
-              className={`anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-xs font-bold ${
-                soundEnabled
-                  ? 'border-[#0a3566]/20 bg-white text-[#0a3566]'
-                  : 'border-slate-200 bg-slate-50 text-slate-500'
-              }`}
-            >
-              {soundEnabled ? <Bell className="h-3.5 w-3.5 shrink-0" /> : <BellOff className="h-3.5 w-3.5 shrink-0" />}
-              <span>{soundEnabled ? 'Suara Aktif' : 'Suara Mati'}</span>
-            </button>
-          )}
-          <PushToggleButton userId={profile.id} compact className="w-full" onToast={onToast} />
-          {onCreateOrder && (
-            <button
-              type="button"
-              onClick={() => onCreateOrder('anjem')}
-              className="anim-press col-span-2 inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#f7ca14] px-3 text-xs font-extrabold text-[#022638] hover:bg-[#f8ce31] sm:col-span-1"
-            >
-              <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
-              <span>Pesan juga</span>
-            </button>
-          )}
+        <div className="surface-card min-w-0 rounded-2xl border border-slate-200/80 bg-white px-3 py-3 sm:p-4">
+          <p className="truncate text-[10px] font-semibold text-slate-500 sm:text-[11px]">Sedang jalan</p>
+          <p className="num mt-0.5 text-xl font-extrabold tracking-tight text-[#0a3566] sm:text-2xl">
+            {myJobs.length}
+          </p>
         </div>
-      </section>
-
-      {/* Crisp KPI Row (responsive so Rp never clips on small phones) */}
-      <div className="grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
-        <div className="surface-card min-w-0 rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-4">
-          <p className="text-[11px] font-semibold text-slate-500">Order terbuka</p>
-          <p className="num mt-1 text-2xl font-extrabold tracking-tight text-[#b78900]">{openOrders.length}</p>
-        </div>
-        <div className="surface-card min-w-0 rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-4">
-          <p className="text-[11px] font-semibold text-slate-500">Sedang jalan</p>
-          <p className="num mt-1 text-2xl font-extrabold tracking-tight text-[#0a3566]">{myJobs.length}</p>
-        </div>
-        <div className="surface-card col-span-2 min-w-0 rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:col-span-1 sm:p-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="truncate text-[11px] font-semibold text-slate-500">Total jasa</p>
-            <span className="num shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+        <div className="surface-card min-w-0 rounded-2xl border border-slate-200/80 bg-white px-3 py-3 sm:p-4">
+          <div className="flex items-center justify-between gap-1">
+            <p className="truncate text-[10px] font-semibold text-slate-500 sm:text-[11px]">Total jasa</p>
+            <span className="num hidden shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 sm:inline">
               {myDone.length} selesai
             </span>
           </div>
-          <p className="num mt-1 text-2xl font-extrabold tracking-tight text-[#022638]">
+          <p className="num mt-0.5 truncate text-base font-extrabold tracking-tight text-[#022638] sm:text-2xl">
             {fmtRp(earnings)}
           </p>
         </div>
@@ -474,9 +523,32 @@ export function DriverPanel({
         </div>
 
         {openOrders.length === 0 && takenByOthers.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+          <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-9 text-center">
             <CheckCircle2 className="mx-auto mb-2 h-7 w-7 text-slate-300" />
-            Belum ada order terbuka saat ini. Pastikan status <strong>Online</strong> agar langsung dapat notif.
+            <p className="text-sm font-bold text-[#022638]">Belum ada order terbuka</p>
+            <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
+              {isOnline && hasValidQris && hasWa
+                ? 'Status Online aktif — order baru akan langsung muncul di sini dengan bunyi notifikasi.'
+                : 'Nyalakan Online setelah No. WA & QRIS Dinamis siap agar langsung menerima notifikasi.'}
+            </p>
+            {!isOnline && hasValidQris && hasWa && onToggleOnline && (
+              <button
+                type="button"
+                disabled={toggling}
+                onClick={async () => {
+                  setToggling(true);
+                  try {
+                    await onToggleOnline(true);
+                  } finally {
+                    setToggling(false);
+                  }
+                }}
+                className="anim-press mt-4 inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white hover:bg-emerald-700"
+              >
+                <Power className="h-3.5 w-3.5" />
+                <span>Mulai Online sekarang</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="space-y-4">

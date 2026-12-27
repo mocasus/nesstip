@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Award, BadgeCheck, Bike, BookOpen, Camera, CheckCircle2, FileCheck2, HelpCircle, QrCode, RotateCcw, ShieldAlert, ShieldCheck, Upload } from 'lucide-react';
+import { ArrowRight, Award, BadgeCheck, Bike, BookOpen, Camera, CheckCircle2, FileCheck2, HelpCircle, QrCode, RotateCcw, ShieldAlert, Upload } from 'lucide-react';
 import { CS_WA_PHONE, getDriverBadges, validateWaPhone } from '../data/unnes';
 import {
   fetchGoogleAvatarFromSession,
@@ -342,7 +342,7 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
 
   return (
     <div className="anim-panel mx-auto max-w-6xl space-y-4 pb-8">
-      {/* Compact Profile Hero + Readiness Strip */}
+      {/* Compact Profile Hero + Clickable 3-Chip Readiness Strip */}
       <section className="surface-card relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#022638_0%,#0a3566_65%,#f7ca14_100%)]" aria-hidden="true" />
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -423,166 +423,53 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
             </div>
           </div>
 
-          {/* 3-Chip Account Readiness Indicator (shown for active drivers; non-drivers see the full onboarding checklist below) */}
-          {isDriverApproved && (
-            <div className="grid grid-cols-3 gap-2 sm:shrink-0">
-              {[
-                { ok: waValid, label: 'WhatsApp' },
-                { ok: Boolean(vehicle.trim()), label: 'Kendaraan' },
-                { ok: validDynamic, label: 'QRIS' }
-              ].map((item) => (
-                <div
-                  key={item.label}
-                  className={`rounded-xl border px-3 py-2 text-center text-[10px] font-extrabold ${
-                    item.ok
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                      : 'border-amber-200 bg-[#fffdf2] text-[#755800]'
-                  }`}
-                >
-                  <div className="flex items-center justify-center gap-1">
-                    <span className={`h-1.5 w-1.5 rounded-full ${item.ok ? 'bg-emerald-500' : 'bg-amber-400'}`} />
-                    <span>{item.label}</span>
-                  </div>
-                  <span className="mt-0.5 block text-[9px] font-bold opacity-80">
-                    {item.ok ? 'Siap' : 'Lengkapi'}
-                  </span>
+          {/* Clickable 3-Chip Readiness Indicator (compact, clean, zero crowding!) */}
+          <div className="grid grid-cols-3 gap-2 sm:shrink-0">
+            {driverSteps.map((step) => (
+              <button
+                key={step.id}
+                type="button"
+                onClick={() => focusStep(step.id)}
+                className={`anim-press rounded-xl border px-3 py-2 text-center text-[10px] font-extrabold transition-colors ${
+                  step.ok
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70'
+                    : 'border-amber-200 bg-[#fffdf2] text-[#755800] hover:bg-[#fff6cf]'
+                }`}
+              >
+                <div className="flex items-center justify-center gap-1">
+                  <span className={`h-1.5 w-1.5 rounded-full ${step.ok ? 'bg-emerald-500' : 'bg-amber-400'}`} />
+                  <span>{step.id === 'wa' ? 'WhatsApp' : step.id === 'vehicle' ? 'Kendaraan' : 'QRIS'}</span>
                 </div>
-              ))}
-            </div>
-          )}
+                <span className="mt-0.5 block text-[9px] font-bold opacity-80">
+                  {step.ok ? 'Siap' : 'Lengkapi'}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* Driver Onboarding Card (clear 3-step checklist + instant activation + optional UNNES reassurance) */}
-      {justActivatedDriver && isDriverApproved ? (
-        <section className="flex flex-col justify-between gap-3 rounded-3xl border border-emerald-200 bg-[linear-gradient(135deg,#ecfdf5_0%,#ffffff_100%)] p-5 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-xs">
-              <CheckCircle2 className="h-5 w-5" />
-            </span>
-            <div className="space-y-0.5">
-              <h3 className="text-sm font-extrabold text-[#022638] sm:text-base">
-                Mode driver sudah aktif!
-              </h3>
-              <p className="text-xs leading-relaxed text-slate-600">
-                Sekarang buka Panel Driver untuk menyalakan status Online &amp; suara notif, lalu mulai ambil order pertamamu.
-              </p>
-            </div>
+      {/* Compact inline success strip right after activating driver mode */}
+      {justActivatedDriver && isDriverApproved && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3">
+          <div className="flex items-center gap-2.5 text-xs font-semibold text-emerald-900">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            <span>Mode driver aktif! Buka Panel Driver untuk mulai menerima order.</span>
           </div>
           {onGoDriver && (
             <button
               type="button"
               onClick={onGoDriver}
-              className="anim-press inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638]"
+              className="anim-press inline-flex h-8 shrink-0 items-center gap-1 rounded-xl bg-[#0a3566] px-3.5 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638]"
             >
-              <span>Buka Panel Driver</span>
-              <ArrowRight className="h-4 w-4" />
+              <span>Panel Driver</span>
+              <ArrowRight className="h-3.5 w-3.5" />
             </button>
           )}
         </section>
-      ) : !isDriverApproved && (
-        <section className="surface-card overflow-hidden rounded-3xl border border-[#0a3566]/15 bg-[linear-gradient(135deg,#f8fbff_0%,#ffffff_60%,#fffdf2_100%)] p-5 sm:p-6">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-            <div className="flex min-w-0 items-start gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#0a3566] text-[#f7ca14] shadow-xs">
-                <Bike className="h-5 w-5" />
-              </span>
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-extrabold tracking-tight text-[#022638] sm:text-base">
-                    Mulai jadi Driver &amp; Jastiper
-                  </h3>
-                  <span
-                    className={`num rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
-                      allDriverReady
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-[#fff6cf] text-[#755800]'
-                    }`}
-                  >
-                    {driverReadyCount}/3 siap
-                  </span>
-                </div>
-                <p className="text-xs leading-relaxed text-slate-600">
-                  Lengkapi 3 langkah singkat di bawah ini untuk langsung bisa menerima order anjem, jastip, &amp; membuka Open PO.
-                </p>
-              </div>
-            </div>
-
-            {allDriverReady ? (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleApplyDriver}
-                className="anim-press inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#f7ca14] px-4 text-xs font-extrabold text-[#022638] shadow-xs hover:bg-[#f8ce31] disabled:opacity-60"
-              >
-                <Bike className="h-4 w-4" />
-                <span>{saving ? 'Mengaktifkan...' : 'Aktifkan Mode Driver'}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => focusStep(firstMissingStep.id)}
-                className="anim-press inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-white hover:bg-[#022638]"
-              >
-                <span>Lengkapi: {firstMissingStep.label}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-
-          {/* Progress Bar */}
-          <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-200/80">
-            <div
-              className={`h-full rounded-full transition-[width,background-color] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] ${
-                allDriverReady ? 'bg-emerald-500' : 'bg-[#0a3566]'
-              }`}
-              style={{ width: `${Math.round((driverReadyCount / driverSteps.length) * 100)}%` }}
-            />
-          </div>
-
-          {/* 3 Clickable Onboarding Steps */}
-          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            {driverSteps.map((step, idx) => (
-              <button
-                key={step.id}
-                type="button"
-                onClick={() => focusStep(step.id)}
-                className={`anim-press flex min-w-0 items-start gap-2.5 rounded-2xl border p-3 text-left transition-colors ${
-                  step.ok
-                    ? 'border-emerald-200 bg-emerald-50/70 hover:bg-emerald-50'
-                    : 'border-slate-200 bg-white hover:border-[#0a3566]/35 hover:bg-[#f7faff]'
-                }`}
-              >
-                <span
-                  className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold ${
-                    step.ok
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-[#eef3f8] text-[#0a3566]'
-                  }`}
-                >
-                  {step.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : idx + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-extrabold text-[#022638]">{step.label}</p>
-                  <p className={`truncate text-[11px] ${step.ok ? 'font-semibold text-emerald-700' : 'text-slate-500'}`}>
-                    {step.desc}
-                  </p>
-                </div>
-              </button>
-            ))}
-          </div>
-
-          {/* Optional UNNES & Data Safety Reassurance */}
-          <div className="mt-3.5 flex items-start gap-2 rounded-xl border border-slate-200/80 bg-white/85 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0a3566]" />
-            <span>
-              <strong className="text-[#022638]">Tidak wajib pakai email UNNES</strong> — email biasa (Gmail) tetap bisa jadi driver. Akun <strong className="text-[#022638]">@students.unnes.ac.id</strong> hanya otomatis terverifikasi lebih cepat. Data akun &amp; dokumenmu aman, tidak dijual atau disalahgunakan.
-            </span>
-          </div>
-        </section>
       )}
 
-      {/* Spacious 2-Column Desktop Grid (less scrolling!) */}
+      {/* Spacious 2-Column Desktop Grid */}
       <div className="grid items-start gap-4 lg:grid-cols-[1.18fr_0.82fr]">
         {/* Left Column: Main Profile Form + QRIS */}
         <div className="space-y-4">

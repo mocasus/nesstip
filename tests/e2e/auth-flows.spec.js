@@ -469,35 +469,64 @@ test('renders dedicated Banned permanently screen & Suspend banner with appeal b
   await suspCtx.close();
 });
 
-test('driver onboarding card guides non-drivers cleanly on desktop and mobile', async ({ browser }) => {
+test('clean profile readiness chips & polished Driver cockpit on desktop and mobile', async ({ browser }) => {
   const outDir = 'C:\\Users\\MyBook Hype AMD\\.gemini\\antigravity-cli\\brain\\f9eb818d-e06f-4f75-b865-bbc04725c14a\\scratch';
-  const db = createMockDb('cust-1');
+  const dbCust = createMockDb('cust-1');
   const pageErrors = [];
 
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
-  const page = await ctx.newPage();
-  page.on('pageerror', (e) => pageErrors.push(e.message));
-  await installMockSupabase(page, db);
+  const custCtx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const custPage = await custCtx.newPage();
+  custPage.on('pageerror', (e) => pageErrors.push(e.message));
+  await installMockSupabase(custPage, dbCust);
 
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('body')).toContainText('Raka', { timeout: 15_000 });
-  await page.getByRole('button', { name: /Daftar driver/i }).click();
+  await custPage.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(custPage.locator('body')).toContainText('Raka', { timeout: 15_000 });
+  await custPage.getByRole('button', { name: /Daftar driver/i }).click();
 
-  await expect(page.locator('body')).toContainText('Mulai jadi Driver & Jastiper');
-  await expect(page.locator('body')).toContainText('1/3 siap');
-  await expect(page.locator('body')).toContainText('Tidak wajib pakai email UNNES');
-  await expect(page.getByRole('button', { name: /Lengkapi: Info kendaraan/i })).toBeVisible();
-  await page.screenshot({ path: `${outDir}\\driver-onboard-desktop.png` });
+  await expect(custPage.locator('body')).toContainText('Badge Rekomendasi Admin');
+  await expect(custPage.getByRole('button', { name: /Lengkapi 2 syarat driver/i })).toBeVisible();
+  await custPage.screenshot({ path: `${outDir}\\profile-clean-desktop.png` });
+  await custCtx.close();
 
-  // Mobile overflow check
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForTimeout(250);
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const dbDrv = createMockDb('drv-1');
+  dbDrv.orders.push({
+    id: 'ord-preview-1',
+    customer_id: 'cust-1',
+    customer_name: 'Raka Pratama',
+    service_type: 'anjem',
+    pickup_detail: 'FMIPA Gedung D6',
+    dropoff_detail: 'Kos Sekaran Gang Mangga',
+    distance_km: 1.4,
+    service_fee: 7000,
+    goods_total: 0,
+    total_price: 7000,
+    payment_method: 'qris',
+    payment_status: 'unpaid',
+    status: 'open',
+    created_at: new Date().toISOString()
+  });
+  const drvCtx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const drvPage = await drvCtx.newPage();
+  drvPage.on('pageerror', (e) => pageErrors.push(e.message));
+  await installMockSupabase(drvPage, dbDrv);
+
+  await drvPage.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(drvPage.locator('body')).toContainText('Bima', { timeout: 15_000 });
+  await drvPage.getByRole('button', { name: /Driver/i }).first().click();
+
+  await expect(drvPage.locator('body')).toContainText('Siap Terima Order');
+  await expect(drvPage.locator('body')).toContainText('QRIS Dinamis OK');
+  await expect(drvPage.getByRole('button', { name: /Matikan Online/i })).toBeVisible();
+  await drvPage.screenshot({ path: `${outDir}\\driver-panel-desktop.png` });
+
+  await drvPage.setViewportSize({ width: 390, height: 844 });
+  await drvPage.waitForTimeout(250);
+  const overflow = await drvPage.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(2);
-  await page.screenshot({ path: `${outDir}\\driver-onboard-mobile.png` });
+  await drvPage.screenshot({ path: `${outDir}\\driver-panel-mobile.png` });
 
   expect(pageErrors).toEqual([]);
-  await ctx.close();
+  await drvCtx.close();
 });
 
 test('driver with static-only QRIS is blocked from accepting orders and prompted to re-upload', async ({ browser }) => {
