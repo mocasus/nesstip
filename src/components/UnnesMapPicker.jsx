@@ -4,16 +4,16 @@ import { Crosshair, Layers, Maximize2, Minus, Plus, WifiOff } from 'lucide-react
 import { calcDistanceKm, UNNES_CENTER, UNNES_SPOTS } from '../data/unnes';
 
 const TILE_LAYERS = {
-  clean: {
-    id: 'clean',
-    label: 'Bersih',
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    options: { maxZoom: 20, subdomains: 'abcd' }
-  },
   street: {
     id: 'street',
     label: 'Jalan',
-    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    options: { maxZoom: 19 }
+  },
+  clean: {
+    id: 'clean',
+    label: 'Bersih',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
     options: { maxZoom: 19 }
   },
   satellite: {
@@ -24,7 +24,7 @@ const TILE_LAYERS = {
   }
 };
 
-const LAYER_ORDER = ['clean', 'street', 'satellite'];
+const LAYER_ORDER = ['street', 'clean', 'satellite'];
 
 function isValidCoord(pt) {
   if (!pt) return false;
@@ -97,7 +97,7 @@ export function UnnesMapPicker({
   const lastPanEndAtRef = useRef(0);
   const isDraggingMarkerRef = useRef(false);
 
-  const [mapStyle, setMapStyle] = useState('clean');
+  const [mapStyle, setMapStyle] = useState('street');
   const [tilesOffline, setTilesOffline] = useState(false);
 
   activeTargetRef.current = activeTarget;
@@ -240,7 +240,7 @@ export function UnnesMapPicker({
       tileLayerRef.current = null;
     }
 
-    const cfg = TILE_LAYERS[mapStyle] || TILE_LAYERS.clean;
+    const cfg = TILE_LAYERS[mapStyle] || TILE_LAYERS.street;
     const layer = L.tileLayer(cfg.url, cfg.options).addTo(map);
     tileLayerRef.current = layer;
 
@@ -255,15 +255,15 @@ export function UnnesMapPicker({
 
     layer.on('tileerror', () => {
       errorCount += 1;
-      if (mapStyle === 'clean' && !fallbackLayer && errorCount >= 2 && mapRef.current) {
-        const osm = TILE_LAYERS.street;
-        fallbackLayer = L.tileLayer(osm.url, osm.options).addTo(map);
+      if (mapStyle === 'street' && !fallbackLayer && errorCount >= 2 && mapRef.current) {
+        const esri = TILE_LAYERS.clean;
+        fallbackLayer = L.tileLayer(esri.url, esri.options).addTo(map);
         tileLayerRef.current = fallbackLayer;
-        let osmErrs = 0;
+        let fbErrs = 0;
         fallbackLayer.on('tileload', () => setTilesOffline(false));
         fallbackLayer.on('tileerror', () => {
-          osmErrs += 1;
-          if (osmErrs >= 3 && loadCount === 0) setTilesOffline(true);
+          fbErrs += 1;
+          if (fbErrs >= 3 && loadCount === 0) setTilesOffline(true);
         });
         layer.remove();
       } else if (errorCount >= 3 && loadCount === 0) {
@@ -498,7 +498,7 @@ export function UnnesMapPicker({
     readOnly
   ]);
 
-  const currentLayer = TILE_LAYERS[mapStyle] || TILE_LAYERS.clean;
+  const currentLayer = TILE_LAYERS[mapStyle] || TILE_LAYERS.street;
 
   return (
     <div className="relative isolate z-0 overflow-hidden rounded-2xl border border-[#0a3566]/15 bg-[#e9eff6]">
