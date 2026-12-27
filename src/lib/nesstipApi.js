@@ -1,4 +1,10 @@
 import {
+  DEFAULT_LOADING_SETTINGS,
+  normalizeLoadingSettings,
+  readCachedLoadingSettings,
+  writeCachedLoadingSettings
+} from '../data/loadingThemes';
+import {
   DAILY_CANCEL_SUSPEND_MS,
   DEFAULT_ZONES,
   isUnnesEmail,
@@ -935,6 +941,55 @@ export async function saveBotSettings({ wa_channel_url, wa_bot_number, wa_bot_au
   const { error } = await supabase.from('app_settings').upsert(rows);
   if (error) throw error;
   return rows;
+}
+
+export async function fetchLoadingSettings() {
+  const cached = readCachedLoadingSettings();
+  if (!isSupabaseConfigured || !supabase) return cached;
+  const keys = [
+    'loading_theme',
+    'loading_duration_ms',
+    'loading_tagline',
+    'loading_status_text',
+    'loading_show_route'
+  ];
+  try {
+    const { data } = await supabase
+      .from('app_settings')
+      .select('key, value')
+      .in('key', keys);
+    if (!data || data.length === 0) return cached || DEFAULT_LOADING_SETTINGS;
+    const map = {};
+    for (const row of data) {
+      if (row?.key && typeof row.value === 'string') map[row.key] = row.value;
+    }
+    const merged = normalizeLoadingSettings({
+      theme: map.loading_theme ?? cached.theme,
+      duration_ms: map.loading_duration_ms ?? cached.duration_ms,
+      tagline: map.loading_tagline ?? cached.tagline,
+      status_text: map.loading_status_text ?? cached.status_text,
+      show_route: map.loading_show_route ?? cached.show_route
+    });
+    return writeCachedLoadingSettings(merged);
+  } catch {
+    return cached;
+  }
+}
+
+export async function saveLoadingSettings(settings) {
+  requireSupabase();
+  const clean = normalizeLoadingSettings(settings);
+  const now = new Date().toISOString();
+  const rows = [
+    { key: 'loading_theme', value: clean.theme, updated_at: now },
+    { key: 'loading_duration_ms', value: String(clean.duration_ms), updated_at: now },
+    { key: 'loading_tagline', value: clean.tagline, updated_at: now },
+    { key: 'loading_status_text', value: clean.status_text, updated_at: now },
+    { key: 'loading_show_route', value: clean.show_route ? 'true' : 'false', updated_at: now }
+  ];
+  const { error } = await supabase.from('app_settings').upsert(rows);
+  if (error) throw error;
+  return writeCachedLoadingSettings(clean);
 }
 
 export async function getSignedKtmUrl(path) {

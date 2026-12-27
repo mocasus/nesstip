@@ -11,7 +11,9 @@ import {
   Star
 } from 'lucide-react';
 import { LandingView } from './components/LandingView';
+import { LoadingScreen } from './components/LoadingScreen';
 import { LobbyFeed } from './components/LobbyFeed';
+import { readCachedLoadingSettings } from './data/loadingThemes';
 import { Navbar } from './components/Navbar';
 import { ToastBanner } from './components/ToastBanner';
 import { VerificationBadges } from './components/VerificationBadges';
@@ -70,6 +72,7 @@ import {
   deleteAnnouncement,
   fetchFavoriteDriverIds,
   fetchInitialData,
+  fetchLoadingSettings,
   fetchSavedPlaces,
   formatCooldownMmSs,
   getCancelCooldownUntilMs,
@@ -96,6 +99,7 @@ import { showLocalNotification } from './lib/push';
 export function App() {
   const [authReady, setAuthReady] = useState(false);
   const [minLoadDone, setMinLoadDone] = useState(false);
+  const [loadingSettings, setLoadingSettings] = useState(() => readCachedLoadingSettings());
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginErr, setLoginErr] = useState('');
   const [googleEnabled, setGoogleEnabled] = useState(true);
@@ -254,8 +258,38 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => setMinLoadDone(true), 300);
-    return () => clearTimeout(timer);
+    const initialDur = Math.max(300, Math.min(5000, Number(readCachedLoadingSettings().duration_ms) || 1600));
+    const timer = setTimeout(() => setMinLoadDone(true), initialDur);
+    let active = true;
+    fetchLoadingSettings().then((remote) => {
+      if (active && remote) setLoadingSettings(remote);
+    });
+    if (!isSupabaseConfigured || !supabase) {
+      return () => {
+        active = false;
+        clearTimeout(timer);
+      };
+    }
+    const ch = supabase
+      .channel('nesstip-loading-settings')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'app_settings' },
+        (payload) => {
+          const k = payload?.new?.key;
+          if (k && k.startsWith('loading_')) {
+            fetchLoadingSettings().then((remote) => {
+              if (active && remote) setLoadingSettings(remote);
+            });
+          }
+        }
+      )
+      .subscribe();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      supabase.removeChannel(ch);
+    };
   }, []);
 
   useEffect(() => {
@@ -1195,63 +1229,7 @@ export function App() {
   }
 
   if (!authReady || !minLoadDone) {
-    return (
-      <div
-        className="bg-grid-subtle relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f5f7fa] px-6"
-        role="status"
-        aria-label="Memuat Nesstip"
-      >
-        <div
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(247,202,20,0.14),transparent_52%),radial-gradient(circle_at_50%_58%,rgba(10,53,102,0.08),transparent_58%)]"
-          aria-hidden="true"
-        />
-
-        <div className="relative z-10 flex flex-col items-center text-center">
-          {/* Emblem centerpiece with dual GPU-only pulse rings */}
-          <div className="relative flex h-20 w-20 items-center justify-center">
-            <span className="radar-ring radar-ring-navy rounded-[1.35rem]" aria-hidden="true" />
-            <span className="radar-ring radar-ring-delay rounded-[1.35rem]" aria-hidden="true" />
-            <div className="anim-splash-emblem relative z-10 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#0a3566] shadow-[0_14px_32px_-12px_rgba(10,53,102,0.55)] ring-1 ring-white/15">
-              <img
-                src="/logo-unnes-emblem.png"
-                alt="Logo Nesstip UNNES"
-                className="h-10 w-10 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.2)]"
-              />
-            </div>
-          </div>
-
-          {/* Wordmark lockup */}
-          <div className="anim-splash-word mt-5 flex flex-col items-center">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[22px] font-extrabold tracking-[-0.035em] text-[#022638]">
-                Nesstip
-              </span>
-              <span className="rounded-md bg-[#f7ca14] px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-[#022638]">
-                UNNES
-              </span>
-            </div>
-            <p className="mt-1 text-[11px] font-semibold text-slate-500">
-              Anjem &amp; Jastip Kampus Sekaran
-            </p>
-          </div>
-
-          {/* Route A -> B animated sweep track */}
-          <div className="anim-splash-word mt-6 flex w-44 items-center gap-2" aria-hidden="true">
-            <span className="splash-dot-a flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#0a3566] text-[8px] font-extrabold text-[#f7ca14] shadow-sm">
-              A
-            </span>
-            <span className="splash-route-bar h-1.5 flex-1 rounded-full bg-[#0a3566]/12" />
-            <span className="splash-dot-b flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#f7ca14] text-[8px] font-extrabold text-[#022638] shadow-sm ring-1 ring-[#0a3566]/15">
-              B
-            </span>
-          </div>
-
-          <span className="anim-splash-word mt-3 text-[11px] font-bold tracking-wide text-slate-400">
-            Menyiapkan layanan...
-          </span>
-        </div>
-      </div>
-    );
+    return <LoadingScreen settings={loadingSettings} />;
   }
 
   if (!profile) {
@@ -1751,6 +1729,8 @@ export function App() {
             onCreateAnnouncement={handleCreateAnnouncement}
             onToggleAnnouncement={handleToggleAnnouncement}
             onDeleteAnnouncement={handleDeleteAnnouncement}
+            loadingSettings={loadingSettings}
+            onLoadingSettingsChange={setLoadingSettings}
             onToast={showToast}
           />
         )}

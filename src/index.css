@@ -449,15 +449,19 @@
   }
 }
 
-.radar-ring {
-  position: absolute;
-  inset: 0;
-  border-radius: 1rem;
-  border: 2px solid #f7ca14;
-  opacity: 0;
-  pointer-events: none;
-  will-change: transform, opacity;
-  animation: radarExpand 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+@layer components {
+  .radar-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 1rem;
+    border-width: 2px;
+    border-style: solid;
+    border-color: #f7ca14;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+    animation: radarExpand 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
 }
 
 .radar-ring-delay {
@@ -484,11 +488,11 @@
   animation: searchShimmer 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-/* Branded Nesstip boot splash & lazy route loader (GPU-only) */
+/* Branded Nesstip boot splash & lazy route loader (GPU-only, visible from frame 0) */
 @keyframes splashEmblemIn {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.88);
+    opacity: 0.92;
+    transform: translate3d(0, 6px, 0) scale(0.93);
   }
   100% {
     opacity: 1;
@@ -498,8 +502,8 @@
 
 @keyframes splashWordIn {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 8px, 0);
+    opacity: 0.9;
+    transform: translate3d(0, 5px, 0);
   }
   100% {
     opacity: 1;
@@ -574,6 +578,32 @@
 
 .radar-ring-navy {
   border-color: rgba(10, 53, 102, 0.24);
+}
+
+.splash-bg-blueprint {
+  background-image:
+    linear-gradient(rgba(12, 42, 77, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(12, 42, 77, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+@keyframes splashOrbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.splash-orbit-ring {
+  will-change: transform;
+  animation: splashOrbit 3.6s linear infinite;
+}
+
+.splash-route-sweep-bar {
+  will-change: transform;
+  animation: splashRouteSweep 1.35s cubic-bezier(0.45, 0, 0.25, 1) infinite;
 }
 
 /* Toast transition & countdown bar */
@@ -750,8 +780,10 @@
   .anim-splash-emblem,
   .anim-splash-word,
   .splash-route-bar::after,
+  .splash-route-sweep-bar,
   .splash-dot-a,
-  .splash-dot-b {
+  .splash-dot-b,
+  .splash-orbit-ring {
     animation: none !important;
   }
   .stepper-fill,

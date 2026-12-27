@@ -25,6 +25,7 @@ import {
   Shield,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Star,
   Trash2,
   Users,
@@ -54,6 +55,7 @@ import {
 } from '../lib/nesstipApi';
 import { supabase } from '../lib/supabase';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
+import { AdminLoadingTab } from './AdminLoadingTab';
 import { formatMenfessForWa } from './MenfessPanel';
 import { VerificationBadges } from './VerificationBadges';
 import { WhatsAppIcon } from './WhatsAppIcon';
@@ -73,6 +75,8 @@ export function AdminPanel({
   onCreateAnnouncement,
   onToggleAnnouncement,
   onDeleteAnnouncement,
+  loadingSettings,
+  onLoadingSettingsChange,
   onToast
 }) {
   const [tab, setTab] = useState('drivers');
@@ -345,6 +349,7 @@ export function AdminPanel({
     { id: 'reports', label: 'Laporan', icon: Flag, badge: openReportsCount },
     { id: 'info', label: 'Event & Info', icon: CalendarDays },
     { id: 'menfess', label: 'Menfess & Bot WA', icon: MessageSquareHeart },
+    { id: 'loading', label: 'Loading', icon: Sparkles },
     { id: 'security', label: 'Keamanan', icon: Lock }
   ];
 
@@ -1987,6 +1992,15 @@ export function AdminPanel({
             )}
           </div>
         </div>
+      )}
+
+      {/* GLOBAL LOADING SCREEN & 10 THEMES TAB */}
+      {tab === 'loading' && (
+        <AdminLoadingTab
+          loadingSettings={loadingSettings}
+          onLoadingSettingsChange={onLoadingSettingsChange}
+          onToast={onToast}
+        />
       )}
 
       {/* SECURITY AUDIT TAB */}
