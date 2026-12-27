@@ -606,6 +606,152 @@
   animation: splashRouteSweep 1.35s cubic-bezier(0.45, 0, 0.25, 1) infinite;
 }
 
+/* Distinct per-theme GPU-only loader animations */
+@keyframes bikeLaneRide {
+  0% {
+    transform: translate3d(-12px, 0, 0);
+    opacity: 0.4;
+  }
+  15%, 82% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(132px, 0, 0);
+    opacity: 0.25;
+  }
+}
+
+@keyframes bikeLaneRideCompact {
+  0% {
+    transform: translate3d(-10px, 0, 0);
+    opacity: 0.4;
+  }
+  15%, 82% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(96px, 0, 0);
+    opacity: 0.25;
+  }
+}
+
+@keyframes waveDotBounce {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.88);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(0, -7px, 0) scale(1.12);
+    opacity: 1;
+  }
+}
+
+@keyframes brutalBlockPop {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.35;
+  }
+  30%, 55% {
+    transform: translate3d(0, -5px, 0) scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes ledPulse {
+  0%, 100% {
+    opacity: 0.2;
+    transform: scaleY(0.75);
+  }
+  40%, 60% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes arcSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes starTwinkle {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes horizonGlow {
+  0%, 100% {
+    transform: translate3d(-50%, 0, 0) scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(-50%, -4px, 0) scale(1.04);
+    opacity: 1;
+  }
+}
+
+@keyframes ticketBob {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-1.5deg);
+  }
+  50% {
+    transform: translate3d(0, -4px, 0) rotate(0.5deg);
+  }
+}
+
+.anim-bike-lane {
+  will-change: transform, opacity;
+  animation: bikeLaneRide 1.7s cubic-bezier(0.42, 0, 0.25, 1) infinite;
+}
+
+.anim-bike-lane-compact {
+  animation-name: bikeLaneRideCompact;
+}
+
+.anim-wave-dot {
+  will-change: transform, opacity;
+  animation: waveDotBounce 1.15s ease-in-out infinite;
+}
+
+.anim-brutal-block {
+  will-change: transform, opacity;
+  animation: brutalBlockPop 1.05s steps(2, end) infinite;
+}
+
+.anim-led-block {
+  will-change: transform, opacity;
+  animation: ledPulse 1.3s ease-in-out infinite;
+}
+
+.anim-arc-spin {
+  will-change: transform;
+  animation: arcSpin 1.15s linear infinite;
+}
+
+.anim-star-twinkle {
+  will-change: transform, opacity;
+  animation: starTwinkle 2.2s ease-in-out infinite;
+}
+
+.anim-horizon-glow {
+  will-change: transform, opacity;
+  animation: horizonGlow 3s ease-in-out infinite;
+}
+
+.anim-ticket-bob {
+  will-change: transform;
+  animation: ticketBob 2.6s ease-in-out infinite;
+}
+
 /* Toast transition & countdown bar */
 @keyframes toastIn {
   from {
@@ -783,7 +929,15 @@
   .splash-route-sweep-bar,
   .splash-dot-a,
   .splash-dot-b,
-  .splash-orbit-ring {
+  .splash-orbit-ring,
+  .anim-bike-lane,
+  .anim-wave-dot,
+  .anim-brutal-block,
+  .anim-led-block,
+  .anim-arc-spin,
+  .anim-star-twinkle,
+  .anim-horizon-glow,
+  .anim-ticket-bob {
     animation: none !important;
   }
   .stepper-fill,

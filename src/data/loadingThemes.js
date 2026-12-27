@@ -60,7 +60,7 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-sky-400 text-[#022638]',
     trackClass: 'bg-white/15',
     sweepStyle: 'linear-gradient(90deg, transparent, #f7ca14 45%, #38bdf8 82%, transparent)',
-    variant: 'radar'
+    variant: 'dock'
   },
   {
     id: 'minimal-editorial',
@@ -82,7 +82,7 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-white text-slate-900 ring-1 ring-slate-300',
     trackClass: 'bg-slate-200',
     sweepStyle: 'linear-gradient(90deg, transparent, #0f172a 50%, transparent)',
-    variant: 'calm'
+    variant: 'editorial'
   },
   {
     id: 'gacoan-warm',
@@ -104,7 +104,7 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-[#f59e0b] text-[#451a03]',
     trackClass: 'bg-amber-200/80',
     sweepStyle: 'linear-gradient(90deg, transparent, #b45309 35%, #f59e0b 75%, transparent)',
-    variant: 'radar'
+    variant: 'ticket'
   },
   {
     id: 'emerald-speed',
@@ -126,7 +126,7 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-emerald-400 text-[#022c22]',
     trackClass: 'bg-emerald-200/80',
     sweepStyle: 'linear-gradient(90deg, transparent, #065f46 38%, #10b981 78%, transparent)',
-    variant: 'radar'
+    variant: 'bike'
   },
   {
     id: 'blueprint-tech',
@@ -148,7 +148,7 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-[#0284c7] text-white',
     trackClass: 'bg-[#0c2a4d]/15',
     sweepStyle: 'linear-gradient(90deg, transparent, #0284c7 45%, #0c2a4d 85%, transparent)',
-    variant: 'square'
+    variant: 'cad'
   },
   {
     id: 'sunset-banaran',
@@ -170,7 +170,7 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-amber-400 text-[#4c0519]',
     trackClass: 'bg-rose-200/75',
     sweepStyle: 'linear-gradient(90deg, transparent, #e11d48 40%, #fbbf24 80%, transparent)',
-    variant: 'orbit'
+    variant: 'horizon'
   },
   {
     id: 'neo-brutal',
@@ -191,7 +191,7 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-[#f7ca14] text-[#022638] border border-[#022638]',
     trackClass: 'bg-white border border-[#022638]',
     sweepStyle: 'linear-gradient(90deg, #022638 0%, #022638 70%, #f7ca14 100%)',
-    variant: 'square'
+    variant: 'poster'
   },
   {
     id: 'aurora-glass',
@@ -213,7 +213,7 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-teal-500 text-white',
     trackClass: 'bg-indigo-100/90',
     sweepStyle: 'linear-gradient(90deg, transparent, #4f46e5 40%, #14b8a6 82%, transparent)',
-    variant: 'orbit'
+    variant: 'glass'
   },
   {
     id: 'monochrome-ink',
@@ -235,7 +235,7 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-zinc-300 text-zinc-900',
     trackClass: 'bg-zinc-200',
     sweepStyle: 'linear-gradient(90deg, transparent, #18181b 45%, #71717a 80%, transparent)',
-    variant: 'calm'
+    variant: 'swiss'
   }
 ];
 
