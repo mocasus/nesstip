@@ -30,6 +30,7 @@ import {
   X,
   XCircle
 } from 'lucide-react';
+import { getInlineSearchTheme } from '../data/loadingThemes';
 import {
   buildCsWaUrl,
   buildWaUrl,
@@ -69,7 +70,6 @@ import { supabase } from '../lib/supabase';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { GeoHelpNotice } from './GeoHelpNotice';
 import { LdrsLoader } from './LoadingScreen';
-import { MOTION_GRID_RIPPLE_3X3, MotionGrid, MotionGridCells } from './MotionGrid';
 import { SlidingSegmented } from './SlidingSegmented';
 import { UnnesMapPicker } from './UnnesMapPicker';
 import { VerificationBadges } from './VerificationBadges';
@@ -1457,10 +1457,10 @@ export function OrderDetailModal({
             </div>
           )}
 
-          {/* Customer Waiting Card synced with AdminPanel global LDRS loader + live elapsed + auto-reminder */}
+          {/* Customer Waiting Card — harmoniously adapted to global theme inside OrderDetailModal */}
           {isCustomer && order.status === 'open' && (() => {
             const activeThemeId = loadingSettings?.theme || 'unnes-classic';
-            const isDarkLoader = activeThemeId === 'midnight-campus';
+            const st = getInlineSearchTheme(activeThemeId);
             const createdMs = order.created_at ? new Date(order.created_at).getTime() : 0;
             const elapsedSec = createdMs && !Number.isNaN(createdMs) ? Math.max(0, Math.floor((searchNowMs - createdMs) / 1000)) : 0;
             const elMin = Math.floor(elapsedSec / 60);
@@ -1479,26 +1479,15 @@ export function OrderDetailModal({
                 ? 'Ordermu masih terbuka di papan driver. Halaman otomatis berubah begitu ada yang menerima.'
                 : 'Menghubungi driver online di sekitar kampus. Halaman otomatis berubah saat ada yang mengambil.';
             return (
-              <div className="relative overflow-hidden rounded-2xl border border-[#0a3566]/18 bg-[linear-gradient(135deg,#ffffff_0%,#f4f8fc_100%)] p-4 shadow-sm">
+              <div className={`relative overflow-hidden rounded-2xl border p-4 shadow-sm ${st.cardClass}`}>
                 <div className="flex items-center gap-3.5">
                   <div
-                    className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl shadow-sm ${
-                      isDarkLoader
-                        ? 'bg-[#041a33] ring-1 ring-[#f7ca14]/35'
-                        : 'border border-slate-200/80 bg-white'
-                    }`}
+                    className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border ${st.boxClass}`}
                   >
                     <LdrsLoader
                       themeId={activeThemeId}
-                      size={
-                        activeThemeId === 'emerald-speed'
-                          ? 40
-                          : activeThemeId === 'sunset-banaran'
-                            ? 36
-                            : activeThemeId === 'neo-brutal'
-                              ? 22
-                              : 28
-                      }
+                      size={st.loaderSize}
+                      color={st.loaderColor}
                     />
                     <span
                       className="absolute -right-0.5 -top-0.5 z-20 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white shadow-sm"
@@ -1509,34 +1498,29 @@ export function OrderDetailModal({
                   </div>
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="truncate text-sm font-extrabold text-[#022638]">{titleText}</div>
-                      <span className="num inline-flex shrink-0 items-center gap-1 rounded-full bg-[#0a3566] px-2 py-0.5 text-[10px] font-extrabold text-[#f7ca14]">
+                      <div className={`truncate text-sm font-extrabold ${st.titleClass}`}>{titleText}</div>
+                      <span className={`num inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${st.timerClass}`}>
                         {elapsedStr}
                       </span>
                     </div>
-                    <p className="text-xs leading-relaxed text-slate-600">{descText}</p>
+                    <p className={`text-xs leading-relaxed ${st.descClass || 'text-slate-600'}`}>{descText}</p>
                   </div>
                 </div>
 
-                {/* Indeterminate GPU-only shimmer progress track */}
-                <div className="search-shimmer-bar mt-3 h-1 w-full rounded-full bg-[#0a3566]/10" aria-hidden="true" />
+                {/* Theme-matched GPU-only shimmer progress track */}
+                <div className={`relative mt-3 h-1 w-full overflow-hidden rounded-full ${st.trackClass}`} aria-hidden="true">
+                  <span
+                    className="splash-route-sweep-bar absolute inset-y-0 left-0 w-2/5 rounded-full"
+                    style={{ background: st.sweepStyle }}
+                  />
+                </div>
 
-                <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-[11px] leading-relaxed text-[#6b5000]">
-                  <MotionGrid
-                    gridSize={[3, 3]}
-                    frames={MOTION_GRID_RIPPLE_3X3}
-                    duration={200}
-                    className="mt-0.5 shrink-0 gap-0.5"
-                    aria-hidden="true"
-                  >
-                    <MotionGridCells
-                      className="size-1 rounded-full bg-amber-300/60"
-                      activeClassName="bg-[#0a3566]"
-                    />
-                  </MotionGrid>
-                  <span>
-                    <strong className="text-[#022638]">Pengingat pemesan:</strong> pastikan WhatsApp aktif. Tab <strong>Bayar</strong> &amp; <strong>Chat</strong> otomatis terbuka setelah driver menerima order.
-                  </span>
+                <div
+                  className={`mt-2.5 rounded-xl border px-3 py-2 text-[11px] leading-relaxed ${
+                    st.reminderClass || 'border-amber-200 bg-[#fffdf2] text-[#6b5000]'
+                  }`}
+                >
+                  <strong className={st.reminderStrongClass || 'text-[#022638]'}>Pengingat pemesan:</strong> pastikan WhatsApp aktif. Tab <strong>Bayar</strong> &amp; <strong>Chat</strong> otomatis terbuka setelah driver menerima order.
                 </div>
               </div>
             );

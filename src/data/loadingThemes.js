@@ -245,6 +245,122 @@ export function getLoadingTheme(themeId) {
   return LOADING_THEMES.find((t) => t.id === themeId) || LOADING_THEMES[0];
 }
 
+/**
+ * Palette & sizing overrides tailored for inline light cards (e.g. OrderDetailModal
+ * "Mencari driver", LazyFallback, MenfessPanel) so the chosen global LDRS loader
+ * integrates harmoniously instead of looking pasted on raw.
+ */
+export const INLINE_SEARCH_THEME_STYLES = {
+  'unnes-classic': {
+    cardClass: 'border-[#0a3566]/18 bg-[linear-gradient(135deg,#ffffff_0%,#f4f8fc_100%)]',
+    boxClass: 'border-[#0a3566]/15 bg-[#eef3f8]',
+    loaderColor: '#0a3566',
+    titleClass: 'text-[#022638]',
+    timerClass: 'bg-[#0a3566] text-[#f7ca14]',
+    trackClass: 'bg-[#0a3566]/12',
+    sweepStyle: 'linear-gradient(90deg, transparent, #0a3566 40%, #f7ca14 78%, transparent)',
+    loaderSize: 26
+  },
+  'midnight-campus': {
+    cardClass: 'border-[#0a3566]/35 bg-[linear-gradient(135deg,#082342_0%,#0a3566_100%)] text-white',
+    boxClass: 'border-[#f7ca14]/30 bg-white/10',
+    loaderColor: '#f7ca14',
+    titleClass: 'text-white',
+    descClass: 'text-sky-100/80',
+    timerClass: 'bg-[#f7ca14] text-[#022638]',
+    trackClass: 'bg-white/15',
+    sweepStyle: 'linear-gradient(90deg, transparent, #f7ca14 48%, #38bdf8 86%, transparent)',
+    reminderClass: 'border-white/15 bg-white/10 text-sky-100/90',
+    reminderStrongClass: 'text-[#f7ca14]',
+    loaderSize: 26,
+    fallbackColor: '#0a3566'
+  },
+  'minimal-editorial': {
+    cardClass: 'border-slate-200 bg-white',
+    boxClass: 'border-slate-200 bg-slate-50',
+    loaderColor: '#0f172a',
+    titleClass: 'text-slate-900',
+    timerClass: 'bg-slate-900 text-white',
+    trackClass: 'bg-slate-200',
+    sweepStyle: 'linear-gradient(90deg, transparent, #0f172a 50%, transparent)',
+    loaderSize: 24
+  },
+  'gacoan-warm': {
+    cardClass: 'border-amber-200/90 bg-[linear-gradient(135deg,#ffffff_0%,#fff8ec_100%)]',
+    boxClass: 'border-amber-200 bg-amber-50',
+    loaderColor: '#b45309',
+    titleClass: 'text-[#451a03]',
+    timerClass: 'bg-[#b45309] text-amber-100',
+    trackClass: 'bg-amber-200/75',
+    sweepStyle: 'linear-gradient(90deg, transparent, #b45309 40%, #f59e0b 80%, transparent)',
+    loaderSize: 26
+  },
+  'emerald-speed': {
+    cardClass: 'border-emerald-200/90 bg-[linear-gradient(135deg,#ffffff_0%,#ecfdf5_100%)]',
+    boxClass: 'border-emerald-200 bg-emerald-50',
+    loaderColor: '#065f46',
+    titleClass: 'text-[#022c22]',
+    timerClass: 'bg-[#065f46] text-emerald-100',
+    trackClass: 'bg-emerald-200/75',
+    sweepStyle: 'linear-gradient(90deg, transparent, #065f46 40%, #10b981 80%, transparent)',
+    loaderSize: 38
+  },
+  'blueprint-tech': {
+    cardClass: 'border-sky-200 bg-[linear-gradient(135deg,#f8fbff_0%,#eaf2fb_100%)]',
+    boxClass: 'border-sky-200 bg-white',
+    loaderColor: '#0284c7',
+    titleClass: 'text-[#0c2a4d]',
+    timerClass: 'bg-[#0c2a4d] text-sky-200',
+    trackClass: 'bg-[#0c2a4d]/12',
+    sweepStyle: 'linear-gradient(90deg, transparent, #0284c7 45%, #0c2a4d 85%, transparent)',
+    loaderSize: 26
+  },
+  'sunset-banaran': {
+    cardClass: 'border-rose-200/80 bg-[linear-gradient(135deg,#fff5f7_0%,#fffbeb_100%)]',
+    boxClass: 'border-rose-200 bg-white/90',
+    loaderColor: '#e11d48',
+    titleClass: 'text-[#4c0519]',
+    timerClass: 'bg-[#9f1239] text-amber-200',
+    trackClass: 'bg-rose-200/70',
+    sweepStyle: 'linear-gradient(90deg, transparent, #e11d48 45%, #f59e0b 82%, transparent)',
+    loaderSize: 34
+  },
+  'neo-brutal': {
+    cardClass: 'border-2 border-[#022638] bg-[#fefce8] shadow-[3px_3px_0_#022638]',
+    boxClass: 'border-2 border-[#022638] bg-[#f7ca14]',
+    loaderColor: '#022638',
+    titleClass: 'text-[#022638]',
+    timerClass: 'bg-[#022638] text-[#f7ca14]',
+    trackClass: 'bg-[#022638]/15',
+    sweepStyle: 'linear-gradient(90deg, #022638, #022638 65%, #f7ca14)',
+    loaderSize: 22
+  },
+  'aurora-glass': {
+    cardClass: 'border-indigo-200/80 bg-[linear-gradient(135deg,#eef2ff_0%,#f0fdfa_100%)]',
+    boxClass: 'border-white bg-white/80',
+    loaderColor: '#4f46e5',
+    titleClass: 'text-slate-900',
+    timerClass: 'bg-indigo-600 text-white',
+    trackClass: 'bg-indigo-200/70',
+    sweepStyle: 'linear-gradient(90deg, transparent, #4f46e5 42%, #14b8a6 84%, transparent)',
+    loaderSize: 26
+  },
+  'monochrome-ink': {
+    cardClass: 'border-zinc-200 bg-[linear-gradient(135deg,#ffffff_0%,#f4f4f5_100%)]',
+    boxClass: 'border-zinc-200 bg-white',
+    loaderColor: '#18181b',
+    titleClass: 'text-zinc-900',
+    timerClass: 'bg-zinc-900 text-zinc-100',
+    trackClass: 'bg-zinc-200',
+    sweepStyle: 'linear-gradient(90deg, transparent, #18181b 50%, transparent)',
+    loaderSize: 24
+  }
+};
+
+export function getInlineSearchTheme(themeId) {
+  return INLINE_SEARCH_THEME_STYLES[themeId] || INLINE_SEARCH_THEME_STYLES['unnes-classic'];
+}
+
 export function normalizeLoadingSettings(raw = {}) {
   const theme = THEME_ID_SET.has(raw?.theme) ? raw.theme : DEFAULT_LOADING_SETTINGS.theme;
   const parsedDur = Number(raw?.duration_ms ?? raw?.loading_duration_ms);

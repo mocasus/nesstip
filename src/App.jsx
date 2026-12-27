@@ -13,7 +13,7 @@ import {
 import { LandingView } from './components/LandingView';
 import { LdrsLoader, LoadingScreen } from './components/LoadingScreen';
 import { LobbyFeed } from './components/LobbyFeed';
-import { readCachedLoadingSettings } from './data/loadingThemes';
+import { getInlineSearchTheme, readCachedLoadingSettings } from './data/loadingThemes';
 import { Navbar } from './components/Navbar';
 import { ToastBanner } from './components/ToastBanner';
 import { VerificationBadges } from './components/VerificationBadges';
@@ -37,6 +37,7 @@ const WaRequiredModal = lazy(() => import('./components/WaRequiredModal').then((
 
 function LazyFallback({ compact = false, themeId }) {
   const resolved = themeId || readCachedLoadingSettings().theme;
+  const st = getInlineSearchTheme(resolved);
   return (
     <div
       className={`flex flex-col items-center justify-center gap-2.5 ${compact ? 'h-[240px]' : 'min-h-[40vh]'}`}
@@ -46,7 +47,7 @@ function LazyFallback({ compact = false, themeId }) {
       <LdrsLoader
         themeId={resolved}
         size={resolved === 'emerald-speed' ? 46 : resolved === 'neo-brutal' ? 24 : 30}
-        color={resolved === 'midnight-campus' ? '#0a3566' : undefined}
+        color={st.fallbackColor || st.loaderColor}
       />
       <span className="text-[11px] font-semibold tracking-wide text-slate-400">Memuat...</span>
     </div>

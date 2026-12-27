@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   X
 } from 'lucide-react';
-import { readCachedLoadingSettings } from '../data/loadingThemes';
+import { getInlineSearchTheme, readCachedLoadingSettings } from '../data/loadingThemes';
 import { fmtDateRelative } from '../data/unnes';
 import { LdrsLoader } from './LoadingScreen';
 import {
@@ -403,16 +403,20 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
       </div>
 
       {/* Live Feed */}
-      {loading ? (
-        <div className="flex flex-col items-center justify-center gap-2.5 py-10">
-          <LdrsLoader
-            themeId={readCachedLoadingSettings().theme}
-            size={30}
-            color={readCachedLoadingSettings().theme === 'midnight-campus' ? '#0a3566' : undefined}
-          />
-          <p className="text-xs font-semibold text-slate-500">Memuat menfess...</p>
-        </div>
-      ) : filtered.length === 0 ? (
+      {loading ? (() => {
+        const t = readCachedLoadingSettings().theme;
+        const st = getInlineSearchTheme(t);
+        return (
+          <div className="flex flex-col items-center justify-center gap-2.5 py-10">
+            <LdrsLoader
+              themeId={t}
+              size={t === 'emerald-speed' ? 42 : t === 'neo-brutal' ? 22 : 28}
+              color={st.fallbackColor || st.loaderColor}
+            />
+            <p className="text-xs font-semibold text-slate-500">Memuat menfess...</p>
+          </div>
+        );
+      })() : filtered.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
           Belum ada menfess di kategori ini. Jadilah yang pertama mengirim secara anonim!
         </div>
