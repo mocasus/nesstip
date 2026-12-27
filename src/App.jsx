@@ -1747,6 +1747,7 @@ export function App() {
             onSavedPlacesChange={setSavedPlaces}
             onUpdateProfile={handleUpdateProfile}
             onOpenQna={() => navigatePath('/qna')}
+            onGoDriver={() => setActiveTab('driver')}
             onToast={showToast}
           />
         )}

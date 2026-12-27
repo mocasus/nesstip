@@ -451,3 +451,34 @@ test('renders dedicated Banned permanently screen & Suspend banner with appeal b
   await suspPage.screenshot({ path: `${outDir}\\suspend-desktop.png` });
   await suspCtx.close();
 });
+
+test('driver onboarding card guides non-drivers cleanly on desktop and mobile', async ({ browser }) => {
+  const outDir = 'C:\\Users\\MyBook Hype AMD\\.gemini\\antigravity-cli\\brain\\f9eb818d-e06f-4f75-b865-bbc04725c14a\\scratch';
+  const db = createMockDb('cust-1');
+  const pageErrors = [];
+
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => pageErrors.push(e.message));
+  await installMockSupabase(page, db);
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('body')).toContainText('Raka', { timeout: 15_000 });
+  await page.getByRole('button', { name: /Daftar driver/i }).click();
+
+  await expect(page.locator('body')).toContainText('Mulai jadi Driver & Jastiper');
+  await expect(page.locator('body')).toContainText('1/3 siap');
+  await expect(page.locator('body')).toContainText('Tidak wajib pakai email UNNES');
+  await expect(page.getByRole('button', { name: /Lengkapi: Info kendaraan/i })).toBeVisible();
+  await page.screenshot({ path: `${outDir}\\driver-onboard-desktop.png` });
+
+  // Mobile overflow check
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(250);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(2);
+  await page.screenshot({ path: `${outDir}\\driver-onboard-mobile.png` });
+
+  expect(pageErrors).toEqual([]);
+  await ctx.close();
+});

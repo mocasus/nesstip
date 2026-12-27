@@ -801,23 +801,37 @@ export function DriverPanel({
           onClick={toggleGuide}
           className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-extrabold text-[#0a3566] hover:bg-[#f8fafc]"
         >
-          <span className="inline-flex items-center gap-2">
-            <BookOpen className="h-4 w-4 text-[#d4a400]" />
-            Panduan cepat mengambil orderan
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <BookOpen className="h-4 w-4 shrink-0 text-[#d4a400]" />
+            <span>Panduan cepat mengambil orderan</span>
+            {myDone.length === 0 && (
+              <span className="rounded-full bg-[#fff6cf] px-2 py-0.5 text-[10px] font-extrabold text-[#755800]">
+                Driver baru
+              </span>
+            )}
           </span>
-          <ChevronDown className={`h-4 w-4 transition-transform ${guideOpen ? 'rotate-180' : ''}`} />
+          <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${guideOpen ? 'rotate-180' : ''}`} />
         </button>
         {guideOpen && (
           <div className="grid gap-2.5 border-t border-slate-100 bg-[#f8fafc] p-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { n: '1', title: 'Set Online & Suara', desc: 'Aktifkan Online agar muncul di beranda & terima notif order masuk.' },
-              { n: '2', title: 'Cek Rute & Detail', desc: 'Lihat titik A → B, jarak, dan catatan sebelum mengambil.' },
-              { n: '3', title: 'Tekan Ambil', desc: 'Order langsung terkunci untukmu & tombol WA pemesan terbuka.' },
-              { n: '4', title: 'Antar & Selesai', desc: 'Geser Otw → Jalan → Selesai. Jastip: isi total belanja akhir di tab Bayar.' }
+              { n: '1', title: 'Set Online & Suara', desc: 'Aktifkan Online agar muncul di beranda & terima notif order masuk.', ok: isOnline && soundEnabled },
+              { n: '2', title: 'Cek Rute & Detail', desc: 'Lihat titik A → B, jarak, rating pemesan, dan catatan sebelum mengambil.', ok: false },
+              { n: '3', title: 'Tekan Ambil', desc: 'Order langsung terkunci untukmu, kode ketemu 4 digit & WA pemesan terbuka.', ok: false },
+              { n: '4', title: 'Antar & Selesai', desc: 'Geser Otw → Jalan → Selesai. Jastip: isi total belanja akhir di tab Bayar.', ok: myDone.length > 0 }
             ].map((step) => (
-              <div key={step.n} className="space-y-1 rounded-xl border border-slate-200/80 bg-white p-3">
-                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#0a3566] text-[10px] font-extrabold text-[#f7ca14]">
-                  {step.n}
+              <div
+                key={step.n}
+                className={`space-y-1 rounded-xl border p-3 ${
+                  step.ok ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200/80 bg-white'
+                }`}
+              >
+                <span
+                  className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-extrabold ${
+                    step.ok ? 'bg-emerald-600 text-white' : 'bg-[#0a3566] text-[#f7ca14]'
+                  }`}
+                >
+                  {step.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : step.n}
                 </span>
                 <div className="font-extrabold text-[#022638]">{step.title}</div>
                 <p className="text-[11px] leading-relaxed text-slate-600">{step.desc}</p>
