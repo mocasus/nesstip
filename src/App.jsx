@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { LandingView } from './components/LandingView';
 import { LobbyFeed } from './components/LobbyFeed';
-import { MOTION_GRID_RIPPLE_3X3, MotionGrid, MotionGridCells } from './components/MotionGrid';
 import { Navbar } from './components/Navbar';
 import { ToastBanner } from './components/ToastBanner';
 import { VerificationBadges } from './components/VerificationBadges';
@@ -36,8 +35,17 @@ const WaRequiredModal = lazy(() => import('./components/WaRequiredModal').then((
 
 function LazyFallback({ compact = false }) {
   return (
-    <div className={`flex items-center justify-center ${compact ? 'h-[240px]' : 'min-h-[40vh]'}`}>
-      <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#0a3566]/20 border-t-[#0a3566]" aria-label="Memuat..." />
+    <div
+      className={`flex flex-col items-center justify-center gap-2.5 ${compact ? 'h-[240px]' : 'min-h-[40vh]'}`}
+      role="status"
+      aria-label="Memuat..."
+    >
+      <div className="flex w-28 items-center gap-1.5" aria-hidden="true">
+        <span className="splash-dot-a h-2 w-2 shrink-0 rounded-full bg-[#0a3566]" />
+        <span className="splash-route-bar h-1 flex-1 rounded-full bg-[#0a3566]/12" />
+        <span className="splash-dot-b h-2 w-2 shrink-0 rounded-full bg-[#f7ca14] ring-1 ring-[#0a3566]/20" />
+      </div>
+      <span className="text-[11px] font-bold tracking-wide text-slate-400">Memuat...</span>
     </div>
   );
 }
@@ -1188,36 +1196,59 @@ export function App() {
 
   if (!authReady || !minLoadDone) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#f8fafc] px-6">
-        <div className="anim-fade flex flex-col items-center gap-4 text-center">
-          <MotionGrid
-            gridSize={[3, 3]}
-            frames={MOTION_GRID_RIPPLE_3X3}
-            duration={210}
-            className="gap-1.5"
-            aria-label="Memuat Nesstip"
-            role="status"
-          >
-            <MotionGridCells
-              className="size-2.5 rounded-full bg-[#0a3566]/15"
-              getCellClassName={({ col, row, active }) => {
-                if (!active) return '';
-                if (col === 1 && row === 1) return 'bg-[#f7ca14]';
-                return 'bg-[#0a3566]';
-              }}
-            />
-          </MotionGrid>
+      <div
+        className="bg-grid-subtle relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f5f7fa] px-6"
+        role="status"
+        aria-label="Memuat Nesstip"
+      >
+        <div
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(247,202,20,0.14),transparent_52%),radial-gradient(circle_at_50%_58%,rgba(10,53,102,0.08),transparent_58%)]"
+          aria-hidden="true"
+        />
 
-          <div className="flex items-center gap-1.5">
-            <img
-              src="/logo-unnes-emblem.png"
-              alt="Logo UNNES"
-              className="h-5 w-5 object-contain"
-            />
-            <span className="text-sm font-extrabold tracking-[-0.025em] text-[#022638]">
-              Nesstip
+        <div className="relative z-10 flex flex-col items-center text-center">
+          {/* Emblem centerpiece with dual GPU-only pulse rings */}
+          <div className="relative flex h-20 w-20 items-center justify-center">
+            <span className="radar-ring radar-ring-navy rounded-[1.35rem]" aria-hidden="true" />
+            <span className="radar-ring radar-ring-delay rounded-[1.35rem]" aria-hidden="true" />
+            <div className="anim-splash-emblem relative z-10 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#0a3566] shadow-[0_14px_32px_-12px_rgba(10,53,102,0.55)] ring-1 ring-white/15">
+              <img
+                src="/logo-unnes-emblem.png"
+                alt="Logo Nesstip UNNES"
+                className="h-10 w-10 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.2)]"
+              />
+            </div>
+          </div>
+
+          {/* Wordmark lockup */}
+          <div className="anim-splash-word mt-5 flex flex-col items-center">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[22px] font-extrabold tracking-[-0.035em] text-[#022638]">
+                Nesstip
+              </span>
+              <span className="rounded-md bg-[#f7ca14] px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-[#022638]">
+                UNNES
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] font-semibold text-slate-500">
+              Anjem &amp; Jastip Kampus Sekaran
+            </p>
+          </div>
+
+          {/* Route A -> B animated sweep track */}
+          <div className="anim-splash-word mt-6 flex w-44 items-center gap-2" aria-hidden="true">
+            <span className="splash-dot-a flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#0a3566] text-[8px] font-extrabold text-[#f7ca14] shadow-sm">
+              A
+            </span>
+            <span className="splash-route-bar h-1.5 flex-1 rounded-full bg-[#0a3566]/12" />
+            <span className="splash-dot-b flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#f7ca14] text-[8px] font-extrabold text-[#022638] shadow-sm ring-1 ring-[#0a3566]/15">
+              B
             </span>
           </div>
+
+          <span className="anim-splash-word mt-3 text-[11px] font-bold tracking-wide text-slate-400">
+            Menyiapkan layanan...
+          </span>
         </div>
       </div>
     );

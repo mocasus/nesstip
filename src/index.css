@@ -484,6 +484,98 @@
   animation: searchShimmer 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+/* Branded Nesstip boot splash & lazy route loader (GPU-only) */
+@keyframes splashEmblemIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes splashWordIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes splashBreath {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -2px, 0) scale(1.035);
+  }
+}
+
+@keyframes splashRouteSweep {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(260%, 0, 0);
+  }
+}
+
+@keyframes splashDotPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.3);
+    opacity: 1;
+  }
+}
+
+.anim-splash-emblem {
+  will-change: transform, opacity;
+  animation:
+    splashEmblemIn 380ms var(--ease-out) both,
+    splashBreath 2.4s ease-in-out 380ms infinite;
+}
+
+.anim-splash-word {
+  will-change: transform, opacity;
+  animation: splashWordIn 420ms var(--ease-out) 90ms both;
+}
+
+.splash-route-bar {
+  position: relative;
+  overflow: hidden;
+}
+
+.splash-route-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(10, 53, 102, 0), #0a3566 35%, #f7ca14 78%, rgba(247, 202, 20, 0));
+  will-change: transform;
+  animation: splashRouteSweep 1.35s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+.splash-dot-a {
+  animation: splashDotPulse 1.35s ease-in-out infinite;
+}
+
+.splash-dot-b {
+  animation: splashDotPulse 1.35s ease-in-out 675ms infinite;
+}
+
+.radar-ring-navy {
+  border-color: rgba(10, 53, 102, 0.24);
+}
+
 /* Toast transition & countdown bar */
 @keyframes toastIn {
   from {
@@ -654,7 +746,12 @@
   .live-dot-pulse::after,
   .radar-ring,
   .anim-driver-glide,
-  .search-shimmer-bar::after {
+  .search-shimmer-bar::after,
+  .anim-splash-emblem,
+  .anim-splash-word,
+  .splash-route-bar::after,
+  .splash-dot-a,
+  .splash-dot-b {
     animation: none !important;
   }
   .stepper-fill,
