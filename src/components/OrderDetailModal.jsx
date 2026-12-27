@@ -21,6 +21,8 @@ import {
   ReceiptText,
   RotateCcw,
   Send,
+  Share2,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Star,
@@ -29,13 +31,18 @@ import {
   XCircle
 } from 'lucide-react';
 import {
+  buildCsWaUrl,
   buildWaUrl,
   estimateEtaMinutes,
   fmtDateRelative,
   fmtRp,
   fmtSchedule,
   fmtTime,
+  getCustomerCancelWaitSec,
   getDriverBadges,
+  getOrderHandshakeCode,
+  MIN_CUSTOMER_CANCEL_LABEL,
+  MIN_CUSTOMER_CANCEL_MS,
   ORDER_STATUS_META,
   PAYMENT_STATUS_META
 } from '../data/unnes';
@@ -137,14 +144,7 @@ export function OrderDetailModal({
   const [geoInfo, setGeoInfo] = useState(null);
   const [showWaTemplates, setShowWaTemplates] = useState(false);
   const [showProofFullscreen, setShowProofFullscreen] = useState(false);
-  const [cancelWaitSec, setCancelWaitSec] = useState(() => {
-    const createdMs = order?.created_at ? new Date(order.created_at).getTime() : 0;
-    if (!createdMs || Number.isNaN(createdMs)) return 0;
-    if (!['open', 'accepted', 'heading', 'in_progress'].includes(order?.status)) return 0;
-    const elapsed = Math.max(0, Date.now() - createdMs);
-    const diff = 75000 - elapsed;
-    return diff > 0 ? Math.min(75, Math.ceil(diff / 1000)) : 0;
-  });
+  const [cancelWaitSec, setCancelWaitSec] = useState(() => getCustomerCancelWaitSec(order));
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState('Order fiktif / troll');
   const [reportDetails, setReportDetails] = useState('');
@@ -226,7 +226,7 @@ export function OrderDetailModal({
     };
   }, [order?.id]);
 
-  // 1m 15s (75s) cooldown before customer can cancel ANY active order (anti-troll)
+  // 5-minute (300s) cooldown before customer can cancel ANY active order (anti-troll)
   useEffect(() => {
     if (
       !order?.id ||
@@ -236,19 +236,13 @@ export function OrderDetailModal({
       setCancelWaitSec(0);
       return undefined;
     }
-    const createdMs = order.created_at ? new Date(order.created_at).getTime() : 0;
-    const calcLeft = () => {
-      if (!createdMs || Number.isNaN(createdMs)) return 0;
-      const elapsed = Math.max(0, Date.now() - createdMs);
-      const diff = 75000 - elapsed;
-      return diff > 0 ? Math.min(75, Math.ceil(diff / 1000)) : 0;
-    };
+    const calcLeft = () => getCustomerCancelWaitSec(order);
     setCancelWaitSec(calcLeft());
     const t = setInterval(() => {
       const left = calcLeft();
       setCancelWaitSec(left);
       if (left <= 0) clearInterval(t);
-    }, 250);
+    }, 500);
     return () => clearInterval(t);
   }, [order?.id, order?.created_at, order?.status, isCustomer]);
 
@@ -1707,6 +1701,24 @@ export function OrderDetailModal({
               </div>
               <span className="num text-lg font-extrabold text-[#0a3566]">{fmtRp(order.total_price)}</span>
             </div>
+
+            {['accepted', 'heading', 'in_progress'].includes(order.status) &&
+              (isCustomer || isAssignedDriver || isAdmin) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#0a3566]/15 bg-[#f7f9fc] px-3 py-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wide text-[#0a3566]">
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                      Kode ketemu {order.service_type === 'jastip' ? '/ serah terima' : '/ jemput'}
+                    </div>
+                    <p className="text-[10px] text-slate-500">
+                      Cocokkan kode ini saat bertemu {isCustomer ? 'driver' : 'pemesan'} agar tidak salah orang.
+                    </p>
+                  </div>
+                  <span className="num shrink-0 rounded-lg bg-[#0a3566] px-2.5 py-1 text-sm font-extrabold tracking-[0.2em] text-[#f7ca14]">
+                    {getOrderHandshakeCode(order.id)}
+                  </span>
+                </div>
+              )}
           </div>
 
           {/* Celebratory Completed Banner with GPU-only Confetti */}
@@ -1896,8 +1908,8 @@ export function OrderDetailModal({
                     disabled={cancelWaitSec > 0}
                     onClick={() => {
                       const createdMs = order.created_at ? new Date(order.created_at).getTime() : 0;
-                      if (createdMs && !Number.isNaN(createdMs) && Math.max(0, Date.now() - createdMs) < 75000) {
-                        onToast?.('Tunggu 1 menit 15 detik setelah order dibuat sebelum membatalkan.', 'warning');
+                      if (createdMs && !Number.isNaN(createdMs) && Math.max(0, Date.now() - createdMs) < MIN_CUSTOMER_CANCEL_MS) {
+                        onToast?.(`Tunggu ${MIN_CUSTOMER_CANCEL_LABEL} setelah order dibuat sebelum membatalkan.`, 'warning');
                         return;
                       }
                       openConfirm({
@@ -1908,8 +1920,8 @@ export function OrderDetailModal({
                         tone: 'rose',
                         run: () => {
                           const ms = order.created_at ? new Date(order.created_at).getTime() : 0;
-                          if (ms && !Number.isNaN(ms) && Math.max(0, Date.now() - ms) < 75000) {
-                            onToast?.('Tunggu 1 menit 15 detik setelah order dibuat sebelum membatalkan.', 'warning');
+                          if (ms && !Number.isNaN(ms) && Math.max(0, Date.now() - ms) < MIN_CUSTOMER_CANCEL_MS) {
+                            onToast?.(`Tunggu ${MIN_CUSTOMER_CANCEL_LABEL} setelah order dibuat sebelum membatalkan.`, 'warning');
                             return Promise.resolve();
                           }
                           return onUpdateOrder(order.id, { status: 'cancelled', cancelled_by: 'customer', cancel_reason: 'Dibatalkan pemesan sebelum diambil driver' }).then(() => onToast?.('Pesanan dibatalkan.', 'warning'));
@@ -1925,7 +1937,7 @@ export function OrderDetailModal({
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
                     <span>
                       {cancelWaitSec > 0
-                        ? <>Pesanan baru bisa dibatalkan setelah <strong>1 menit 15 detik</strong> untuk mencegah pembatalan iseng / salah pencet.</>
+                        ? <>Pesanan baru bisa dibatalkan setelah <strong>{MIN_CUSTOMER_CANCEL_LABEL}</strong> untuk mencegah pembatalan iseng / salah pencet.</>
                         : <><strong>Peringatan:</strong> batalkan hanya jika benar-benar perlu — pembatalan sembarangan dapat tercatat untuk evaluasi admin.</>}
                     </span>
                   </p>
@@ -1940,7 +1952,7 @@ export function OrderDetailModal({
                     disabled={isCustomer && !isAssignedDriver && !isAdmin && cancelWaitSec > 0}
                     onClick={() => {
                       if (isCustomer && !isAssignedDriver && !isAdmin && cancelWaitSec > 0) {
-                        onToast?.('Tunggu 1 menit 15 detik setelah order dibuat sebelum membatalkan.', 'warning');
+                        onToast?.(`Tunggu ${MIN_CUSTOMER_CANCEL_LABEL} setelah order dibuat sebelum membatalkan.`, 'warning');
                         return;
                       }
                       setPriceCancelReason(
@@ -2003,6 +2015,52 @@ export function OrderDetailModal({
                     <Flag className="h-3.5 w-3.5" /> Laporkan {isCustomer ? 'driver' : 'customer'}
                   </button>
                 )}
+                {['accepted', 'heading', 'in_progress'].includes(order.status) &&
+                  (isCustomer || isAssignedDriver) && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const code = getOrderHandshakeCode(order.id);
+                          const plate = driverProfileObj?.vehicle_info ? ` (${driverProfileObj.vehicle_info})` : '';
+                          const text = [
+                            `Info perjalanan Nesstip (${order.service_type === 'jastip' ? 'Jastip' : 'Anjem'})`,
+                            `Kode: ${code}`,
+                            order.driver_name ? `Driver: ${order.driver_name}${plate}` : '',
+                            `A: ${order.pickup_detail}`,
+                            `B: ${order.dropoff_detail}`,
+                            `Status: ${(ORDER_STATUS_META[order.status] || ORDER_STATUS_META.accepted).label}`,
+                            typeof window !== 'undefined' ? window.location.origin : 'https://nesstip.my.id'
+                          ].filter(Boolean).join('\n');
+                          try {
+                            if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+                              await navigator.share({ title: `Perjalanan Nesstip #${code}`, text });
+                              return;
+                            }
+                            await navigator.clipboard?.writeText(text);
+                            onToast?.('Info perjalanan disalin untuk dibagikan.', 'success');
+                          } catch (err) {
+                            if (err?.name !== 'AbortError') {
+                              onToast?.('Gagal membagikan info perjalanan.', 'warning');
+                            }
+                          }
+                        }}
+                        className="anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#0a3566]/20 bg-[#f7f9fc] px-3 text-xs font-bold text-[#0a3566] hover:bg-[#e9eff6]"
+                      >
+                        <Share2 className="h-3.5 w-3.5" /> Bagikan rute
+                      </button>
+                      <a
+                        href={buildCsWaUrl(
+                          `Halo CS Nesstip, butuh bantuan darurat/kendala order ${order.id} (Kode ${getOrderHandshakeCode(order.id)}): ${order.pickup_detail} → ${order.dropoff_detail} | Status: ${(ORDER_STATUS_META[order.status] || ORDER_STATUS_META.accepted).label}`
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-[#fff9db] px-3 text-xs font-bold text-[#755800] hover:bg-[#fff3bf]"
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5 text-amber-700" /> CS / Darurat
+                      </a>
+                    </>
+                  )}
                 {isCustomer && onRepeatOrder && (order.status === 'completed' || order.status === 'cancelled') && (
                   <button
                     type="button"
@@ -2236,8 +2294,8 @@ export function OrderDetailModal({
               if (effectiveCd > 0) return;
               if (isCustomer && !isAssignedDriver && !isAdmin) {
                 const ms = order.created_at ? new Date(order.created_at).getTime() : 0;
-                if (ms && !Number.isNaN(ms) && Math.max(0, Date.now() - ms) < 75000) {
-                  onToast?.('Tunggu 1 menit 15 detik setelah order dibuat sebelum membatalkan.', 'warning');
+                if (ms && !Number.isNaN(ms) && Math.max(0, Date.now() - ms) < MIN_CUSTOMER_CANCEL_MS) {
+                  onToast?.(`Tunggu ${MIN_CUSTOMER_CANCEL_LABEL} setelah order dibuat sebelum membatalkan.`, 'warning');
                   return;
                 }
               }

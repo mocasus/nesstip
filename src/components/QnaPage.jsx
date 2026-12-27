@@ -112,8 +112,8 @@ const FAQ_ITEMS = [
   },
   {
     cat: 'keamanan',
-    q: 'Kenapa saya harus menunggu 1 menit 15 detik sebelum membatalkan order?',
-    a: 'Jeda 1 menit 15 detik mencegah salah pencet dan order iseng yang bisa merugikan driver yang sudah bersiap. Setelah order diambil driver, pembatalan karena harga tak cocok juga disertai sanksi jeda anti-iseng (3 menit untuk pemesan, 5 menit untuk driver).'
+    q: 'Kenapa saya harus menunggu 5 menit sebelum membatalkan order?',
+    a: 'Jeda 5 menit mencegah salah pencet dan order iseng yang bisa merugikan driver yang sudah bersiap atau menuju lokasi. Setelah order diambil driver, pembatalan karena harga tak cocok juga disertai sanksi jeda anti-iseng (3 menit untuk pemesan, 5 menit untuk driver).'
   },
   {
     cat: 'keamanan',

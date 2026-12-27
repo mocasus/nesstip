@@ -25,7 +25,7 @@ import {
   ORDER_STATUS_META,
   playOrderChime
 } from '../data/unnes';
-import { formatCooldownMmSs, isOrderExpired } from '../lib/nesstipApi';
+import { formatCooldownMmSs, isOrderExpired, ORDER_EXPIRE_MS } from '../lib/nesstipApi';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { PushToggleButton } from './PushToggleButton';
 import { WhatsAppIcon } from './WhatsAppIcon';
@@ -482,9 +482,19 @@ export function DriverPanel({
                             const refMs = new Date(o.scheduled_at || o.created_at || 0).getTime();
                             const ageHrs = refMs > 0 ? Math.floor((nowTick - refMs) / 3600_000) : 0;
                             if (ageHrs < 3) return null;
+                            const leftMin = Math.max(0, Math.floor((ORDER_EXPIRE_MS - (nowTick - refMs)) / 60_000));
+                            const leftLabel = leftMin > 0 && leftMin < 240
+                              ? leftMin >= 60 ? ` · sisa ${Math.ceil(leftMin / 60)}j` : ` · sisa ${leftMin}m`
+                              : '';
                             return (
-                              <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
-                                Order lama ({ageHrs >= 24 ? `${Math.floor(ageHrs / 24)}h+` : `${ageHrs}j lalu`})
+                              <span
+                                className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${
+                                  leftMin > 0 && leftMin < 120
+                                    ? 'border-rose-300 bg-rose-50 text-rose-700'
+                                    : 'border-amber-300 bg-amber-50 text-amber-800'
+                                }`}
+                              >
+                                Order lama ({ageHrs >= 24 ? `${Math.floor(ageHrs / 24)}h+` : `${ageHrs}j lalu`}{leftLabel})
                               </span>
                             );
                           })()}

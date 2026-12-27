@@ -74,6 +74,31 @@ export const ANJEM_BASE_FEE = 7000;
 export const JASTIP_BASE_FEE = 6000;
 export const JASTIP_EXTRA_STOP_FEE = 2000;
 export const CS_WA_PHONE = '083191853153';
+export const MIN_CUSTOMER_CANCEL_SEC = 300;
+export const MIN_CUSTOMER_CANCEL_MS = MIN_CUSTOMER_CANCEL_SEC * 1000;
+export const MIN_CUSTOMER_CANCEL_LABEL = '5 menit';
+
+export function getCustomerCancelWaitSec(order, nowMs = Date.now()) {
+  if (!order?.created_at) return 0;
+  if (!['open', 'accepted', 'heading', 'in_progress'].includes(order.status)) return 0;
+  const createdMs = new Date(order.created_at).getTime();
+  if (!createdMs || Number.isNaN(createdMs)) return 0;
+  const elapsed = Math.max(0, nowMs - createdMs);
+  const diff = MIN_CUSTOMER_CANCEL_MS - elapsed;
+  return diff > 0 ? Math.min(MIN_CUSTOMER_CANCEL_SEC, Math.ceil(diff / 1000)) : 0;
+}
+
+export function getOrderHandshakeCode(orderId) {
+  const s = String(orderId || '');
+  if (!s) return '0000';
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const num = 1000 + (Math.abs(h) % 9000);
+  return String(num);
+}
 
 export function buildCsWaUrl(message = 'Halo CS Nesstip, saya butuh bantuan terkait layanan anjem/jastip.') {
   return buildWaUrl(CS_WA_PHONE, message);

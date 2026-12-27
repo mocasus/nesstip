@@ -1169,7 +1169,7 @@ export function CreateOrderModal({
                 </div>
                 <div className="flex items-start gap-2">
                   <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
-                  <span>Pembatalan baru dibuka setelah <strong>1 menit 15 detik</strong> agar tidak merugikan driver.</span>
+                  <span>Pembatalan baru dibuka setelah <strong>5 menit</strong> agar tidak merugikan driver.</span>
                 </div>
               </div>
 

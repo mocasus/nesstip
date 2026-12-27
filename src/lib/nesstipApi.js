@@ -1,4 +1,11 @@
-import { DEFAULT_ZONES, isUnnesEmail, makeArisanSlug, makeId } from '../data/unnes';
+import {
+  DEFAULT_ZONES,
+  isUnnesEmail,
+  makeArisanSlug,
+  makeId,
+  MIN_CUSTOMER_CANCEL_LABEL,
+  MIN_CUSTOMER_CANCEL_MS
+} from '../data/unnes';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').trim().toLowerCase();
@@ -360,7 +367,7 @@ export async function fetchAllOrderMessages(limit = 500) {
 
 export async function createOrder(payload) {
   requireSupabase();
-  // Biarkan PostgreSQL default now() menetapkan created_at agar jam HP tidak bisa memperpendek jeda batal 75 dtk
+  // Biarkan PostgreSQL default now() menetapkan created_at agar jam HP tidak bisa memperpendek jeda batal 5 menit
   const row = {
     id: makeId('ns'),
     ...payload,
@@ -416,9 +423,12 @@ export async function updateOrder(orderId, patch) {
     const createdMs = checkRes?.data?.created_at ? new Date(checkRes.data.created_at).getTime() : 0;
     if (createdMs && !Number.isNaN(createdMs)) {
       const elapsed = Math.max(0, Date.now() - createdMs);
-      if (elapsed < 75_000) {
-        const waitSec = Math.max(1, Math.ceil((75_000 - elapsed) / 1000));
-        throw new Error(`Pesanan baru bisa dibatalkan setelah 1 menit 15 detik (tunggu ${waitSec} detik lagi).`);
+      if (elapsed < MIN_CUSTOMER_CANCEL_MS) {
+        const waitSec = Math.max(1, Math.ceil((MIN_CUSTOMER_CANCEL_MS - elapsed) / 1000));
+        const waitMin = Math.floor(waitSec / 60);
+        const remSec = waitSec % 60;
+        const waitLabel = waitMin > 0 ? `${waitMin}m ${String(remSec).padStart(2, '0')}d` : `${remSec} detik`;
+        throw new Error(`Pesanan baru bisa dibatalkan setelah ${MIN_CUSTOMER_CANCEL_LABEL} (tunggu ${waitLabel} lagi).`);
       }
     }
   }
