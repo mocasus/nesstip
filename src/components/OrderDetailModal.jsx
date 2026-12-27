@@ -159,6 +159,7 @@ export function OrderDetailModal({
   const [celebrate, setCelebrate] = useState(false);
   const [avatarErr, setAvatarErr] = useState(false);
   const [copiedPlate, setCopiedPlate] = useState(false);
+  const [copiedRoute, setCopiedRoute] = useState(false);
   const [qrisPulse, setQrisPulse] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
   const [unreadChat, setUnreadChat] = useState(0);
@@ -1239,6 +1240,18 @@ export function OrderDetailModal({
                         {savingFee ? 'Menyimpan...' : 'Simpan total'}
                       </button>
                     </div>
+                    {(() => {
+                      const nextFee = Math.max(0, parseInt(editFee || '0', 10) || 0);
+                      const nextBdg = order.service_type === 'jastip' ? Math.max(0, parseInt(editBudget || '0', 10) || 0) : 0;
+                      const nextSum = nextFee + nextBdg;
+                      if (nextSum === Number(order.total_price || 0)) return null;
+                      return (
+                        <p className="num text-[11px] font-bold text-[#0a3566]">
+                          Total baru: {fmtRp(nextSum)}
+                          {order.service_type === 'jastip' ? ` (Jasa ${fmtRp(nextFee)} + Belanja ${fmtRp(nextBdg)})` : ''}
+                        </p>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -1586,29 +1599,68 @@ export function OrderDetailModal({
 
           {/* Route Timeline & Price Summary */}
           <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
-            <div className="relative pl-6">
-              <div className="absolute bottom-2 left-[7px] top-2.5 w-px border-l-2 border-dashed border-slate-200" aria-hidden="true" />
-              <div className="relative pb-2.5">
-                <span className="absolute -left-6 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#0a3566] text-[9px] font-extrabold text-[#f7ca14]">
-                  A
-                </span>
-                <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Jemput / Beli</div>
-                <div className="text-xs font-bold text-[#022638]">{order.pickup_detail}</div>
+            <div className="flex items-start justify-between gap-2">
+              <div className="relative min-w-0 flex-1 pl-6">
+                <div className="absolute bottom-2 left-[7px] top-2.5 w-px border-l-2 border-dashed border-slate-200" aria-hidden="true" />
+                <div className="relative pb-2.5">
+                  <span className="absolute -left-6 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#0a3566] text-[9px] font-extrabold text-[#f7ca14]">
+                    A
+                  </span>
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Jemput / Beli</div>
+                  <div className="text-xs font-bold text-[#022638]">{order.pickup_detail}</div>
+                </div>
+                <div className="relative">
+                  <span className="absolute -left-6 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#f7ca14] text-[9px] font-extrabold text-[#022638]">
+                    B
+                  </span>
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Tujuan</div>
+                  <div className="text-xs font-bold text-[#022638]">{order.dropoff_detail}</div>
+                </div>
               </div>
-              <div className="relative">
-                <span className="absolute -left-6 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#f7ca14] text-[9px] font-extrabold text-[#022638]">
-                  B
-                </span>
-                <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Tujuan</div>
-                <div className="text-xs font-bold text-[#022638]">{order.dropoff_detail}</div>
-              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  const text = [
+                    `${order.service_type === 'jastip' ? 'Jastip' : 'Anjem'} Nesstip`,
+                    `A: ${order.pickup_detail}`,
+                    `B: ${order.dropoff_detail}`,
+                    order.item_notes ? `Catatan: ${order.item_notes}` : ''
+                  ].filter(Boolean).join('\n');
+                  try {
+                    await navigator.clipboard?.writeText(text);
+                    setCopiedRoute(true);
+                    onToast?.('Rute disalin ke clipboard.', 'success');
+                    setTimeout(() => setCopiedRoute(false), 1600);
+                  } catch {
+                    onToast?.('Gagal menyalin rute.', 'warning');
+                  }
+                }}
+                className="anim-press inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-[10px] font-bold text-[#0a3566] hover:bg-[#eef3f8]"
+              >
+                {copiedRoute ? <Check className="h-3 w-3 text-emerald-700" /> : <Copy className="h-3 w-3" />}
+                {copiedRoute ? 'Disalin' : 'Salin'}
+              </button>
             </div>
 
-            {order.item_notes && (
-              <div className="rounded-xl bg-[#f5f7fa] px-3 py-2 text-xs text-slate-700">
-                <strong className="text-[#022638]">Catatan:</strong> {order.item_notes}
-              </div>
-            )}
+            {order.item_notes && (() => {
+              const rawNote = String(order.item_notes || '');
+              const extraMatch = rawNote.match(/\(\+(\d+)\s*tempat beli\)/i);
+              const cleanNote = rawNote.replace(/\s*\(\+\d+\s*tempat beli\)\s*/i, '').trim();
+              return (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#f5f7fa] px-3 py-2 text-xs text-slate-700">
+                  {cleanNote && (
+                    <span>
+                      <strong className="text-[#022638]">Catatan:</strong> {cleanNote}
+                    </span>
+                  )}
+                  {extraMatch && (
+                    <span className="rounded-full bg-[#fff6cf] px-2 py-0.5 text-[10px] font-extrabold text-[#755800]">
+                      +{extraMatch[1]} tempat beli
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
               <div className="space-y-1">

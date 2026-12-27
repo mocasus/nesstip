@@ -94,6 +94,24 @@ export function CreateOrderModal({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState('');
 
+  // Escape menutup dialog konfirmasi terlebih dulu, lalu modal utama
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || busy) return;
+      if (confirmOpen) setConfirmOpen(false);
+      else onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, confirmOpen, busy, onClose]);
+
+  const getMinScheduleLocal = () => {
+    const d = new Date(Date.now() + 5 * 60_000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
   useEffect(() => {
     if (!open) return;
     setError('');
@@ -437,6 +455,17 @@ export function CreateOrderModal({
     if (isJastip && !note.trim()) {
       setError('Tulis barang atau makanan yang ingin dititipkan.');
       return;
+    }
+    if (scheduledEnabled) {
+      if (!scheduledAt) {
+        setError('Pilih tanggal & jam penjadwalan, atau matikan Jadwalkan nanti.');
+        return;
+      }
+      const schedMs = new Date(scheduledAt).getTime();
+      if (Number.isNaN(schedMs) || schedMs < Date.now() + 5 * 60_000) {
+        setError('Waktu penjadwalan minimal 5 menit dari sekarang.');
+        return;
+      }
     }
     setError('');
     setConfirmOpen(true);
@@ -988,8 +1017,12 @@ export function CreateOrderModal({
                 {scheduledEnabled && (
                   <input
                     type="datetime-local"
+                    min={getMinScheduleLocal()}
                     value={scheduledAt}
-                    onChange={(e) => setScheduledAt(e.target.value)}
+                    onChange={(e) => {
+                      setScheduledAt(e.target.value);
+                      if (error) setError('');
+                    }}
                     className="h-8 min-w-[175px] flex-1 rounded-full border border-[#0a3566]/30 bg-[#f8fafc] px-3 text-[11px] font-semibold outline-none focus:border-[#0a3566] focus:bg-white"
                   />
                 )}

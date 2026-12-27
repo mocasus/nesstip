@@ -55,6 +55,7 @@ export function DriverPanel({
   onToast
 }) {
   const [filter, setFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('newest'); // 'newest' | 'highest' | 'nearest'
   const [toggling, setToggling] = useState(false);
   const [acceptBusyId, setAcceptBusyId] = useState(null);
   const [confirmTakeOrder, setConfirmTakeOrder] = useState(null);
@@ -67,13 +68,23 @@ export function DriverPanel({
     return () => clearInterval(t);
   }, []);
 
-  const openOrders = orders.filter(
-    (o) =>
-      o.status === 'open' &&
-      !isOrderExpired(o, nowTick) &&
-      o.customer_id !== profile.id &&
-      (filter === 'all' || o.service_type === filter)
-  );
+  const openOrders = orders
+    .filter(
+      (o) =>
+        o.status === 'open' &&
+        !isOrderExpired(o, nowTick) &&
+        o.customer_id !== profile.id &&
+        (filter === 'all' || o.service_type === filter)
+    )
+    .sort((a, b) => {
+      if (sortBy === 'highest') return (Number(b.service_fee) || 0) - (Number(a.service_fee) || 0);
+      if (sortBy === 'nearest') {
+        const da = Number(a.distance_km) > 0 ? Number(a.distance_km) : 9999;
+        const db = Number(b.distance_km) > 0 ? Number(b.distance_km) : 9999;
+        return da - db;
+      }
+      return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+    });
 
   // Purely driven by immutable `taken_at` entries in recentlyTakenOrders (never flickers or resets on later order updates)
   const takenByOthers = recentlyTakenOrders
@@ -357,7 +368,12 @@ export function DriverPanel({
                   </div>
 
                   <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
-                    <span className="font-semibold text-[#0a3566]">Ketuk untuk kelola / chat →</span>
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[#0a3566]">
+                      <span>Ketuk kelola / chat →</span>
+                      <span className={`rounded px-1.5 py-0.5 text-[9px] font-extrabold ${o.payment_method === 'qris' ? 'bg-[#eef3f8] text-[#0a3566]' : 'bg-emerald-50 text-emerald-700'}`}>
+                        {o.payment_method === 'qris' ? 'QRIS' : 'Tunai'}
+                      </span>
+                    </span>
                     <strong className="num text-sm font-extrabold text-[#022638]">{fmtRp(o.total_price)}</strong>
                   </div>
                 </button>
@@ -370,24 +386,45 @@ export function DriverPanel({
       {/* Order Board Section */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-extrabold tracking-tight text-[#022638]">Order board UNNES</h2>
-          <div className="inline-flex rounded-xl border border-slate-200/80 bg-white p-1">
-            {[
-              { id: 'all', label: 'Semua' },
-              { id: 'anjem', label: 'Anjem' },
-              { id: 'jastip', label: 'Jastip' }
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilter(tab.id)}
-                className={`anim-press rounded-lg px-3 py-1 text-xs font-bold transition-colors ${
-                  filter === tab.id ? 'bg-[#0a3566] text-white' : 'text-slate-600 hover:text-[#0a3566]'
-                }`}
+          <h2 className="text-base font-extrabold tracking-tight text-[#022638]">
+            Order board UNNES
+            {openOrders.length > 0 && (
+              <span className="num ml-1.5 inline-flex items-center rounded-full bg-[#0a3566] px-2 py-0.5 text-[10px] font-extrabold text-[#f7ca14]">
+                {openOrders.length}
+              </span>
+            )}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            {openOrders.length > 1 && (
+              <select
+                aria-label="Urutkan order"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="h-8 rounded-xl border border-slate-200/80 bg-white px-2.5 text-xs font-bold text-slate-700 outline-none focus:border-[#0a3566]"
               >
-                {tab.label}
-              </button>
-            ))}
+                <option value="newest">Terbaru</option>
+                <option value="highest">Jasa tertinggi</option>
+                <option value="nearest">Terdekat</option>
+              </select>
+            )}
+            <div className="inline-flex rounded-xl border border-slate-200/80 bg-white p-1">
+              {[
+                { id: 'all', label: 'Semua' },
+                { id: 'anjem', label: 'Anjem' },
+                { id: 'jastip', label: 'Jastip' }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilter(tab.id)}
+                  className={`anim-press rounded-lg px-3 py-1 text-xs font-bold transition-colors ${
+                    filter === tab.id ? 'bg-[#0a3566] text-white' : 'text-slate-600 hover:text-[#0a3566]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -418,6 +455,24 @@ export function DriverPanel({
                             {o.service_type === 'jastip' ? <ShoppingBag className="h-3 w-3" /> : <Bike className="h-3 w-3" />}
                             {o.service_type === 'jastip' ? 'Jastip' : 'Anjem'}
                           </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                              o.payment_method === 'qris'
+                                ? 'bg-[#e9eff6] text-[#0a3566]'
+                                : 'bg-emerald-50 text-emerald-800'
+                            }`}
+                          >
+                            {o.payment_method === 'qris' ? 'QRIS' : 'Tunai'}
+                          </span>
+                          {(() => {
+                            const extraMatch = String(o.item_notes || '').match(/\(\+(\d+)\s*tempat beli\)/i);
+                            if (!extraMatch) return null;
+                            return (
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                                +{extraMatch[1]} tempat
+                              </span>
+                            );
+                          })()}
                           {o.distance_km > 0 && (
                             <span className="num rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
                               {o.distance_km} km · ~{estimateEtaMinutes(o.distance_km, o.service_type)} mnt
