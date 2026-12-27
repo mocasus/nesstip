@@ -21,8 +21,8 @@ export const LOADING_THEMES = [
   {
     id: 'unnes-classic',
     name: 'UNNES Klasik',
-    desc: 'Navy & emas khas kampus dengan grid halus dan radar A→B.',
-    swatches: ['#f5f7fa', '#0a3566', '#f7ca14'],
+    desc: 'Animasi Ring2 modern berwarna navy khas kampus UNNES.',
+    swatches: ['#f8fafc', '#0a3566', '#f7ca14'],
     bgClass: 'bg-[#f5f7fa] bg-grid-subtle',
     overlayStyle:
       'radial-gradient(circle at 50% 42%, rgba(247,202,20,0.16), transparent 52%), radial-gradient(circle at 50% 58%, rgba(10,53,102,0.09), transparent 58%)',
@@ -38,12 +38,12 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-[#f7ca14] text-[#022638] ring-1 ring-[#0a3566]/15',
     trackClass: 'bg-[#0a3566]/12',
     sweepStyle: 'linear-gradient(90deg, rgba(10,53,102,0), #0a3566 35%, #f7ca14 78%, rgba(247,202,20,0))',
-    variant: 'radar'
+    variant: 'Ring2'
   },
   {
     id: 'midnight-campus',
     name: 'Malam Sekaran',
-    desc: 'Nuansa malam kampus biru tua dengan pendar emas elegan.',
+    desc: 'Animasi Quantum orbit emas di latar malam biru tua.',
     swatches: ['#041a33', '#0a3566', '#f7ca14'],
     bgClass: 'bg-[#041a33] bg-grid-hero',
     overlayStyle:
@@ -60,12 +60,12 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-sky-400 text-[#022638]',
     trackClass: 'bg-white/15',
     sweepStyle: 'linear-gradient(90deg, transparent, #f7ca14 45%, #38bdf8 82%, transparent)',
-    variant: 'dock'
+    variant: 'Quantum'
   },
   {
     id: 'minimal-editorial',
     name: 'Minimalis Bersih',
-    desc: 'Putih lapang, tenang, tanpa distraksi berlebih.',
+    desc: 'Animasi LineSpinner presisi di latar putih bersih.',
     swatches: ['#ffffff', '#0f172a', '#cbd5e1'],
     bgClass: 'bg-white',
     overlayStyle:
@@ -82,12 +82,12 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-white text-slate-900 ring-1 ring-slate-300',
     trackClass: 'bg-slate-200',
     sweepStyle: 'linear-gradient(90deg, transparent, #0f172a 50%, transparent)',
-    variant: 'editorial'
+    variant: 'LineSpinner'
   },
   {
     id: 'gacoan-warm',
     name: 'Jastip Hangat',
-    desc: 'Krem-amber hangat terinspirasi momen jastip makanan malam.',
+    desc: 'Animasi Bouncy lembut bernuansa krem & amber hangat.',
     swatches: ['#fffaf0', '#b45309', '#f59e0b'],
     bgClass: 'bg-[#fffaf0]',
     overlayStyle:
@@ -104,12 +104,12 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-[#f59e0b] text-[#451a03]',
     trackClass: 'bg-amber-200/80',
     sweepStyle: 'linear-gradient(90deg, transparent, #b45309 35%, #f59e0b 75%, transparent)',
-    variant: 'ticket'
+    variant: 'Bouncy'
   },
   {
     id: 'emerald-speed',
     name: 'Kilat Hijau',
-    desc: 'Nuansa hijau zamrud energik khas mobilitas ojol cepat.',
+    desc: 'Animasi Zoomies cepat bernuansa hijau zamrud ojol.',
     swatches: ['#ecfdf5', '#065f46', '#10b981'],
     bgClass: 'bg-[#ecfdf5] bg-grid-subtle',
     overlayStyle:
@@ -126,12 +126,12 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-emerald-400 text-[#022c22]',
     trackClass: 'bg-emerald-200/80',
     sweepStyle: 'linear-gradient(90deg, transparent, #065f46 38%, #10b981 78%, transparent)',
-    variant: 'bike'
+    variant: 'Zoomies'
   },
   {
     id: 'blueprint-tech',
     name: 'Blueprint Teknik',
-    desc: 'Grid presisi ala studio teknik FT dengan bingkai geometris.',
+    desc: 'Animasi Grid 3×3 presisi di atas kertas blueprint FT.',
     swatches: ['#eaf2fb', '#0c2a4d', '#0284c7'],
     bgClass: 'bg-[#eaf2fb] splash-bg-blueprint',
     overlayStyle:
@@ -148,12 +148,12 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-[#0284c7] text-white',
     trackClass: 'bg-[#0c2a4d]/15',
     sweepStyle: 'linear-gradient(90deg, transparent, #0284c7 45%, #0c2a4d 85%, transparent)',
-    variant: 'cad'
+    variant: 'Grid'
   },
   {
     id: 'sunset-banaran',
     name: 'Senja Banaran',
-    desc: 'Gradasi koral-keemasan lembut seperti sore pulang kuliah.',
+    desc: 'Animasi Helix mengalir lembut di gradasi senja koral.',
     swatches: ['#fff1f2', '#9f1239', '#fbbf24'],
     bgClass: 'bg-[linear-gradient(155deg,#fff1f2_0%,#fff7ed_55%,#fefce8_100%)]',
     overlayStyle:
@@ -170,12 +170,12 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-amber-400 text-[#4c0519]',
     trackClass: 'bg-rose-200/75',
     sweepStyle: 'linear-gradient(90deg, transparent, #e11d48 40%, #fbbf24 80%, transparent)',
-    variant: 'horizon'
+    variant: 'Helix'
   },
   {
     id: 'neo-brutal',
     name: 'Neo Brutal',
-    desc: 'Kartu tegas dengan bayangan padat & kontras tinggi yang playful.',
+    desc: 'Animasi Hatch geometris tegas dengan kontras tinggi.',
     swatches: ['#fefce8', '#022638', '#f7ca14'],
     bgClass: 'bg-[#fefce8] bg-grid-subtle',
     overlayStyle: 'none',
@@ -191,12 +191,12 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-[#f7ca14] text-[#022638] border border-[#022638]',
     trackClass: 'bg-white border border-[#022638]',
     sweepStyle: 'linear-gradient(90deg, #022638 0%, #022638 70%, #f7ca14 100%)',
-    variant: 'poster'
+    variant: 'Hatch'
   },
   {
     id: 'aurora-glass',
     name: 'Aurora Frost',
-    desc: 'Efek kaca buram lembut di atas latar aurora indigo & mint.',
+    desc: 'Animasi Trefoil fluid di atas gradasi aurora indigo-mint.',
     swatches: ['#eef2ff', '#4f46e5', '#14b8a6'],
     bgClass: 'bg-[linear-gradient(140deg,#eef2ff_0%,#f0fdfa_52%,#f8fafc_100%)]',
     overlayStyle:
@@ -213,12 +213,12 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-teal-500 text-white',
     trackClass: 'bg-indigo-100/90',
     sweepStyle: 'linear-gradient(90deg, transparent, #4f46e5 40%, #14b8a6 82%, transparent)',
-    variant: 'glass'
+    variant: 'Trefoil'
   },
   {
     id: 'monochrome-ink',
     name: 'Monokrom Tinta',
-    desc: 'Hitam arang & perak editorial untuk kesan modern klasik.',
+    desc: 'Animasi Waveform monokrom tenang dan modern.',
     swatches: ['#fafafa', '#18181b', '#71717a'],
     bgClass: 'bg-[#fafafa]',
     overlayStyle:
@@ -235,7 +235,7 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-zinc-300 text-zinc-900',
     trackClass: 'bg-zinc-200',
     sweepStyle: 'linear-gradient(90deg, transparent, #18181b 45%, #71717a 80%, transparent)',
-    variant: 'swiss'
+    variant: 'Waveform'
   }
 ];
 

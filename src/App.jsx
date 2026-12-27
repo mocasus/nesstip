@@ -11,7 +11,7 @@ import {
   Star
 } from 'lucide-react';
 import { LandingView } from './components/LandingView';
-import { LoadingScreen } from './components/LoadingScreen';
+import { LdrsLoader, LoadingScreen } from './components/LoadingScreen';
 import { LobbyFeed } from './components/LobbyFeed';
 import { readCachedLoadingSettings } from './data/loadingThemes';
 import { Navbar } from './components/Navbar';
@@ -42,12 +42,8 @@ function LazyFallback({ compact = false }) {
       role="status"
       aria-label="Memuat..."
     >
-      <div className="flex w-28 items-center gap-1.5" aria-hidden="true">
-        <span className="splash-dot-a h-2 w-2 shrink-0 rounded-full bg-[#0a3566]" />
-        <span className="splash-route-bar h-1 flex-1 rounded-full bg-[#0a3566]/12" />
-        <span className="splash-dot-b h-2 w-2 shrink-0 rounded-full bg-[#f7ca14] ring-1 ring-[#0a3566]/20" />
-      </div>
-      <span className="text-[11px] font-bold tracking-wide text-slate-400">Memuat...</span>
+      <LdrsLoader themeId="unnes-classic" size={30} color="#0a3566" />
+      <span className="text-[11px] font-semibold tracking-wide text-slate-400">Memuat...</span>
     </div>
   );
 }

@@ -8,7 +8,7 @@ import {
   normalizeLoadingSettings
 } from '../data/loadingThemes';
 import { saveLoadingSettings } from '../lib/nesstipApi';
-import { LoadingScreen } from './LoadingScreen';
+import { LoadingScreen, LdrsLoader } from './LoadingScreen';
 
 export function AdminLoadingTab({
   loadingSettings = DEFAULT_LOADING_SETTINGS,
@@ -166,7 +166,7 @@ export function AdminLoadingTab({
               onChange={(e) => setDraft((prev) => ({ ...prev, show_route: e.target.checked }))}
               className="h-4 w-4 rounded border-slate-300 accent-[#0a3566]"
             />
-            Tampilkan jalur animasi A → B
+            Tampilkan teks status di bawah loader
           </label>
 
           <div className="flex items-center gap-2">
@@ -240,17 +240,30 @@ export function AdminLoadingTab({
                 </div>
 
                 <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <div className="flex items-center -space-x-1">
-                    {t.swatches.map((hex, sIdx) => (
-                      <span
-                        key={`${t.id}-${sIdx}`}
-                        className="h-5 w-5 rounded-full border-2 border-white shadow-xs"
-                        style={{ backgroundColor: hex }}
-                        aria-hidden="true"
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="flex h-9 w-12 items-center justify-center rounded-xl border border-slate-200/80"
+                      style={{ backgroundColor: t.swatches[0] }}
+                      aria-hidden="true"
+                    >
+                      <LdrsLoader
+                        themeId={t.id}
+                        size={t.id === 'emerald-speed' ? 32 : t.id === 'neo-brutal' ? 16 : 22}
+                        color={t.id === 'midnight-campus' ? t.swatches[2] : undefined}
                       />
-                    ))}
+                    </span>
+                    <div className="flex items-center -space-x-1">
+                      {t.swatches.map((hex, sIdx) => (
+                        <span
+                          key={`${t.id}-${sIdx}`}
+                          className="h-4 w-4 rounded-full border-2 border-white shadow-xs"
+                          style={{ backgroundColor: hex }}
+                          aria-hidden="true"
+                        />
+                      ))}
+                    </div>
                   </div>
-                  <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-slate-500">
+                  <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-slate-600">
                     {t.variant}
                   </span>
                 </div>
