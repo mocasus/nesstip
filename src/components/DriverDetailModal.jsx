@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Bike, Check, Clock, Copy, Heart, ShoppingBag, Star, X } from 'lucide-react';
 import { fmtDateRelative, formatDisplayName } from '../data/unnes';
+import { fetchDriverPublicReviews } from '../lib/nesstipApi';
 import { VerificationBadges } from './VerificationBadges';
 
 export function DriverDetailModal({
@@ -12,6 +13,27 @@ export function DriverDetailModal({
   onClose
 }) {
   const [copiedPlate, setCopiedPlate] = useState(false);
+  const [publicReviews, setPublicReviews] = useState([]);
+  const [loadingReviews, setLoadingReviews] = useState(false);
+
+  useEffect(() => {
+    if (!driver?.id) {
+      setPublicReviews([]);
+      return undefined;
+    }
+    let active = true;
+    setLoadingReviews(true);
+    fetchDriverPublicReviews(driver.id, 20)
+      .then((rows) => {
+        if (active) setPublicReviews(rows);
+      })
+      .finally(() => {
+        if (active) setLoadingReviews(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [driver?.id]);
 
   useEffect(() => {
     if (!driver) return undefined;
@@ -22,15 +44,39 @@ export function DriverDetailModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [driver, onClose]);
 
+  const reviews = useMemo(() => {
+    if (!driver) return [];
+    const byId = new Map();
+    for (const r of publicReviews) {
+      byId.set(String(r.id), r);
+    }
+    for (const o of orders) {
+      if (o.driver_id === driver.id && o.rating != null && !byId.has(String(o.id))) {
+        byId.set(String(o.id), {
+          id: String(o.id),
+          customer_name: o.customer_name || 'Mahasiswa',
+          rating: Number(o.rating || 0),
+          review: o.review || '',
+          service_type: o.service_type || 'anjem',
+          created_at: o.updated_at || o.created_at,
+          updated_at: o.updated_at || o.created_at
+        });
+      }
+    }
+    return [...byId.values()].sort(
+      (a, b) => new Date(b.updated_at || b.created_at || 0).getTime() - new Date(a.updated_at || a.created_at || 0).getTime()
+    );
+  }, [driver, orders, publicReviews]);
+
   if (!driver) return null;
 
-  const reviews = orders
-    .filter((o) => o.driver_id === driver.id && o.rating != null)
-    .sort((a, b) => new Date(b.updated_at || b.created_at || 0).getTime() - new Date(a.updated_at || a.created_at || 0).getTime());
-
-  const doneCount = Number(driver.completed_count ?? orders.filter((o) => o.driver_id === driver.id && o.status === 'completed').length);
-  const ratingAvg = Number(driver.rating_avg || 5).toFixed(1);
-  const ratingCount = Number(driver.rating_count || reviews.length || 0);
+  const localDoneCount = orders.filter((o) => o.driver_id === driver.id && o.status === 'completed').length;
+  const doneCount = Math.max(Number(driver.completed_count || 0), localDoneCount);
+  const ratingCount = Math.max(Number(driver.rating_count || 0), reviews.length);
+  const computedAvg = reviews.length
+    ? reviews.reduce((acc, r) => acc + Number(r.rating || 0), 0) / reviews.length
+    : 5;
+  const ratingAvg = Number(ratingCount > 0 ? (driver.rating_count ? driver.rating_avg || computedAvg : computedAvg) : 5).toFixed(1);
   const isOnline = Boolean(driver.is_effectively_online ?? driver.is_online !== false);
   const fullName = formatDisplayName(driver.full_name);
 
@@ -173,7 +219,11 @@ export function DriverDetailModal({
               </h3>
             </div>
 
-            {reviews.length === 0 ? (
+            {loadingReviews && reviews.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200/70 bg-[#f8fafc] p-5 text-center text-xs text-slate-400">
+                Memuat ulasan pelanggan...
+              </div>
+            ) : reviews.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-200 bg-[#f8fafc] p-5 text-center text-xs text-slate-400">
                 Belum ada ulasan tertulis untuk driver ini.
               </div>

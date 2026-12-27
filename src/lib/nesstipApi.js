@@ -206,18 +206,62 @@ export async function expireStaleOpenOrders() {
   return 0;
 }
 
+export async function fetchDriverPublicStats() {
+  if (!isSupabaseConfigured || !supabase) return {};
+  try {
+    const { data, error } = await supabase.rpc('get_driver_public_stats');
+    if (error || !Array.isArray(data)) return {};
+    const map = {};
+    for (const row of data) {
+      if (!row?.driver_id) continue;
+      map[row.driver_id] = {
+        completed_count: Number(row.completed_count || 0),
+        rating_count: Number(row.rating_count || 0),
+        rating_avg: Number(row.rating_avg || 5)
+      };
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+export async function fetchDriverPublicReviews(driverId, limit = 20) {
+  if (!driverId || !isSupabaseConfigured || !supabase) return [];
+  try {
+    const { data, error } = await supabase.rpc('get_driver_public_reviews', {
+      p_driver_id: driverId,
+      p_limit: limit
+    });
+    if (error || !Array.isArray(data)) return [];
+    return data.map((row) => ({
+      id: String(row.id),
+      driver_id: driverId,
+      customer_name: row.customer_name || 'Mahasiswa',
+      rating: Number(row.rating || 0),
+      review: row.review || '',
+      service_type: row.service_type || 'anjem',
+      created_at: row.created_at,
+      updated_at: row.created_at
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchInitialData() {
   requireSupabase();
   // Bersihkan otomatis order terbuka > 24 jam tanpa driver (best-effort)
   await expireStaleOpenOrders();
 
-  const [zonesRes, ordersRes, profilesRes, annRes, ordersCountRes, profilesCountRes] = await Promise.all([
+  const [zonesRes, ordersRes, profilesRes, annRes, ordersCountRes, profilesCountRes, driverStats] = await Promise.all([
     supabase.from('zones').select('*').order('sort_order', { ascending: true }),
     supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(200),
     supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(300),
     supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(30),
     supabase.from('orders').select('id', { count: 'exact', head: true }),
-    supabase.from('profiles').select('id', { count: 'exact', head: true })
+    supabase.from('profiles').select('id', { count: 'exact', head: true }),
+    fetchDriverPublicStats()
   ]);
 
   if (zonesRes.error) console.warn('Nesstip zones warning:', zonesRes.error.message);
@@ -233,6 +277,7 @@ export async function fetchInitialData() {
     zones: zonesRes.data?.length ? zonesRes.data : DEFAULT_ZONES,
     orders,
     profiles,
+    driverStats: driverStats || {},
     totalOrdersCount: typeof ordersCountRes.count === 'number' ? ordersCountRes.count : orders.length,
     totalProfilesCount: typeof profilesCountRes.count === 'number' ? profilesCountRes.count : profiles.length,
     announcements: annRes.data || []

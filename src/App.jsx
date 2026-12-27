@@ -35,6 +35,7 @@ const OrderDetailModal = lazy(() => import('./components/OrderDetailModal').then
 const ProfilePanel = lazy(() => import('./components/ProfilePanel').then((m) => ({ default: m.ProfilePanel })));
 const QnaPage = lazy(() => import('./components/QnaPage').then((m) => ({ default: m.QnaPage })));
 const ServiceLandingPage = lazy(() => import('./components/ServiceLandingPage').then((m) => ({ default: m.ServiceLandingPage })));
+const TutorialStudioModal = lazy(() => import('./components/TutorialStudioModal').then((m) => ({ default: m.TutorialStudioModal })));
 const UnnesMapPicker = lazy(() => import('./components/UnnesMapPicker').then((m) => ({ default: m.UnnesMapPicker })));
 const WaRequiredModal = lazy(() => import('./components/WaRequiredModal').then((m) => ({ default: m.WaRequiredModal })));
 
@@ -104,6 +105,7 @@ import {
   createAnnouncement,
   createOrder,
   deleteAnnouncement,
+  fetchDriverPublicStats,
   fetchFavoriteDriverIds,
   fetchInitialData,
   fetchLoadingSettings,
@@ -142,6 +144,7 @@ export function App() {
   const [profiles, setProfiles] = useState([]);
   const [zones, setZones] = useState(DEFAULT_ZONES);
   const [orders, setOrders] = useState([]);
+  const [driverStats, setDriverStats] = useState({});
   const [totalOrdersCount, setTotalOrdersCount] = useState(0);
   const [totalProfilesCount, setTotalProfilesCount] = useState(0);
   const [announcements, setAnnouncements] = useState([]);
@@ -254,6 +257,7 @@ export function App() {
   const recentSeenRef = useRef({});
   const [toast, setToast] = useState(null);
   const [homeTourOpen, setHomeTourOpen] = useState(false);
+  const [tutorialStudioOpen, setTutorialStudioOpen] = useState(false);
   const toastTimer = useRef(null);
 
   const showToast = useCallback((msg, tone) => {
@@ -273,6 +277,9 @@ export function App() {
       ]);
       if (data.zones?.length) setZones(data.zones);
       setOrders(data.orders || []);
+      if (data.driverStats && typeof data.driverStats === 'object') {
+        setDriverStats(data.driverStats);
+      }
       const freshSelf = selfRes?.data || (activeId ? (data.profiles || []).find((p) => p.id === activeId) : null);
       const mergedProfiles = data.profiles || [];
       if (freshSelf && !mergedProfiles.some((p) => p.id === freshSelf.id)) {
@@ -884,6 +891,11 @@ export function App() {
     const updated = await updateOrder(orderId, patch);
     if (updated) {
       setOrders((prev) => prev.map((o) => (o.id === orderId ? updated : o)));
+      if (patch?.status === 'completed' || patch?.rating != null) {
+        void fetchDriverPublicStats().then((nextStats) => {
+          if (nextStats && Object.keys(nextStats).length) setDriverStats(nextStats);
+        });
+      }
     }
     return updated;
   };
@@ -1197,13 +1209,21 @@ export function App() {
     return profiles
       .filter((p) => p.driver_status === 'approved' && p.role !== 'admin')
       .map((p) => {
+        const pub = driverStats[p.id];
         const withinGrace =
           livePresenceIds.has(p.id) ||
           isRecentlyOnline(recentSeenRef.current[p.id], presenceTick) ||
           (p.last_seen_at ? isRecentlyOnline(p.last_seen_at, presenceTick) : true);
+        const completedCount = Math.max(Number(pub?.completed_count || 0), doneMap[p.id] || 0);
+        const ratingCount = Math.max(Number(pub?.rating_count || 0), Number(p.rating_count || 0));
+        const ratingAvg = pub?.rating_count
+          ? Number(pub.rating_avg || 5)
+          : Number(p.rating_avg || 5);
         return {
           ...p,
-          completed_count: doneMap[p.id] || 0,
+          completed_count: completedCount,
+          rating_count: ratingCount,
+          rating_avg: ratingAvg,
           is_effectively_online: p.is_online !== false && withinGrace
         };
       })
@@ -1212,7 +1232,7 @@ export function App() {
         if (onlineDiff !== 0) return onlineDiff;
         return Number(Boolean(b.is_admin_recommended)) - Number(Boolean(a.is_admin_recommended));
       });
-  }, [profiles, orders, livePresenceIds, presenceTick]);
+  }, [profiles, orders, driverStats, livePresenceIds, presenceTick]);
 
   const activeAnnouncements = useMemo(
     () => announcements.filter((a) => a.active !== false),
@@ -1258,7 +1278,20 @@ export function App() {
     return (
       <Suspense fallback={<LazyFallback />}>
         <MenfessPanel standalone onBack={() => navigatePath('/')} onToast={showToast} />
-        <GuidedTour
+        {tutorialStudioOpen && (
+        <Suspense fallback={null}>
+          <TutorialStudioModal
+            open={tutorialStudioOpen}
+            initialTrack="customer"
+            onClose={() => setTutorialStudioOpen(false)}
+            onStartOrder={() => openCreateWithCheck('anjem')}
+            onOpenProfile={() => setActiveTab('profile')}
+            onStartLiveTour={() => setHomeTourOpen(true)}
+          />
+        </Suspense>
+      )}
+
+      <GuidedTour
         open={homeTourOpen}
         steps={HOME_TOUR_STEPS}
         storageKey="nesstip_tour_home_v1"
@@ -1370,7 +1403,7 @@ export function App() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => setHomeTourOpen(true)}
+                      onClick={() => setTutorialStudioOpen(true)}
                       className="anim-press inline-flex items-center gap-1 rounded-full border border-[#f7ca14]/40 bg-[#f7ca14]/15 px-3 py-1 text-[#f7ca14] hover:bg-[#f7ca14]/25"
                     >
                       <Sparkles className="h-3 w-3" />
@@ -1958,6 +1991,19 @@ export function App() {
               setWaGate({ open: false, context: 'general' });
             }}
             onExited={() => setWaModalMounted(false)}
+          />
+        </Suspense>
+      )}
+
+      {tutorialStudioOpen && (
+        <Suspense fallback={null}>
+          <TutorialStudioModal
+            open={tutorialStudioOpen}
+            initialTrack="customer"
+            onClose={() => setTutorialStudioOpen(false)}
+            onStartOrder={() => openCreateWithCheck('anjem')}
+            onOpenProfile={() => setActiveTab('profile')}
+            onStartLiveTour={() => setHomeTourOpen(true)}
           />
         </Suspense>
       )}

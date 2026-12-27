@@ -218,6 +218,18 @@ async function installMockSupabase(page, db) {
         body: JSON.stringify({ external: { google: true } })
       });
     }
+    if (url.pathname.startsWith('/rest/v1/rpc/get_driver_public_stats')) {
+      return route.fulfill({
+        status: 200,
+        headers,
+        body: JSON.stringify(db.publicDriverStats || [])
+      });
+    }
+    if (url.pathname.startsWith('/rest/v1/rpc/get_driver_public_reviews')) {
+      const body = req.postDataJSON?.() || {};
+      const rows = (db.publicDriverReviews || []).filter((r) => !body.p_driver_id || r.driver_id === body.p_driver_id);
+      return route.fulfill({ status: 200, headers, body: JSON.stringify(rows) });
+    }
     if (url.pathname.startsWith('/rest/v1/rpc/')) {
       return route.fulfill({ status: 200, headers, body: JSON.stringify(0) });
     }
@@ -626,16 +638,63 @@ test('interactive game-style spotlight tour highlights elements cleanly on deskt
   await page.getByRole('button', { name: /Selesai!/i }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
 
-  // Check mobile Home tour
+  // Check mobile Home Mockup Tutorial Studio (Cara Cust Pesan & Cara Jadi Driver)
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: /Beranda/i }).first().click();
   await page.getByRole('button', { name: /^Tur$/i }).click();
-  await expect(page.getByRole('dialog')).toContainText('Misi 1 /');
-  await page.waitForTimeout(450);
-  await page.screenshot({ path: `${outDir}\\tour-home-mobile.png` });
-  await page.getByRole('button', { name: /Lewati/i }).click();
+  await expect(page.getByRole('dialog')).toContainText('Tutorial Interaktif Nesstip');
+  await expect(page.getByRole('dialog')).toContainText('Mode Mockup Aman');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${outDir}\\tutorial-mobile.png` });
+
+  // Switch to desktop to capture both tracks clearly
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${outDir}\\tutorial-cust-desktop.png` });
+  await page.getByRole('button', { name: /Cara Jadi Driver/i }).click();
+  await page.getByRole('button', { name: /Lanjut/i }).click();
+  await expect(page.getByRole('dialog')).toContainText('Upload QRIS Dinamis Valid');
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${outDir}\\tutorial-driver-desktop.png` });
+  await page.getByRole('button', { name: /^Tutup$/i }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
 
   expect(pageErrors).toEqual([]);
+  await ctx.close();
+});
+
+test('other customers can see driver completed order count and public reviews via RPC', async ({ browser }) => {
+  const db = createMockDb('cust-1');
+  db.orders = []; // Customer has 0 own orders!
+  db.publicDriverStats = [
+    { driver_id: 'drv-1', completed_count: 14, rating_count: 9, rating_avg: 4.9 }
+  ];
+  db.publicDriverReviews = [
+    {
+      id: 'rev-pub-1',
+      driver_id: 'drv-1',
+      customer_name: 'Nadia',
+      rating: 5,
+      review: 'Driver super ramah dan tepat waktu ke FMIPA!',
+      service_type: 'anjem',
+      created_at: new Date().toISOString()
+    }
+  ];
+
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await ctx.newPage();
+  await installMockSupabase(page, db);
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('body')).toContainText('Raka', { timeout: 15_000 });
+  await expect(page.locator('body')).toContainText('14 selesai');
+  await expect(page.locator('body')).toContainText('4.9');
+
+  await page.locator('button:has-text("Bima Sakti")').first().click();
+  await expect(page.getByRole('dialog')).toContainText('14');
+  await expect(page.getByRole('dialog')).toContainText('9');
+  await expect(page.getByRole('dialog')).toContainText('Driver super ramah dan tepat waktu ke FMIPA!');
+  await expect(page.getByRole('dialog')).toContainText('Nadia');
+
   await ctx.close();
 });
