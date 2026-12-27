@@ -1,12 +1,42 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
-import { Crosshair, Maximize2 } from 'lucide-react';
-import { UNNES_CENTER, UNNES_SPOTS } from '../data/unnes';
+import { Crosshair, Layers, Maximize2, Minus, Plus, WifiOff } from 'lucide-react';
+import { calcDistanceKm, UNNES_CENTER, UNNES_SPOTS } from '../data/unnes';
 
-function makePinIcon(label, kind) {
+const TILE_LAYERS = {
+  clean: {
+    id: 'clean',
+    label: 'Bersih',
+    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    options: { maxZoom: 20, subdomains: 'abcd' }
+  },
+  street: {
+    id: 'street',
+    label: 'Jalan',
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    options: { maxZoom: 19 }
+  },
+  satellite: {
+    id: 'satellite',
+    label: 'Satelit',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    options: { maxZoom: 19 }
+  }
+};
+
+const LAYER_ORDER = ['clean', 'street', 'satellite'];
+
+function isValidCoord(pt) {
+  if (!pt) return false;
+  const lat = Number(pt.lat);
+  const lng = Number(pt.lng);
+  return Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0);
+}
+
+function makePinIcon(label, kind, isActive = false) {
   return L.divIcon({
     className: 'nesstip-pin-wrap',
-    html: `<div class="nesstip-pin ${kind}">${label}</div>`,
+    html: `<div class="nesstip-pin ${kind}${isActive ? ' pin-pulse' : ''}">${label}</div>`,
     iconSize: [44, 44],
     iconAnchor: [22, 22]
   });
@@ -29,7 +59,12 @@ function resolveSpotLabel(lat, lng) {
 function updateMarkerTooltip(marker, text) {
   const existing = marker.getTooltip();
   if (!existing) {
-    marker.bindTooltip(text, { direction: 'top', offset: [0, -16] });
+    marker.bindTooltip(text, {
+      direction: 'top',
+      offset: [0, -18],
+      className: 'nesstip-map-tooltip',
+      opacity: 0.98
+    });
   } else if (existing.getContent() !== text) {
     marker.setTooltipContent(text);
   }
@@ -48,9 +83,11 @@ export function UnnesMapPicker({
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
+  const tileLayerRef = useRef(null);
   const pickupMarkerRef = useRef(null);
   const dropoffMarkerRef = useRef(null);
   const liveMarkerRef = useRef(null);
+  const lineHaloRef = useRef(null);
   const lineRef = useRef(null);
   const activeTargetRef = useRef(activeTarget);
   const onPickRef = useRef(onPickPoint);
@@ -60,34 +97,64 @@ export function UnnesMapPicker({
   const lastPanEndAtRef = useRef(0);
   const isDraggingMarkerRef = useRef(false);
 
+  const [mapStyle, setMapStyle] = useState('clean');
+  const [tilesOffline, setTilesOffline] = useState(false);
+
   activeTargetRef.current = activeTarget;
   onPickRef.current = onPickPoint;
+
+  const hasP = isValidCoord(pickup);
+  const hasD = isValidCoord(dropoff);
+  const hasLive = isValidCoord(liveCustomerPoint);
+
+  const distanceKm = useMemo(() => {
+    if (!hasP || !hasD) return 0;
+    return calcDistanceKm(
+      { lat: Number(pickup.lat), lng: Number(pickup.lng) },
+      { lat: Number(dropoff.lat), lng: Number(dropoff.lng) }
+    );
+  }, [hasP, hasD, pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng]);
 
   const fitRoute = (animated = true) => {
     const map = mapRef.current;
     if (!map) return;
-    const pLat = Number(pickup?.lat);
-    const pLng = Number(pickup?.lng);
-    const dLat = Number(dropoff?.lat);
-    const dLng = Number(dropoff?.lng);
-    const lLat = Number(liveCustomerPoint?.lat);
-    const lLng = Number(liveCustomerPoint?.lng);
     const pts = [];
-    if (Number.isFinite(pLat) && Number.isFinite(pLng) && pLat !== 0) pts.push([pLat, pLng]);
-    if (Number.isFinite(dLat) && Number.isFinite(dLng) && dLat !== 0) pts.push([dLat, dLng]);
-    if (Number.isFinite(lLat) && Number.isFinite(lLng) && lLat !== 0) pts.push([lLat, lLng]);
+    if (isValidCoord(pickup)) pts.push([Number(pickup.lat), Number(pickup.lng)]);
+    if (isValidCoord(dropoff)) pts.push([Number(dropoff.lat), Number(dropoff.lng)]);
+    if (isValidCoord(liveCustomerPoint)) {
+      pts.push([Number(liveCustomerPoint.lat), Number(liveCustomerPoint.lng)]);
+    }
     if (pts.length >= 2) {
       map.fitBounds(L.latLngBounds(pts), {
-        padding: [42, 42],
+        paddingTopLeft: [44, 52],
+        paddingBottomRight: readOnly ? [44, 42] : [60, 48],
         maxZoom: 16,
         animate: animated,
         duration: 0.3
       });
     } else if (pts.length === 1) {
       map.setView(pts[0], 15, { animate: animated });
+    } else {
+      map.setView([UNNES_CENTER.lat, UNNES_CENTER.lng], 15, { animate: animated });
     }
   };
 
+  const handleZoom = (delta) => {
+    const map = mapRef.current;
+    if (!map) return;
+    const next = Math.max(map.getMinZoom() || 3, Math.min(map.getMaxZoom() || 19, map.getZoom() + delta));
+    map.setZoom(next, { animate: true });
+  };
+
+  const cycleMapStyle = () => {
+    setTilesOffline(false);
+    setMapStyle((cur) => {
+      const idx = LAYER_ORDER.indexOf(cur);
+      return LAYER_ORDER[(idx + 1) % LAYER_ORDER.length];
+    });
+  };
+
+  // Initialize Leaflet map once
   useEffect(() => {
     const el = containerRef.current;
     if (!el || mapRef.current) return undefined;
@@ -95,6 +162,8 @@ export function UnnesMapPicker({
     const map = L.map(el, {
       center: [UNNES_CENTER.lat, UNNES_CENTER.lng],
       zoom: 15,
+      minZoom: 11,
+      maxZoom: 19,
       zoomControl: false,
       attributionControl: false,
       doubleClickZoom: false,
@@ -110,27 +179,7 @@ export function UnnesMapPicker({
       markerZoomAnimation: true
     });
 
-    const primaryTiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19
-    }).addTo(map);
-
-    // Automatic fallback to CARTO Voyager if OSM tiles fail/throttle on user's network
-    let tileErrorCount = 0;
-    let fallbackAdded = false;
-    primaryTiles.on('tileerror', () => {
-      tileErrorCount += 1;
-      if (!fallbackAdded && tileErrorCount >= 2 && mapRef.current) {
-        fallbackAdded = true;
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-          maxZoom: 19,
-          subdomains: 'abcd'
-        }).addTo(map);
-        primaryTiles.remove();
-      }
-    });
-
     if (!readOnly) {
-      L.control.zoom({ position: 'bottomright' }).addTo(map);
       map.on('dragend', () => {
         lastPanEndAtRef.current = Date.now();
       });
@@ -150,9 +199,8 @@ export function UnnesMapPicker({
     const rafId = requestAnimationFrame(() => {
       map.invalidateSize({ animate: false });
     });
-    const invalidateTimer = setTimeout(() => {
-      map.invalidateSize({ animate: false });
-    }, 300);
+    const t1 = setTimeout(() => map.invalidateSize({ animate: false }), 160);
+    const t2 = setTimeout(() => map.invalidateSize({ animate: false }), 420);
 
     let observer;
     if (typeof ResizeObserver !== 'undefined') {
@@ -166,35 +214,87 @@ export function UnnesMapPicker({
 
     return () => {
       cancelAnimationFrame(rafId);
-      clearTimeout(invalidateTimer);
+      clearTimeout(t1);
+      clearTimeout(t2);
       observer?.disconnect();
       map.remove();
       mapRef.current = null;
+      tileLayerRef.current = null;
       pickupMarkerRef.current = null;
       dropoffMarkerRef.current = null;
       liveMarkerRef.current = null;
+      lineHaloRef.current = null;
       lineRef.current = null;
       didInitialFitRef.current = false;
       lastRouteKeyRef.current = '';
     };
   }, [readOnly]);
 
-  // Sync markers & dashed route line smoothly without hijacking user pan/zoom
+  // Swap tile layer cleanly with automatic fallback (CARTO -> OSM) and offline detection
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return undefined;
+
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+      tileLayerRef.current = null;
+    }
+
+    const cfg = TILE_LAYERS[mapStyle] || TILE_LAYERS.clean;
+    const layer = L.tileLayer(cfg.url, cfg.options).addTo(map);
+    tileLayerRef.current = layer;
+
+    let errorCount = 0;
+    let loadCount = 0;
+    let fallbackLayer = null;
+
+    layer.on('tileload', () => {
+      loadCount += 1;
+      setTilesOffline(false);
+    });
+
+    layer.on('tileerror', () => {
+      errorCount += 1;
+      if (mapStyle === 'clean' && !fallbackLayer && errorCount >= 2 && mapRef.current) {
+        const osm = TILE_LAYERS.street;
+        fallbackLayer = L.tileLayer(osm.url, osm.options).addTo(map);
+        tileLayerRef.current = fallbackLayer;
+        let osmErrs = 0;
+        fallbackLayer.on('tileload', () => setTilesOffline(false));
+        fallbackLayer.on('tileerror', () => {
+          osmErrs += 1;
+          if (osmErrs >= 3 && loadCount === 0) setTilesOffline(true);
+        });
+        layer.remove();
+      } else if (errorCount >= 3 && loadCount === 0) {
+        setTilesOffline(true);
+      }
+    });
+
+    return () => {
+      if (fallbackLayer && map.hasLayer(fallbackLayer)) map.removeLayer(fallbackLayer);
+      if (map.hasLayer(layer)) map.removeLayer(layer);
+    };
+  }, [mapStyle]);
+
+  // Sync markers, 2-layer route line, live dot & bounds smoothly without hijacking pan/zoom
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
-    const pLat = Number(pickup?.lat);
-    const pLng = Number(pickup?.lng);
-    const dLat = Number(dropoff?.lat);
-    const dLng = Number(dropoff?.lng);
-    const hasP = Number.isFinite(pLat) && Number.isFinite(pLng) && pLat !== 0;
-    const hasD = Number.isFinite(dLat) && Number.isFinite(dLng) && dLat !== 0;
+    const pLat = hasP ? Number(pickup.lat) : 0;
+    const pLng = hasP ? Number(pickup.lng) : 0;
+    const dLat = hasD ? Number(dropoff.lat) : 0;
+    const dLng = hasD ? Number(dropoff.lng) : 0;
+    const lLat = hasLive ? Number(liveCustomerPoint.lat) : 0;
+    const lLng = hasLive ? Number(liveCustomerPoint.lng) : 0;
+    const isSat = mapStyle === 'satellite';
 
     if (hasP) {
+      const iconA = makePinIcon('A', 'pickup', !readOnly && activeTarget === 'pickup');
       if (!pickupMarkerRef.current) {
         const marker = L.marker([pLat, pLng], {
-          icon: makePinIcon('A', 'pickup'),
+          icon: iconA,
           draggable: !readOnly,
           autoPan: !readOnly,
           autoPanPadding: [36, 36],
@@ -217,8 +317,11 @@ export function UnnesMapPicker({
           });
         }
         pickupMarkerRef.current = marker;
-      } else if (!isDraggingMarkerRef.current) {
-        pickupMarkerRef.current.setLatLng([pLat, pLng]);
+      } else {
+        pickupMarkerRef.current.setIcon(iconA);
+        if (!isDraggingMarkerRef.current) {
+          pickupMarkerRef.current.setLatLng([pLat, pLng]);
+        }
       }
       updateMarkerTooltip(pickupMarkerRef.current, pickup.label || 'Titik A');
     } else if (pickupMarkerRef.current) {
@@ -227,9 +330,10 @@ export function UnnesMapPicker({
     }
 
     if (hasD) {
+      const iconB = makePinIcon('B', 'dropoff', !readOnly && activeTarget === 'dropoff');
       if (!dropoffMarkerRef.current) {
         const marker = L.marker([dLat, dLng], {
-          icon: makePinIcon('B', 'dropoff'),
+          icon: iconB,
           draggable: !readOnly,
           autoPan: !readOnly,
           autoPanPadding: [36, 36],
@@ -252,8 +356,11 @@ export function UnnesMapPicker({
           });
         }
         dropoffMarkerRef.current = marker;
-      } else if (!isDraggingMarkerRef.current) {
-        dropoffMarkerRef.current.setLatLng([dLat, dLng]);
+      } else {
+        dropoffMarkerRef.current.setIcon(iconB);
+        if (!isDraggingMarkerRef.current) {
+          dropoffMarkerRef.current.setLatLng([dLat, dLng]);
+        }
       }
       updateMarkerTooltip(dropoffMarkerRef.current, dropoff.label || 'Titik B');
     } else if (dropoffMarkerRef.current) {
@@ -261,47 +368,56 @@ export function UnnesMapPicker({
       dropoffMarkerRef.current = null;
     }
 
+    // 2-layer crisp route line (soft halo + rounded dashed stroke)
     if (hasP && hasD) {
-      const pts = [
+      const routePts = [
         [pLat, pLng],
         [dLat, dLng]
       ];
-      if (!lineRef.current) {
-        lineRef.current = L.polyline(pts, {
-          color: '#0a3566',
-          weight: 4,
-          dashArray: '8 8',
-          opacity: 0.85,
+      const haloColor = isSat ? 'rgba(2, 38, 56, 0.72)' : 'rgba(255, 255, 255, 0.85)';
+      const strokeColor = isSat ? '#f7ca14' : '#0a3566';
+
+      if (!lineHaloRef.current) {
+        lineHaloRef.current = L.polyline(routePts, {
+          color: haloColor,
+          weight: 7,
+          lineCap: 'round',
+          lineJoin: 'round',
+          opacity: 0.9,
           interactive: false
         }).addTo(map);
       } else {
-        lineRef.current.setLatLngs(pts);
+        lineHaloRef.current.setLatLngs(routePts);
+        lineHaloRef.current.setStyle({ color: haloColor });
       }
 
-      const routeKey = `${pLat.toFixed(5)},${pLng.toFixed(5)}|${dLat.toFixed(5)},${dLng.toFixed(5)}`;
-      const routeChanged = routeKey !== lastRouteKeyRef.current;
-      const userJustInteracted = Date.now() - lastDirectPickAtRef.current < 450;
-      const bounds = L.latLngBounds(pts);
-
-      if (!didInitialFitRef.current) {
-        didInitialFitRef.current = true;
-        lastRouteKeyRef.current = routeKey;
-        map.fitBounds(bounds, { padding: [42, 42], maxZoom: 16, animate: false });
-      } else if (routeChanged) {
-        lastRouteKeyRef.current = routeKey;
-        if (!userJustInteracted && !map.getBounds().pad(-0.12).contains(bounds)) {
-          map.fitBounds(bounds, { padding: [42, 42], maxZoom: 16, animate: true, duration: 0.3 });
-        }
+      if (!lineRef.current) {
+        lineRef.current = L.polyline(routePts, {
+          color: strokeColor,
+          weight: 3.5,
+          dashArray: '7 9',
+          lineCap: 'round',
+          lineJoin: 'round',
+          opacity: 0.95,
+          interactive: false
+        }).addTo(map);
+      } else {
+        lineRef.current.setLatLngs(routePts);
+        lineRef.current.setStyle({ color: strokeColor });
       }
-    } else if (lineRef.current) {
-      map.removeLayer(lineRef.current);
-      lineRef.current = null;
+    } else {
+      if (lineHaloRef.current) {
+        map.removeLayer(lineHaloRef.current);
+        lineHaloRef.current = null;
+      }
+      if (lineRef.current) {
+        map.removeLayer(lineRef.current);
+        lineRef.current = null;
+      }
     }
 
-    // Optional live pulsing GPS dot of customer for assigned driver
-    const lLat = Number(liveCustomerPoint?.lat);
-    const lLng = Number(liveCustomerPoint?.lng);
-    if (Number.isFinite(lLat) && Number.isFinite(lLng) && lLat !== 0) {
+    // Live pulsing GPS dot of customer for assigned driver
+    if (hasLive) {
       if (!liveMarkerRef.current) {
         liveMarkerRef.current = L.marker([lLat, lLng], {
           icon: L.divIcon({
@@ -316,14 +432,58 @@ export function UnnesMapPicker({
         liveMarkerRef.current.setLatLng([lLat, lLng]);
       }
       updateMarkerTooltip(liveMarkerRef.current, liveCustomerPoint.label || 'Lokasi live pemesan');
-      if (!hasP && !hasD) {
-        map.setView([lLat, lLng], 16, { animate: true });
-      }
     } else if (liveMarkerRef.current) {
       map.removeLayer(liveMarkerRef.current);
       liveMarkerRef.current = null;
     }
+
+    // Include A, B, and live GPS point when computing initial/changed route bounds
+    const fitPts = [];
+    if (hasP) fitPts.push([pLat, pLng]);
+    if (hasD) fitPts.push([dLat, dLng]);
+    if (hasLive) fitPts.push([lLat, lLng]);
+
+    const routeKey = [
+      hasP ? `${pLat.toFixed(5)},${pLng.toFixed(5)}` : '',
+      hasD ? `${dLat.toFixed(5)},${dLng.toFixed(5)}` : '',
+      hasLive ? `${lLat.toFixed(4)},${lLng.toFixed(4)}` : ''
+    ].join('|');
+
+    if (fitPts.length >= 2) {
+      const bounds = L.latLngBounds(fitPts);
+      const routeChanged = routeKey !== lastRouteKeyRef.current;
+      const userJustInteracted = Date.now() - lastDirectPickAtRef.current < 450;
+
+      if (!didInitialFitRef.current) {
+        didInitialFitRef.current = true;
+        lastRouteKeyRef.current = routeKey;
+        map.fitBounds(bounds, {
+          paddingTopLeft: [44, 52],
+          paddingBottomRight: readOnly ? [44, 42] : [60, 48],
+          maxZoom: 16,
+          animate: false
+        });
+      } else if (routeChanged) {
+        lastRouteKeyRef.current = routeKey;
+        if (!userJustInteracted && !map.getBounds().pad(-0.12).contains(bounds)) {
+          map.fitBounds(bounds, {
+            paddingTopLeft: [44, 52],
+            paddingBottomRight: readOnly ? [44, 42] : [60, 48],
+            maxZoom: 16,
+            animate: true,
+            duration: 0.3
+          });
+        }
+      }
+    } else if (fitPts.length === 1 && !didInitialFitRef.current) {
+      didInitialFitRef.current = true;
+      lastRouteKeyRef.current = routeKey;
+      map.setView(fitPts[0], hasLive ? 16 : 15, { animate: false });
+    }
   }, [
+    hasP,
+    hasD,
+    hasLive,
     pickup?.lat,
     pickup?.lng,
     pickup?.label,
@@ -333,8 +493,12 @@ export function UnnesMapPicker({
     liveCustomerPoint?.lat,
     liveCustomerPoint?.lng,
     liveCustomerPoint?.label,
+    activeTarget,
+    mapStyle,
     readOnly
   ]);
+
+  const currentLayer = TILE_LAYERS[mapStyle] || TILE_LAYERS.clean;
 
   return (
     <div className="relative isolate z-0 overflow-hidden rounded-2xl border border-[#0a3566]/15 bg-[#e9eff6]">
@@ -342,60 +506,134 @@ export function UnnesMapPicker({
         ref={containerRef}
         style={{ height: `${height}px`, width: '100%', touchAction: 'none' }}
       />
-      {readOnly && (Number(pickup?.lat) !== 0 || Number(dropoff?.lat) !== 0 || Number(liveCustomerPoint?.lat) !== 0) && (
+
+      {/* Offline / slow tile notice (only shown when tiles actually fail) */}
+      {tilesOffline && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-12 z-[390] flex justify-center px-3">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#022638]/85 px-3 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
+            <WifiOff className="h-3 w-3 text-[#f7ca14]" />
+            Peta lambat — pin &amp; jarak tetap aktif
+          </span>
+        </div>
+      )}
+
+      {/* Top Overlay: readOnly legend OR interactive instruction pill */}
+      {readOnly && (hasP || hasD || hasLive) && (
         <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-[400] flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 rounded-full bg-[#022638]/85 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
-            {Number(pickup?.lat) !== 0 && (
+            {hasP && (
               <span className="inline-flex items-center gap-1">
                 <span className="inline-block h-2 w-2 rounded-full bg-[#0a3566] ring-1 ring-[#f7ca14]" /> A
               </span>
             )}
-            {Number(dropoff?.lat) !== 0 && (
+            {hasD && (
               <span className="inline-flex items-center gap-1">
                 <span className="inline-block h-2 w-2 rounded-full bg-[#f7ca14]" /> B
               </span>
             )}
-            {Number(liveCustomerPoint?.lat) !== 0 && (
+            {hasLive && (
               <span className="inline-flex items-center gap-1 text-emerald-300">
                 <span className="inline-block h-2 w-2 rounded-full bg-emerald-400" /> Live
               </span>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => fitRoute(true)}
-            title="Pusatkan seluruh rute"
-            aria-label="Pusatkan seluruh rute"
-            className="pointer-events-auto anim-press inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm"
-          >
-            <Maximize2 className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-      {!readOnly && !hideTopOverlay && (
-        <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-[400] flex items-center justify-between gap-2">
-          <span className="rounded-full bg-[#022638]/90 px-3 py-1 text-[11px] font-bold text-[#f7ca14] shadow-sm backdrop-blur-sm">
-            Ketuk / geser pin {activeTarget === 'pickup' ? 'A (Jemput)' : 'B (Tujuan)'}
-          </span>
           <div className="pointer-events-auto flex items-center gap-1.5">
             <button
               type="button"
+              onClick={cycleMapStyle}
+              title={`Ganti tampilan peta (${currentLayer.label})`}
+              aria-label={`Ganti tampilan peta, saat ini ${currentLayer.label}`}
+              className="anim-press inline-flex h-8 items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 px-2 text-[10px] font-extrabold text-[#0a3566] shadow-sm backdrop-blur-sm hover:bg-white"
+            >
+              <Layers className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{currentLayer.label}</span>
+            </button>
+            <button
+              type="button"
               onClick={() => fitRoute(true)}
-              title="Lihat seluruh rute"
-              className="anim-press inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-[#0a3566] shadow-sm"
+              title="Pusatkan seluruh rute"
+              aria-label="Pusatkan seluruh rute"
+              className="anim-press inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm backdrop-blur-sm hover:bg-white"
             >
               <Maximize2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!readOnly && (
+        <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-[400] flex items-center justify-between gap-2">
+          {!hideTopOverlay ? (
+            <span className="rounded-full bg-[#022638]/90 px-3 py-1 text-[11px] font-bold text-[#f7ca14] shadow-sm backdrop-blur-sm">
+              Ketuk / geser pin {activeTarget === 'pickup' ? 'A (Jemput)' : 'B (Tujuan)'}
+            </span>
+          ) : (
+            <span />
+          )}
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={cycleMapStyle}
+              title={`Ganti tampilan peta (${currentLayer.label})`}
+              aria-label={`Ganti tampilan peta, saat ini ${currentLayer.label}`}
+              className="anim-press inline-flex h-8 items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 px-2.5 text-[10px] font-extrabold text-[#0a3566] shadow-sm backdrop-blur-sm hover:bg-white"
+            >
+              <Layers className="h-3.5 w-3.5" />
+              <span>{currentLayer.label}</span>
             </button>
             {onUseGps && (
               <button
                 type="button"
                 onClick={onUseGps}
-                className="anim-press inline-flex h-8 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#0a3566] shadow-sm"
+                aria-label="Gunakan lokasi GPS"
+                className="anim-press inline-flex h-8 items-center gap-1 rounded-xl border border-slate-200/90 bg-white/95 px-2.5 text-[11px] font-bold text-[#0a3566] shadow-sm backdrop-blur-sm hover:bg-white"
               >
                 <Crosshair className="h-3.5 w-3.5" /> GPS
               </button>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Bottom-left Distance Chip */}
+      {distanceKm > 0 && (
+        <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-[400]">
+          <span className="num inline-flex items-center gap-1 rounded-full border border-white/25 bg-[#022638]/85 px-2.5 py-1 text-[10px] font-extrabold text-white shadow-sm backdrop-blur-sm">
+            {distanceKm.toFixed(1)} km
+          </span>
+        </div>
+      )}
+
+      {/* Bottom-right Custom React Zoom & Recenter Controls */}
+      {!readOnly && (
+        <div className="pointer-events-auto absolute bottom-2.5 right-2.5 z-[400] flex flex-col gap-1">
+          <button
+            type="button"
+            onClick={() => handleZoom(1)}
+            aria-label="Perbesar peta"
+            title="Perbesar peta"
+            className="anim-press flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm backdrop-blur-sm hover:bg-white"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleZoom(-1)}
+            aria-label="Perkecil peta"
+            title="Perkecil peta"
+            className="anim-press flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm backdrop-blur-sm hover:bg-white"
+          >
+            <Minus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => fitRoute(true)}
+            aria-label="Pusatkan seluruh rute"
+            title="Pusatkan seluruh rute"
+            className="anim-press mt-0.5 flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/90 bg-white/95 text-[#0a3566] shadow-sm backdrop-blur-sm hover:bg-white"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
     </div>

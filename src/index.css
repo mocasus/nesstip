@@ -409,11 +409,32 @@
 .pin-pulse::after {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: -4px;
   border-radius: 999px;
   border: 2px solid #f7ca14;
   animation: pulseRing 1.9s ease-out infinite;
   pointer-events: none;
+}
+
+.nesstip-pin {
+  position: relative;
+}
+
+/* Crisp custom Leaflet tooltip styling */
+.leaflet-tooltip.nesstip-map-tooltip {
+  border: 1px solid rgba(10, 53, 102, 0.14);
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #022638;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  box-shadow: 0 6px 16px -6px rgba(2, 38, 56, 0.28);
+}
+
+.leaflet-tooltip.nesstip-map-tooltip::before {
+  border-top-color: rgba(255, 255, 255, 0.96);
 }
 
 /* Polished searching-driver radar & glide animations (GPU-only) */
