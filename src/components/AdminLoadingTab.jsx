@@ -248,7 +248,15 @@ export function AdminLoadingTab({
                     >
                       <LdrsLoader
                         themeId={t.id}
-                        size={t.id === 'emerald-speed' ? 32 : t.id === 'neo-brutal' ? 16 : 22}
+                        size={
+                          t.id === 'emerald-speed'
+                            ? 34
+                            : t.id === 'sunset-banaran'
+                              ? 30
+                              : t.id === 'neo-brutal'
+                                ? 20
+                                : 22
+                        }
                         color={t.id === 'midnight-campus' ? t.swatches[2] : undefined}
                       />
                     </span>

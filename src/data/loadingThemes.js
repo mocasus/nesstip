@@ -43,7 +43,7 @@ export const LOADING_THEMES = [
   {
     id: 'midnight-campus',
     name: 'Malam Sekaran',
-    desc: 'Animasi Quantum orbit emas di latar malam biru tua.',
+    desc: 'Animasi Spiral emas elegan di latar malam biru tua.',
     swatches: ['#041a33', '#0a3566', '#f7ca14'],
     bgClass: 'bg-[#041a33] bg-grid-hero',
     overlayStyle:
@@ -60,7 +60,7 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-sky-400 text-[#022638]',
     trackClass: 'bg-white/15',
     sweepStyle: 'linear-gradient(90deg, transparent, #f7ca14 45%, #38bdf8 82%, transparent)',
-    variant: 'Quantum'
+    variant: 'Spiral'
   },
   {
     id: 'minimal-editorial',
@@ -87,7 +87,7 @@ export const LOADING_THEMES = [
   {
     id: 'gacoan-warm',
     name: 'Jastip Hangat',
-    desc: 'Animasi Bouncy lembut bernuansa krem & amber hangat.',
+    desc: 'Animasi Hourglass amber hangat bernuansa menunggu jastip.',
     swatches: ['#fffaf0', '#b45309', '#f59e0b'],
     bgClass: 'bg-[#fffaf0]',
     overlayStyle:
@@ -104,12 +104,12 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-[#f59e0b] text-[#451a03]',
     trackClass: 'bg-amber-200/80',
     sweepStyle: 'linear-gradient(90deg, transparent, #b45309 35%, #f59e0b 75%, transparent)',
-    variant: 'Bouncy'
+    variant: 'Hourglass'
   },
   {
     id: 'emerald-speed',
     name: 'Kilat Hijau',
-    desc: 'Animasi Zoomies cepat bernuansa hijau zamrud ojol.',
+    desc: 'Animasi Mirage cair & cepat bernuansa hijau zamrud ojol.',
     swatches: ['#ecfdf5', '#065f46', '#10b981'],
     bgClass: 'bg-[#ecfdf5] bg-grid-subtle',
     overlayStyle:
@@ -126,7 +126,7 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-emerald-400 text-[#022c22]',
     trackClass: 'bg-emerald-200/80',
     sweepStyle: 'linear-gradient(90deg, transparent, #065f46 38%, #10b981 78%, transparent)',
-    variant: 'Zoomies'
+    variant: 'Mirage'
   },
   {
     id: 'blueprint-tech',
@@ -153,7 +153,7 @@ export const LOADING_THEMES = [
   {
     id: 'sunset-banaran',
     name: 'Senja Banaran',
-    desc: 'Animasi Helix mengalir lembut di gradasi senja koral.',
+    desc: 'Animasi Infinity mengalir lembut di gradasi senja koral.',
     swatches: ['#fff1f2', '#9f1239', '#fbbf24'],
     bgClass: 'bg-[linear-gradient(155deg,#fff1f2_0%,#fff7ed_55%,#fefce8_100%)]',
     overlayStyle:
@@ -170,12 +170,12 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-amber-400 text-[#4c0519]',
     trackClass: 'bg-rose-200/75',
     sweepStyle: 'linear-gradient(90deg, transparent, #e11d48 40%, #fbbf24 80%, transparent)',
-    variant: 'Helix'
+    variant: 'Infinity'
   },
   {
     id: 'neo-brutal',
     name: 'Neo Brutal',
-    desc: 'Animasi Hatch geometris tegas dengan kontras tinggi.',
+    desc: 'Animasi Square geometris tegas dengan kontras tinggi.',
     swatches: ['#fefce8', '#022638', '#f7ca14'],
     bgClass: 'bg-[#fefce8] bg-grid-subtle',
     overlayStyle: 'none',
@@ -191,7 +191,7 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-[#f7ca14] text-[#022638] border border-[#022638]',
     trackClass: 'bg-white border border-[#022638]',
     sweepStyle: 'linear-gradient(90deg, #022638 0%, #022638 70%, #f7ca14 100%)',
-    variant: 'Hatch'
+    variant: 'Square'
   },
   {
     id: 'aurora-glass',

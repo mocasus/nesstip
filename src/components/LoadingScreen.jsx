@@ -1,23 +1,23 @@
 import {
-  Bouncy,
   Grid,
-  Hatch,
-  Helix,
+  Hourglass,
+  Infinity as InfinityLoader,
   LineSpinner,
-  Quantum,
+  Mirage,
   Ring2,
+  Spiral,
+  Square,
   Trefoil,
-  Waveform,
-  Zoomies
+  Waveform
 } from 'ldrs/react';
 import 'ldrs/react/Ring2.css';
-import 'ldrs/react/Quantum.css';
+import 'ldrs/react/Spiral.css';
 import 'ldrs/react/LineSpinner.css';
-import 'ldrs/react/Bouncy.css';
-import 'ldrs/react/Zoomies.css';
+import 'ldrs/react/Hourglass.css';
+import 'ldrs/react/Mirage.css';
 import 'ldrs/react/Grid.css';
-import 'ldrs/react/Helix.css';
-import 'ldrs/react/Hatch.css';
+import 'ldrs/react/Infinity.css';
+import 'ldrs/react/Square.css';
 import 'ldrs/react/Trefoil.css';
 import 'ldrs/react/Waveform.css';
 import { DEFAULT_LOADING_SETTINGS, getLoadingTheme, normalizeLoadingSettings } from '../data/loadingThemes';
@@ -25,19 +25,19 @@ import { DEFAULT_LOADING_SETTINGS, getLoadingTheme, normalizeLoadingSettings } f
 export function LdrsLoader({ themeId, size, color }) {
   switch (themeId) {
     case 'midnight-campus':
-      return <Quantum size={size || 48} speed="1.75" color={color || '#f7ca14'} />;
+      return <Spiral size={size || 46} speed="0.95" color={color || '#f7ca14'} />;
     case 'minimal-editorial':
       return <LineSpinner size={size || 40} stroke="3" speed="1" color={color || '#0f172a'} />;
     case 'gacoan-warm':
-      return <Bouncy size={size || 48} speed="1.65" color={color || '#b45309'} />;
+      return <Hourglass size={size || 44} bgOpacity="0.15" speed="1.75" color={color || '#b45309'} />;
     case 'emerald-speed':
-      return <Zoomies size={size || 88} stroke="5" bgOpacity="0.14" speed="1.35" color={color || '#065f46'} />;
+      return <Mirage size={size || 72} speed="2.4" color={color || '#065f46'} />;
     case 'blueprint-tech':
       return <Grid size={size || 48} speed="1.45" color={color || '#0284c7'} />;
     case 'sunset-banaran':
-      return <Helix size={size || 48} speed="2.3" color={color || '#e11d48'} />;
+      return <InfinityLoader size={size || 62} stroke="4.5" strokeLength="0.18" bgOpacity="0.14" speed="1.3" color={color || '#e11d48'} />;
     case 'neo-brutal':
-      return <Hatch size={size || 30} stroke="4.5" speed="3.4" color={color || '#022638'} />;
+      return <Square size={size || 40} stroke="5" strokeLength="0.28" bgOpacity="0.14" speed="1.2" color={color || '#022638'} />;
     case 'aurora-glass':
       return <Trefoil size={size || 46} stroke="4.5" strokeLength="0.16" bgOpacity="0.12" speed="1.45" color={color || '#4f46e5'} />;
     case 'monochrome-ink':
@@ -126,10 +126,12 @@ export function LoadingScreen({
             themeId={theme.id}
             size={
               theme.id === 'emerald-speed'
-                ? compact ? 76 : 96
-                : theme.id === 'neo-brutal'
-                  ? compact ? 26 : 32
-                  : compact ? 42 : 50
+                ? compact ? 64 : 80
+                : theme.id === 'sunset-banaran'
+                  ? compact ? 54 : 66
+                  : theme.id === 'neo-brutal'
+                    ? compact ? 36 : 42
+                    : compact ? 42 : 50
             }
             color={loaderColorMap[theme.id]}
           />
