@@ -18,6 +18,7 @@ import { LdrsLoader, LoadingScreen } from './components/LoadingScreen';
 import { LobbyFeed } from './components/LobbyFeed';
 import { getInlineSearchTheme, readCachedLoadingSettings } from './data/loadingThemes';
 import { DEFAULT_PATCH_NOTES } from './data/patchNotes';
+import { trackEvent } from './lib/analytics';
 import { Navbar } from './components/Navbar';
 import { PatchNotesModal } from './components/PatchNotesModal';
 import { SupportOwnerModal } from './components/SupportOwnerModal';
@@ -141,7 +142,13 @@ import { showLocalNotification } from './lib/push';
 
 export function App() {
   const [authReady, setAuthReady] = useState(false);
-  const [minLoadDone, setMinLoadDone] = useState(false);
+  const [minLoadDone, setMinLoadDone] = useState(() => {
+    try {
+      return sessionStorage.getItem('nesstip_boot_done') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [loadingSettings, setLoadingSettings] = useState(() => readCachedLoadingSettings());
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginErr, setLoginErr] = useState('');
@@ -315,16 +322,45 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const initialDur = Math.max(300, Math.min(5000, Number(readCachedLoadingSettings().duration_ms) || 1600));
-    const timer = setTimeout(() => setMinLoadDone(true), initialDur);
+    // Hanya tampilkan splash singkat sekali per sesi tab (tidak berulang 2x saat refresh/redirect OAuth)
+    const alreadyBooted = (() => {
+      try {
+        return sessionStorage.getItem('nesstip_boot_done') === '1';
+      } catch {
+        return false;
+      }
+    })();
+    const cachedDur = Number(readCachedLoadingSettings().duration_ms) || 800;
+    const initialDur = alreadyBooted ? 0 : Math.max(300, Math.min(1200, cachedDur));
+    const timer = alreadyBooted
+      ? null
+      : setTimeout(() => {
+          setMinLoadDone(true);
+          try {
+            sessionStorage.setItem('nesstip_boot_done', '1');
+          } catch {
+            // ignore
+          }
+        }, initialDur);
+
     let active = true;
-    fetchLoadingSettings().then((remote) => {
-      if (active && remote) setLoadingSettings(remote);
-    });
+    const syncRemoteLoading = () => {
+      fetchLoadingSettings().then((remote) => {
+        if (active && remote) setLoadingSettings(remote);
+      });
+    };
+    syncRemoteLoading();
+
+    const onVis = () => {
+      if (document.visibilityState === 'visible') syncRemoteLoading();
+    };
+    document.addEventListener('visibilitychange', onVis);
+
     if (!isSupabaseConfigured || !supabase) {
       return () => {
         active = false;
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
+        document.removeEventListener('visibilitychange', onVis);
       };
     }
     const ch = supabase
@@ -334,17 +370,16 @@ export function App() {
         { event: '*', schema: 'public', table: 'app_settings' },
         (payload) => {
           const k = payload?.new?.key;
-          if (k && k.startsWith('loading_')) {
-            fetchLoadingSettings().then((remote) => {
-              if (active && remote) setLoadingSettings(remote);
-            });
+          if (!k || k.startsWith('loading_')) {
+            syncRemoteLoading();
           }
         }
       )
       .subscribe();
     return () => {
       active = false;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVis);
       supabase.removeChannel(ch);
     };
   }, []);
@@ -899,6 +934,7 @@ export function App() {
     });
     setOrders((prev) => [created, ...prev.filter((o) => o.id !== created.id)]);
     setSelectedOrderId(created.id);
+    trackEvent('order_created', { service_type: created.service_type || 'anjem' });
     showToast('Pesanan terkirim. Menunggu driver UNNES.');
   };
 
@@ -1110,6 +1146,7 @@ export function App() {
       const updated = await acceptOrder(order.id, activeProf, badges);
       setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
       setSelectedOrderId(order.id);
+      trackEvent('order_accepted', { service_type: order.service_type || 'anjem' });
       showToast(`Order ${order.customer_name} berhasil diambil!`, 'success');
       return updated;
     } catch (err) {

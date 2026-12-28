@@ -1,4 +1,5 @@
 import { Component } from 'react';
+import { captureUiError } from '../lib/sentry';
 
 export class ErrorBoundary extends Component {
   constructor(props) {
@@ -15,6 +16,7 @@ export class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     console.error('Nesstip ErrorBoundary caught:', error, info);
+    captureUiError(error, { componentStack: info?.componentStack?.slice(0, 400) || '' });
   }
 
   handleHardReload = async () => {

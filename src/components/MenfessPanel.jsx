@@ -16,6 +16,7 @@ import {
 import { getInlineSearchTheme, readCachedLoadingSettings } from '../data/loadingThemes';
 import { fmtDateRelative } from '../data/unnes';
 import { LdrsLoader } from './LoadingScreen';
+import { trackEvent } from '../lib/analytics';
 import {
   createMenfess,
   createMenfessReply,
@@ -207,6 +208,7 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
         body: text,
         image_url: imageUrl
       });
+      trackEvent('menfess_sent', { category, has_image: Boolean(imageUrl) });
       setItems((prev) => [created, ...prev.filter((m) => m.id !== created.id)]);
       setBody('');
       setImageFile(null);

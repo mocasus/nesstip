@@ -2,7 +2,7 @@ export const LOADING_SETTINGS_STORAGE_KEY = 'nesstip_loading_settings_v1';
 
 export const DEFAULT_LOADING_SETTINGS = {
   theme: 'unnes-classic',
-  duration_ms: 1600,
+  duration_ms: 800,
   tagline: 'Anjem & Jastip Kampus Sekaran',
   status_text: 'Menyiapkan layanan...',
   show_route: true,
@@ -17,12 +17,12 @@ export const LOADING_SPEED_PRESETS = [
 ];
 
 export const LOADING_DURATION_PRESETS = [
+  { label: '0.4 dtk', value: 400 },
   { label: '0.8 dtk', value: 800 },
   { label: '1.2 dtk', value: 1200 },
   { label: '1.6 dtk', value: 1600 },
   { label: '2.5 dtk', value: 2500 },
-  { label: '3.5 dtk', value: 3500 },
-  { label: '5.0 dtk', value: 5000 }
+  { label: '3.5 dtk', value: 3500 }
 ];
 
 export const LOADING_THEMES = [

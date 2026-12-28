@@ -1,3 +1,4 @@
+import { isCloudinaryConfigured, uploadToCloudinary } from './cloudinary';
 import {
   DEFAULT_LOADING_SETTINGS,
   normalizeLoadingSettings,
@@ -856,6 +857,11 @@ export async function uploadImage(bucket, file, prefix = 'img') {
     isQris ? 0.82 : 0.78,
     isQris ? 320_000 : 220_000
   );
+  // Gunakan Cloudinary bila env dikonfigurasi (hemat storage Supabase + auto-kompres f_auto,q_auto)
+  if (isCloudinaryConfigured()) {
+    const cloudUrl = await uploadToCloudinary(blob, `nesstip/${bucket}`);
+    if (cloudUrl) return cloudUrl;
+  }
   const path = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.webp`;
   const { error } = await supabase.storage.from(bucket).upload(path, blob, {
     contentType: 'image/webp',
@@ -1087,7 +1093,9 @@ export async function fetchLoadingSettings() {
       duration_ms: map.loading_duration_ms ?? cached.duration_ms,
       tagline: map.loading_tagline ?? cached.tagline,
       status_text: map.loading_status_text ?? cached.status_text,
-      show_route: map.loading_show_route ?? cached.show_route
+      show_route: map.loading_show_route ?? cached.show_route,
+      show_bar: map.loading_show_bar ?? cached.show_bar,
+      speed: map.loading_speed ?? cached.speed
     });
     return writeCachedLoadingSettings(merged);
   } catch {

@@ -7,6 +7,36 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_4_0',
+    version: 'v3.4.0',
+    title: 'Loading Lebih Cepat & Rincian Tagihan Terpadu',
+    summary: 'Aplikasi terbuka lebih cepat tanpa loading berulang, animasi memuat lebih bersih, dan penyesuaian nominal pembayaran kini satu pintu.',
+    items: [
+      {
+        type: 'fixing',
+        text: 'Loading awal tidak lagi berjalan dua kali saat membuka ulang halaman atau kembali dari login.'
+      },
+      {
+        type: 'fixing',
+        text: 'Pengaturan tampilan loading global kini tersinkron penuh di semua perangkat.'
+      },
+      {
+        type: 'adjust',
+        text: 'Tampilan layar memuat disederhanakan agar jauh lebih bersih, tenang, dan ringan.'
+      },
+      {
+        type: 'adjust',
+        text: 'Form penyesuaian nominal pembayaran (kesepakatan bersama) dirapikan menjadi satu tempat tanpa duplikasi, lengkap dengan catatan otomatis di ruang chat.'
+      },
+      {
+        type: 'new',
+        text: 'Peningkatan keandalan sistem notifikasi order dan pemantauan ketersediaan layanan agar Nesstip makin stabil.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T01:18:00+07:00'
+  },
+  {
     id: 'pn_v3_3_1',
     version: 'v3.3.1',
     title: 'Perbaikan Tampilan Notifikasi & Patch Notes',

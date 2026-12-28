@@ -12,6 +12,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@sentry/node": "^11.29.0",
+    "@sentry/react": "^11.29.0",
     "@supabase/supabase-js": "^2.120.1",
     "jsqr": "^1.4.0",
     "ldrs": "^1.1.9",

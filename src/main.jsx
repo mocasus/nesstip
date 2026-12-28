@@ -2,7 +2,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { initAnalytics } from './lib/analytics';
+import { initSentry } from './lib/sentry';
 import './index.css';
+
+initSentry();
+initAnalytics();
 
 // Recover once automatically if a deploy replaces hashed JS chunks while tab is open
 window.addEventListener('vite:preloadError', (event) => {

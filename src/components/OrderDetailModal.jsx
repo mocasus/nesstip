@@ -868,118 +868,21 @@ export function OrderDetailModal({
             <Download className="h-3.5 w-3.5" /> Simpan gambar QRIS
           </a>
 
-          {/* Collapsible Custom QRIS Nominal (Kesepakatan Bersama 2 Arah) */}
+          {/* Satu pintu penyesuaian nominal — tanpa form dobel */}
           {order.payment_status !== 'paid' && order.status !== 'cancelled' && (isCustomer || isAssignedDriver || isAdmin) && (
-            <div className="w-full pt-1 text-left">
-              <button
-                type="button"
-                onClick={() => {
-                  setCustomQrisVal(String(order.total_price || 0));
-                  setCustomQrisOpen((v) => !v);
-                }}
-                className="anim-press inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#0a3566]/15 bg-white px-3 py-2 text-[11px] font-bold text-[#0a3566] transition-colors hover:bg-[#eef3f8]"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                <span>{customQrisOpen ? 'Tutup penyesuaian nominal' : 'Sesuaikan nominal QRIS (kesepakatan bersama)'}</span>
-              </button>
-
-              {customQrisOpen && (
-                <div className="anim-panel mt-2 space-y-2.5 rounded-xl border border-[#0a3566]/20 bg-white p-3">
-                  <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-[#fffdf2] px-2.5 py-2 text-[10px] leading-relaxed text-[#6b5000]">
-                    <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#b78900]" />
-                    <span>
-                      <strong>Kesepakatan 2 arah:</strong> pastikan nominal baru sudah disepakati bersama customer &amp; driver. Perubahan akan tercatat di ruang chat.
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      { label: '-2rb', delta: -2000 },
-                      { label: '+2rb', delta: 2000 },
-                      { label: '+5rb', delta: 5000 },
-                      { label: '+10rb', delta: 10000 }
-                    ].map((chip) => (
-                      <button
-                        key={chip.label}
-                        type="button"
-                        onClick={() => {
-                          const base = Math.round(Number(String(customQrisVal).replace(/\D/g, '')) || Number(order.total_price) || 0);
-                          setCustomQrisVal(String(Math.max(1000, base + chip.delta)));
-                        }}
-                        className="anim-press num rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-extrabold text-[#0a3566] hover:bg-[#e9eff6]"
-                      >
-                        {chip.label}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => setCustomQrisVal(String(Math.max(1000, Number(order.service_fee || 0) + Number(order.item_budget || 0))))}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-bold text-slate-500 hover:bg-slate-50"
-                    >
-                      Reset
-                    </button>
-                  </div>
-
-                  <label className="relative flex items-center">
-                    <span className="pointer-events-none absolute left-3 text-xs font-bold text-slate-400">Rp</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={customQrisVal}
-                      onChange={(e) => setCustomQrisVal(e.target.value.replace(/\D/g, '').slice(0, 8))}
-                      placeholder="Nominal baru"
-                      className="num h-9 w-full rounded-lg border border-slate-300 bg-slate-50 pl-9 pr-3 text-sm font-extrabold text-[#022638] outline-none focus:border-[#0a3566] focus:bg-white"
-                    />
-                  </label>
-
-                  <input
-                    type="text"
-                    maxLength={80}
-                    value={customQrisNote}
-                    onChange={(e) => setCustomQrisNote(e.target.value)}
-                    placeholder="Catatan singkat (opsional, cth: tambah parkir / nego jarak)"
-                    className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[11px] outline-none focus:border-[#0a3566] focus:bg-white"
-                  />
-
-                  <button
-                    type="button"
-                    disabled={customQrisBusy}
-                    onClick={async () => {
-                      const nextTotal = Math.round(Number(String(customQrisVal).replace(/\D/g, '')) || 0);
-                      if (nextTotal < 1000) {
-                        onToast?.('Nominal QRIS minimal Rp 1.000.', 'warning');
-                        return;
-                      }
-                      setCustomQrisBusy(true);
-                      try {
-                        const prevTotal = Number(order.total_price || 0);
-                        const feeVal = Math.max(0, nextTotal - Math.max(0, Number(order.item_budget || 0)));
-                        await onUpdateOrder(order.id, {
-                          total_price: nextTotal,
-                          service_fee: Number(order.item_budget || 0) > 0 ? feeVal : nextTotal
-                        });
-                        const noteTxt = customQrisNote.trim();
-                        await sendOrderMessage({
-                          orderId: order.id,
-                          sender: profile,
-                          body: `Nominal QRIS disesuaikan: ${fmtRp(prevTotal)} → ${fmtRp(nextTotal)} (kesepakatan bersama${noteTxt ? ` · ${noteTxt}` : ''}).`
-                        }).catch(() => {});
-                        setCustomQrisNote('');
-                        setCustomQrisOpen(false);
-                        onToast?.(`Nominal QRIS diperbarui ke ${fmtRp(nextTotal)}.`, 'success');
-                      } catch (err) {
-                        onToast?.(err?.message || 'Gagal memperbarui nominal QRIS.', 'error');
-                      } finally {
-                        setCustomQrisBusy(false);
-                      }
-                    }}
-                    className="anim-press h-9 w-full rounded-lg bg-[#0a3566] text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:opacity-60"
-                  >
-                    {customQrisBusy ? 'Memperbarui QRIS...' : `Terapkan ${fmtRp(Number(String(customQrisVal).replace(/\D/g, '')) || 0)} ke QRIS`}
-                  </button>
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setCustomQrisVal(String(order.total_price || 0));
+                setCustomQrisOpen(true);
+                const el = document.getElementById(`price-adjust-${order.id}`);
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }}
+              className="anim-press inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-[#0a3566] hover:bg-[#eef3f8]"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Nominal beda? Sesuaikan di rincian tagihan</span>
+            </button>
           )}
         </div>
       ) : order.driver_qris_url ? (
@@ -1494,65 +1397,227 @@ export function OrderDetailModal({
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-end gap-2">
-                      <label className="space-y-0.5">
-                        <span className="block text-[10px] font-bold text-slate-500">Jasa driver (Rp)</span>
-                        <input
-                          inputMode="numeric"
-                          value={editFee}
-                          onChange={(e) => setEditFee(e.target.value.replace(/\D/g, '').slice(0, 7))}
-                          className="num h-9 w-28 rounded-lg border border-slate-300 bg-white px-2.5 font-bold outline-none focus:border-[#0a3566]"
-                        />
-                      </label>
-                      {order.service_type === 'jastip' && (
+                    <div id={`price-adjust-${order.id}`} className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#022638]">
+                          <ShieldCheck className="h-3.5 w-3.5 text-[#0a3566]" />
+                          Penyesuaian Total (Kesepakatan Bersama)
+                        </span>
+                        <span className="text-[10px] font-semibold text-slate-500">Tercatat otomatis di chat</span>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { label: '-2rb', delta: -2000 },
+                          { label: '+2rb', delta: 2000 },
+                          { label: '+5rb', delta: 5000 },
+                          { label: '+10rb', delta: 10000 }
+                        ].map((chip) => (
+                          <button
+                            key={chip.label}
+                            type="button"
+                            onClick={() => {
+                              const curFee = Math.max(0, parseInt(editFee || '0', 10) || 0);
+                              setEditFee(String(Math.max(1000, curFee + chip.delta)));
+                            }}
+                            className="anim-press num rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-extrabold text-[#0a3566] hover:bg-[#e9eff6]"
+                          >
+                            {chip.label}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditFee(String(order.service_fee || 0));
+                            setEditBudget(String(order.item_budget || 0));
+                            setCustomQrisNote('');
+                          }}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-bold text-slate-500 hover:bg-slate-50"
+                        >
+                          Reset
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-end gap-2">
                         <label className="space-y-0.5">
-                          <span className="block text-[10px] font-bold text-slate-500">Belanja struk (Rp)</span>
+                          <span className="block text-[10px] font-bold text-slate-500">Jasa driver (Rp)</span>
                           <input
                             inputMode="numeric"
-                            value={editBudget}
-                            onChange={(e) => setEditBudget(e.target.value.replace(/\D/g, '').slice(0, 7))}
-                            className="num h-9 w-32 rounded-lg border border-slate-300 bg-white px-2.5 font-bold outline-none focus:border-[#0a3566]"
+                            value={editFee}
+                            onChange={(e) => setEditFee(e.target.value.replace(/\D/g, '').slice(0, 7))}
+                            className="num h-9 w-28 rounded-lg border border-slate-300 bg-white px-2.5 font-bold outline-none focus:border-[#0a3566]"
                           />
                         </label>
-                      )}
-                      <button
-                        type="button"
-                        disabled={savingFee}
-                        onClick={async () => {
-                          const fee = Math.max(0, parseInt(editFee || '0', 10));
-                          const bdg = order.service_type === 'jastip' ? Math.max(0, parseInt(editBudget || '0', 10)) : 0;
-                          setSavingFee(true);
-                          try {
-                            await onUpdateOrder(order.id, {
-                              service_fee: fee,
-                              item_budget: bdg,
-                              total_price: fee + bdg
-                            });
-                            onToast?.(
-                              `Total disimpan: ${fmtRp(fee + bdg)} (Jasa ${fmtRp(fee)}${bdg > 0 ? ` + Belanja ${fmtRp(bdg)}` : ''}).`,
-                              'success'
-                            );
-                          } finally {
-                            setSavingFee(false);
-                          }
-                        }}
-                        className="anim-press h-9 rounded-lg bg-[#0a3566] px-3.5 text-xs font-extrabold text-[#f7ca14] disabled:opacity-60"
-                      >
-                        {savingFee ? 'Menyimpan...' : 'Simpan total'}
-                      </button>
+                        {order.service_type === 'jastip' && (
+                          <label className="space-y-0.5">
+                            <span className="block text-[10px] font-bold text-slate-500">Belanja struk (Rp)</span>
+                            <input
+                              inputMode="numeric"
+                              value={editBudget}
+                              onChange={(e) => setEditBudget(e.target.value.replace(/\D/g, '').slice(0, 7))}
+                              className="num h-9 w-32 rounded-lg border border-slate-300 bg-white px-2.5 font-bold outline-none focus:border-[#0a3566]"
+                            />
+                          </label>
+                        )}
+                      </div>
+
+                      <input
+                        type="text"
+                        maxLength={80}
+                        value={customQrisNote}
+                        onChange={(e) => setCustomQrisNote(e.target.value)}
+                        placeholder="Alasan / catatan singkat (opsional, cth: tambah parkir / nego jarak)"
+                        className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-[11px] outline-none focus:border-[#0a3566]"
+                      />
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <div className="num text-[11px] font-bold text-slate-600">
+                          {(() => {
+                            const nextFee = Math.max(0, parseInt(editFee || '0', 10) || 0);
+                            const nextBdg = order.service_type === 'jastip' ? Math.max(0, parseInt(editBudget || '0', 10) || 0) : 0;
+                            const nextSum = nextFee + nextBdg;
+                            const prevSum = Number(order.total_price || 0);
+                            if (nextSum === prevSum) return <span>Total saat ini: <strong className="text-[#0a3566]">{fmtRp(prevSum)}</strong></span>;
+                            return <span>{fmtRp(prevSum)} → <strong className="text-[#0a3566]">{fmtRp(nextSum)}</strong></span>;
+                          })()}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={savingFee}
+                          onClick={async () => {
+                            const fee = Math.max(0, parseInt(editFee || '0', 10));
+                            const bdg = order.service_type === 'jastip' ? Math.max(0, parseInt(editBudget || '0', 10)) : 0;
+                            const nextSum = fee + bdg;
+                            if (nextSum < 1000) {
+                              onToast?.('Total tagihan minimal Rp 1.000.', 'warning');
+                              return;
+                            }
+                            const prevSum = Number(order.total_price || 0);
+                            setSavingFee(true);
+                            try {
+                              await onUpdateOrder(order.id, {
+                                service_fee: fee,
+                                item_budget: bdg,
+                                total_price: nextSum
+                              });
+                              if (nextSum !== prevSum || customQrisNote.trim()) {
+                                const noteTxt = customQrisNote.trim();
+                                await sendOrderMessage({
+                                  orderId: order.id,
+                                  sender: profile,
+                                  body: `Total disepakati bersama: ${fmtRp(prevSum)} → ${fmtRp(nextSum)} (Jasa ${fmtRp(fee)}${bdg > 0 ? ` + Belanja ${fmtRp(bdg)}` : ''}${noteTxt ? ` · ${noteTxt}` : ''}).`
+                                }).catch(() => {});
+                              }
+                              setCustomQrisNote('');
+                              onToast?.(`Total disimpan: ${fmtRp(nextSum)}.`, 'success');
+                            } finally {
+                              setSavingFee(false);
+                            }
+                          }}
+                          className="anim-press h-9 rounded-lg bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:opacity-60"
+                        >
+                          {savingFee ? 'Menyimpan...' : 'Simpan total'}
+                        </button>
+                      </div>
                     </div>
-                    {(() => {
-                      const nextFee = Math.max(0, parseInt(editFee || '0', 10) || 0);
-                      const nextBdg = order.service_type === 'jastip' ? Math.max(0, parseInt(editBudget || '0', 10) || 0) : 0;
-                      const nextSum = nextFee + nextBdg;
-                      if (nextSum === Number(order.total_price || 0)) return null;
-                      return (
-                        <p className="num text-[11px] font-bold text-[#0a3566]">
-                          Total baru: {fmtRp(nextSum)}
-                          {order.service_type === 'jastip' ? ` (Jasa ${fmtRp(nextFee)} + Belanja ${fmtRp(nextBdg)})` : ''}
+                  </div>
+                )}
+
+                {/* Customer-only collapsible single adjuster (never duplicated with driver form!) */}
+                {!isActingDriver && isCustomer && order.payment_status !== 'paid' && order.status !== 'cancelled' && !isJastipAwaitingTotal && (
+                  <div id={`price-adjust-${order.id}`} className="border-t border-slate-100 pt-3 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomQrisVal(String(order.total_price || 0));
+                        setCustomQrisOpen((v) => !v);
+                      }}
+                      className="anim-press inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#0a3566]/15 bg-[#f8fafc] px-3 py-2 text-[11px] font-bold text-[#0a3566] hover:bg-[#eef3f8]"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      <span>{customQrisOpen ? 'Tutup penyesuaian nominal' : 'Ajukan penyesuaian nominal (kesepakatan bersama)'}</span>
+                    </button>
+                    {customQrisOpen && (
+                      <div className="anim-panel mt-2.5 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                        <p className="text-[10px] leading-relaxed text-[#6b5000]">
+                          Pastikan nominal baru sudah disepakati dengan driver di chat. Perubahan otomatis tercatat.
                         </p>
-                      );
-                    })()}
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            { label: '-2rb', delta: -2000 },
+                            { label: '+2rb', delta: 2000 },
+                            { label: '+5rb', delta: 5000 },
+                            { label: '+10rb', delta: 10000 }
+                          ].map((chip) => (
+                            <button
+                              key={chip.label}
+                              type="button"
+                              onClick={() => {
+                                const base = Math.round(Number(String(customQrisVal).replace(/\D/g, '')) || Number(order.total_price) || 0);
+                                setCustomQrisVal(String(Math.max(1000, base + chip.delta)));
+                              }}
+                              className="anim-press num rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-extrabold text-[#0a3566] hover:bg-[#e9eff6]"
+                            >
+                              {chip.label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={customQrisVal}
+                            onChange={(e) => setCustomQrisVal(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                            placeholder="Nominal baru"
+                            className="num h-9 w-32 rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-extrabold outline-none focus:border-[#0a3566]"
+                          />
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={customQrisNote}
+                            onChange={(e) => setCustomQrisNote(e.target.value)}
+                            placeholder="Catatan singkat (opsional)"
+                            className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] outline-none focus:border-[#0a3566]"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={customQrisBusy}
+                          onClick={async () => {
+                            const nextTotal = Math.round(Number(String(customQrisVal).replace(/\D/g, '')) || 0);
+                            if (nextTotal < 1000) {
+                              onToast?.('Nominal minimal Rp 1.000.', 'warning');
+                              return;
+                            }
+                            setCustomQrisBusy(true);
+                            try {
+                              const prevTotal = Number(order.total_price || 0);
+                              const feeVal = Math.max(0, nextTotal - Math.max(0, Number(order.item_budget || 0)));
+                              await onUpdateOrder(order.id, {
+                                total_price: nextTotal,
+                                service_fee: Number(order.item_budget || 0) > 0 ? feeVal : nextTotal
+                              });
+                              const noteTxt = customQrisNote.trim();
+                              await sendOrderMessage({
+                                orderId: order.id,
+                                sender: profile,
+                                body: `Total disepakati bersama: ${fmtRp(prevTotal)} → ${fmtRp(nextTotal)}${noteTxt ? ` · ${noteTxt}` : ''}.`
+                              }).catch(() => {});
+                              setCustomQrisNote('');
+                              setCustomQrisOpen(false);
+                              onToast?.(`Total diperbarui ke ${fmtRp(nextTotal)}.`, 'success');
+                            } catch (err) {
+                              onToast?.(err?.message || 'Gagal memperbarui nominal.', 'error');
+                            } finally {
+                              setCustomQrisBusy(false);
+                            }
+                          }}
+                          className="anim-press h-9 w-full rounded-lg bg-[#0a3566] text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:opacity-60"
+                        >
+                          {customQrisBusy ? 'Memperbarui...' : `Terapkan ${fmtRp(Number(String(customQrisVal).replace(/\D/g, '')) || 0)}`}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

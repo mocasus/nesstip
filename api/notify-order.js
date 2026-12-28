@@ -1,4 +1,7 @@
 import { sendNotification, setVapidDetails } from 'web-push';
+import { logEvent } from './_lib/logger.js';
+import { checkRateLimit, getClientIp } from './_lib/rateLimit.js';
+import { captureApiException } from './_lib/sentry.js';
 
 /**
  * Vercel Serverless Function: kirim notifikasi ke driver online saat ada order baru
@@ -165,6 +168,11 @@ export default async function handler(req, res) {
   }
 
   const resendKey = (process.env.RESEND_API_KEY || '').trim();
+  const brevoKey = (process.env.BREVO_API_KEY || '').trim();
+  const brevoSender = (process.env.BREVO_FROM_EMAIL || 'noreply@nesstip.my.id').trim();
+  const oneSignalAppId = (process.env.ONESIGNAL_APP_ID || '').trim();
+  const oneSignalApiKey = (process.env.ONESIGNAL_API_KEY || '').trim();
+  const oneSignalReady = Boolean(oneSignalAppId && oneSignalApiKey);
   const relayUrl = (process.env.WA_RELAY_URL || '').trim().replace(/\/+$/, '');
   const relayKey = (process.env.WA_RELAY_KEY || '').trim();
   const jadibotwaKey = (process.env.JADIBOTWA_API_KEY || '').trim();
@@ -194,11 +202,19 @@ export default async function handler(req, res) {
     .map((s) => s.trim().toLowerCase())
     .filter((s) => providerFlags[s]);
   const webPushReady = Boolean(vapidPublic && vapidPrivate);
-  if ((!resendKey && waProviderOrder.length === 0 && !webPushReady) || !supabaseUrl || !serviceKey) {
+  if ((!resendKey && !brevoKey && waProviderOrder.length === 0 && !webPushReady && !oneSignalReady) || !supabaseUrl || !serviceKey) {
     return res.status(200).json({
       skipped: true,
-      reason: 'Notification env vars (WA_RELAY / JADIBOTWA / WACATALYST / FONNTE / RESEND / VAPID / SUPABASE_SERVICE_ROLE_KEY) belum diset di Vercel.'
+      reason: 'Notification env vars (WA_RELAY / JADIBOTWA / WACATALYST / FONNTE / RESEND / BREVO / VAPID / ONESIGNAL / SUPABASE_SERVICE_ROLE_KEY) belum diset di Vercel.'
     });
+  }
+
+  // Rate limit lapis Redis (Upstash) per IP agar anti-spam tidak hanya mengandalkan DB
+  const ip = getClientIp(req);
+  const rl = await checkRateLimit({ key: `notify:${ip}`, limit: 15, windowSec: 60 });
+  if (!rl.allowed) {
+    await logEvent('warn', 'notify-order', 'rate limit exceeded', { ip });
+    return res.status(429).json({ error: 'Terlalu banyak permintaan notifikasi. Coba lagi sebentar.' });
   }
 
   let parsedBody = req.body || {};
@@ -320,7 +336,8 @@ export default async function handler(req, res) {
     };
 
     // 1. Kirim email individual via Resend Batch API agar daftar email driver TIDAK saling terlihat
-    if (resendKey && !spamState.skipEmail && emailRecipients.length > 0) {
+    //    Bila Resend gagal / kuota habis (atau tidak diset), otomatis fallback ke Brevo (noreply@nesstip.my.id).
+    if ((resendKey || brevoKey) && !spamState.skipEmail && emailRecipients.length > 0) {
       const subject = `Order ${serviceLabel} baru · ${verifiedOrder.pickup_detail} → ${verifiedOrder.dropoff_detail}`;
       const html = `
         <div style="font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;background:#f8fafc;padding:20px">
@@ -371,44 +388,86 @@ export default async function handler(req, res) {
         </div>
       `;
 
-      const batchPayload = emailRecipients.map((recipient) => ({
-        from: fromEmail,
-        to: [recipient],
-        subject,
-        html
-      }));
-
-      const mailRes = await fetch('https://api.resend.com/emails/batch', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(batchPayload)
-      });
-
-      if (mailRes.ok) {
-        results.emailSent = emailRecipients.length;
-      } else {
-        // Fallback aman bila batch ditolak: kirim dengan BCC agar alamat penerima tetap tersembunyi
-        const bccRes = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${resendKey}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
+      let emailOk = false;
+      if (resendKey) {
+        try {
+          const batchPayload = emailRecipients.map((recipient) => ({
             from: fromEmail,
-            to: [fromEmail],
-            bcc: emailRecipients,
+            to: [recipient],
             subject,
             html
-          })
-        });
-        if (bccRes.ok) {
-          results.emailSent = emailRecipients.length;
-        } else {
-          results.errors.push(`Resend: ${await mailRes.text()}`);
+          }));
+          const mailRes = await fetch('https://api.resend.com/emails/batch', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${resendKey}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(batchPayload)
+          });
+          if (mailRes.ok) {
+            results.emailSent = emailRecipients.length;
+            results.emailProvider = 'resend';
+            emailOk = true;
+          } else {
+            const bccRes = await fetch('https://api.resend.com/emails', {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${resendKey}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                from: fromEmail,
+                to: [fromEmail],
+                bcc: emailRecipients,
+                subject,
+                html
+              })
+            });
+            if (bccRes.ok) {
+              results.emailSent = emailRecipients.length;
+              results.emailProvider = 'resend';
+              emailOk = true;
+            } else {
+              results.errors.push(`Resend HTTP ${mailRes.status}: ${await mailRes.text().catch(() => '')}`);
+            }
+          }
+        } catch (err) {
+          results.errors.push(`Resend error: ${err?.message || 'network error'}`);
+        }
+      }
+
+      // Fallback otomatis ke Brevo bila Resend gagal / kuota habis / belum diset
+      if (!emailOk && brevoKey) {
+        try {
+          let brevoSent = 0;
+          for (const recipient of emailRecipients) {
+            const brRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+              method: 'POST',
+              headers: {
+                'api-key': brevoKey,
+                'Content-Type': 'application/json',
+                Accept: 'application/json'
+              },
+              body: JSON.stringify({
+                sender: { name: 'Nesstip UNNES', email: brevoSender },
+                to: [{ email: recipient }],
+                subject,
+                htmlContent: html
+              })
+            });
+            if (brRes.ok) {
+              brevoSent += 1;
+            } else {
+              results.errors.push(`Brevo HTTP ${brRes.status}: ${await brRes.text().catch(() => '')}`);
+            }
+          }
+          if (brevoSent > 0) {
+            results.emailSent = brevoSent;
+            results.emailProvider = 'brevo';
+          }
+        } catch (err) {
+          results.errors.push(`Brevo error: ${err?.message || 'network error'}`);
         }
       }
     }
@@ -580,17 +639,67 @@ export default async function handler(req, res) {
       }
     }
 
+    // 4. Fallback push cadangan via OneSignal bila VAPID gagal / mengirim 0 push
+    if (oneSignalReady && results.pushSent === 0 && !results.stoppedEarly && eligibleDrivers.length > 0) {
+      try {
+        const osRes = await fetch('https://api.onesignal.com/notifications', {
+          method: 'POST',
+          headers: {
+            Authorization: `Key ${oneSignalApiKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            app_id: oneSignalAppId,
+            include_aliases: {
+              external_id: eligibleDrivers.map((d) => String(d.id)).filter(Boolean)
+            },
+            target_channel: 'push',
+            headings: { en: `Order ${serviceLabel} Baru · ${feeStr}` },
+            contents: {
+              en: `${verifiedOrder.pickup_detail} → ${verifiedOrder.dropoff_detail}`
+            },
+            url: siteUrl
+          })
+        });
+        if (osRes.ok) {
+          const osData = await osRes.json().catch(() => ({}));
+          if (osData?.id) {
+            results.pushSent += 1;
+            results.pushProvider = 'onesignal';
+          }
+        } else {
+          results.errors.push(`OneSignal HTTP ${osRes.status}: ${await osRes.text().catch(() => '')}`);
+        }
+      } catch (err) {
+        results.errors.push(`OneSignal error: ${err?.message || 'error'}`);
+      }
+    }
+
     if (results.errors.length) {
-      console.error('[notify-order] partial warnings:', results.errors);
+      await logEvent('warn', 'notify-order', 'partial warnings', {
+        orderId: verifiedOrder.id,
+        warningCount: results.errors.length,
+        errors: results.errors
+      });
+    } else {
+      await logEvent('info', 'notify-order', 'order notified', {
+        orderId: verifiedOrder.id,
+        emailSent: results.emailSent,
+        emailProvider: results.emailProvider || 'none',
+        waSent: results.waSent,
+        pushSent: results.pushSent
+      });
     }
 
     return res.status(200).json({
       sent: results.emailSent + results.waSent + results.pushSent,
       emailSent: results.emailSent,
+      ...(results.emailProvider ? { emailProvider: results.emailProvider } : {}),
       waSent: results.waSent,
       waFallbackUsed: results.waFallbackUsed,
       waProviders: results.waProviders,
       pushSent: results.pushSent,
+      ...(results.pushProvider ? { pushProvider: results.pushProvider } : {}),
       stoppedEarly: results.stoppedEarly,
       ...(results.emailSkippedReason ? { emailSkippedReason: results.emailSkippedReason } : {}),
       driversOnline: eligibleDrivers.length,
@@ -598,6 +707,10 @@ export default async function handler(req, res) {
       ...(results.errors.length ? { warnings: results.errors } : {})
     });
   } catch (err) {
+    await logEvent('error', 'notify-order', err?.message || 'Internal error', {
+      orderId: order?.id || 'unknown'
+    });
+    await captureApiException(err, { route: '/api/notify-order', orderId: order?.id || 'unknown' });
     return res.status(500).json({ error: err?.message || 'Internal error' });
   }
 }
