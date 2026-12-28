@@ -1056,3 +1056,5 @@ export function DriverPanel({
     </div>
   );
 }
+
+export default DriverPanel;

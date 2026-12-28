@@ -7,6 +7,20 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_4_4',
+    version: 'v3.4.4',
+    title: 'Perbaikan Pemuatan Tab Driver & Modul Halaman',
+    summary: 'Peningkatan keandalan saat berpindah tab setelah pembaruan aplikasi atau saat koneksi sempat terputus.',
+    items: [
+      {
+        type: 'fixing',
+        text: 'Perpindahan ke tab Driver dan halaman lain kini otomatis mencoba ulang bila koneksi sempat timeout, serta terhindar dari layar kosong saat ada pembaruan versi.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T02:24:00+07:00'
+  },
+  {
     id: 'pn_v3_4_3',
     version: 'v3.4.3',
     title: 'Masuk Aplikasi Lebih Cepat & Anti-Stuck',

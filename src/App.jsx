@@ -26,22 +26,72 @@ import { ToastBanner } from './components/ToastBanner';
 import { VerificationBadges } from './components/VerificationBadges';
 import { WhatsAppIcon } from './components/WhatsAppIcon';
 
+// Resilient lazy loader: retries once on transient timeout, validates named/default export,
+// and reloads cleanly once if a fresh Vercel deploy replaced hashed chunks mid-session.
+function lazySafe(importer, exportName) {
+  return lazy(async () => {
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const mod = await importer();
+        const Comp = mod?.[exportName] || mod?.default;
+        if (typeof Comp === 'function' || (typeof Comp === 'object' && Comp !== null)) {
+          return { default: Comp };
+        }
+        throw new Error(`Module ${exportName} tidak ditemukan (kemungkinan cache lama).`);
+      } catch (err) {
+        lastErr = err;
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 350));
+        }
+      }
+    }
+    try {
+      if (!sessionStorage.getItem('nesstip_chunk_reloaded')) {
+        sessionStorage.setItem('nesstip_chunk_reloaded', '1');
+        window.location.reload();
+        return { default: () => null };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    console.warn(`lazySafe failed for ${exportName}:`, lastErr);
+    return {
+      default: function LazyReloadCard() {
+        return (
+          <div className="mx-auto my-8 max-w-sm space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-center text-xs text-[#022638]">
+            <p className="font-extrabold">Halaman sedang diperbarui</p>
+            <p className="text-slate-500">Koneksi sempat terputus atau ada versi baru. Muat ulang sebentar ya.</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="h-9 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14]"
+            >
+              Muat ulang
+            </button>
+          </div>
+        );
+      }
+    };
+  });
+}
+
 // Lazy-load heavy tabs, routes, map & modals so initial page load stays fast
-const AdminPanel = lazy(() => import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel })));
-const ArisanPanel = lazy(() => import('./components/ArisanPanel').then((m) => ({ default: m.ArisanPanel })));
-const CreateOrderModal = lazy(() => import('./components/CreateOrderModal').then((m) => ({ default: m.CreateOrderModal })));
-const DriverDetailModal = lazy(() => import('./components/DriverDetailModal').then((m) => ({ default: m.DriverDetailModal })));
-const DriverPanel = lazy(() => import('./components/DriverPanel').then((m) => ({ default: m.DriverPanel })));
-const LegalPage = lazy(() => import('./components/LegalPage').then((m) => ({ default: m.LegalPage })));
-const MenfessPanel = lazy(() => import('./components/MenfessPanel').then((m) => ({ default: m.MenfessPanel })));
-const OpenPoPanel = lazy(() => import('./components/OpenPoPanel').then((m) => ({ default: m.OpenPoPanel })));
-const OrderDetailModal = lazy(() => import('./components/OrderDetailModal').then((m) => ({ default: m.OrderDetailModal })));
-const ProfilePanel = lazy(() => import('./components/ProfilePanel').then((m) => ({ default: m.ProfilePanel })));
-const QnaPage = lazy(() => import('./components/QnaPage').then((m) => ({ default: m.QnaPage })));
-const ServiceLandingPage = lazy(() => import('./components/ServiceLandingPage').then((m) => ({ default: m.ServiceLandingPage })));
-const TutorialStudioModal = lazy(() => import('./components/TutorialStudioModal').then((m) => ({ default: m.TutorialStudioModal })));
-const UnnesMapPicker = lazy(() => import('./components/UnnesMapPicker').then((m) => ({ default: m.UnnesMapPicker })));
-const WaRequiredModal = lazy(() => import('./components/WaRequiredModal').then((m) => ({ default: m.WaRequiredModal })));
+const AdminPanel = lazySafe(() => import('./components/AdminPanel'), 'AdminPanel');
+const ArisanPanel = lazySafe(() => import('./components/ArisanPanel'), 'ArisanPanel');
+const CreateOrderModal = lazySafe(() => import('./components/CreateOrderModal'), 'CreateOrderModal');
+const DriverDetailModal = lazySafe(() => import('./components/DriverDetailModal'), 'DriverDetailModal');
+const DriverPanel = lazySafe(() => import('./components/DriverPanel'), 'DriverPanel');
+const LegalPage = lazySafe(() => import('./components/LegalPage'), 'LegalPage');
+const MenfessPanel = lazySafe(() => import('./components/MenfessPanel'), 'MenfessPanel');
+const OpenPoPanel = lazySafe(() => import('./components/OpenPoPanel'), 'OpenPoPanel');
+const OrderDetailModal = lazySafe(() => import('./components/OrderDetailModal'), 'OrderDetailModal');
+const ProfilePanel = lazySafe(() => import('./components/ProfilePanel'), 'ProfilePanel');
+const QnaPage = lazySafe(() => import('./components/QnaPage'), 'QnaPage');
+const ServiceLandingPage = lazySafe(() => import('./components/ServiceLandingPage'), 'ServiceLandingPage');
+const TutorialStudioModal = lazySafe(() => import('./components/TutorialStudioModal'), 'TutorialStudioModal');
+const UnnesMapPicker = lazySafe(() => import('./components/UnnesMapPicker'), 'UnnesMapPicker');
+const WaRequiredModal = lazySafe(() => import('./components/WaRequiredModal'), 'WaRequiredModal');
 
 const HOME_TOUR_STEPS = [
   {
