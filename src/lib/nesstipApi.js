@@ -1673,6 +1673,84 @@ export async function verifyArisanPayment(paymentId, status, adminId, note = '')
   return data;
 }
 
+export async function adminSetArisanPayment({
+  groupId,
+  memberId,
+  userId,
+  roundNumber,
+  amount,
+  status,
+  adminId,
+  note = ''
+}) {
+  requireSupabase();
+  const now = new Date().toISOString();
+  const row = {
+    id: makeId('ap'),
+    group_id: groupId,
+    member_id: memberId,
+    user_id: userId,
+    round_number: roundNumber,
+    amount: Math.max(0, Math.round(Number(amount) || 0)),
+    proof_url: '',
+    status,
+    verified_by: adminId || null,
+    verified_at: status === 'paid' || status === 'rejected' ? now : null,
+    note: String(note || '').trim().slice(0, 160),
+    created_at: now,
+    updated_at: now
+  };
+  const { data, error } = await supabase
+    .from('arisan_payments')
+    .upsert(row, { onConflict: 'group_id,member_id,round_number' })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function removeArisanMember(memberId) {
+  requireSupabase();
+  const { error } = await supabase.from('arisan_members').delete().eq('id', memberId);
+  if (error) throw error;
+  return true;
+}
+
+export async function searchAdminProfiles({ query = '', filter = 'all', limit = 80 } = {}) {
+  requireSupabase();
+  let req = supabase
+    .from('profiles')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(filter === 'customer' ? 200 : Math.max(10, Math.min(200, Number(limit) || 80)));
+
+  if (filter === 'suspended') {
+    req = req.gt('suspended_until', new Date().toISOString());
+  } else if (filter === 'driver') {
+    req = req.eq('driver_status', 'approved');
+  } else if (filter === 'admin') {
+    req = req.eq('role', 'admin');
+  }
+
+  const cleanQ = String(query || '').trim().replace(/[%,()]/g, ' ');
+  if (cleanQ) {
+    req = req.or(
+      `full_name.ilike.%${cleanQ}%,email.ilike.%${cleanQ}%,phone.ilike.%${cleanQ}%,vehicle_info.ilike.%${cleanQ}%`
+    );
+  }
+
+  const { data, error } = await req;
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : [];
+  if (filter === 'customer') {
+    return rows.filter((p) => p.role !== 'admin' && p.driver_status !== 'approved');
+  }
+  if (filter === 'driver') {
+    return rows.filter((p) => p.role !== 'admin');
+  }
+  return rows;
+}
+
 export async function recordArisanDraw({ groupId, roundNumber, winnerMember, potAmount, adminId, nextRound, nextStatus }) {
   requireSupabase();
   const now = new Date().toISOString();
@@ -1690,12 +1768,13 @@ export async function recordArisanDraw({ groupId, roundNumber, winnerMember, pot
   const { data: draw, error: drawErr } = await supabase.from('arisan_draws').insert(drawRow).select('*').single();
   if (drawErr) throw drawErr;
 
-  await supabase
+  const { error: memErr } = await supabase
     .from('arisan_members')
     .update({ has_won: true, won_round: roundNumber, won_at: now })
     .eq('id', winnerMember.id);
+  if (memErr) throw memErr;
 
-  const { data: updatedGroup } = await supabase
+  const { data: updatedGroup, error: grpErr } = await supabase
     .from('arisan_groups')
     .update({
       current_round: nextRound,
@@ -1705,6 +1784,7 @@ export async function recordArisanDraw({ groupId, roundNumber, winnerMember, pot
     .eq('id', groupId)
     .select('*')
     .single();
+  if (grpErr) throw grpErr;
 
   return { draw, updatedGroup };
 }

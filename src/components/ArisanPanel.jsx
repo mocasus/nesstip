@@ -8,7 +8,7 @@ import {
   Download,
   ExternalLink,
   FlaskConical,
-  Lock,
+  Pencil,
   Plus,
   QrCode,
   RefreshCw,
@@ -19,17 +19,29 @@ import {
   Trash2,
   Trophy,
   UploadCloud,
+  UserMinus,
   Users,
   X,
   ZoomIn
 } from 'lucide-react';
-import { fmtRp, formatDisplayName, formatWaLocal, hasValidWaPhone, isValidWaPhone, playSfx } from '../data/unnes';
 import {
+  buildWaUrl,
+  fmtDateRelative,
+  fmtRp,
+  formatDisplayName,
+  formatWaLocal,
+  hasValidWaPhone,
+  isValidWaPhone,
+  playSfx
+} from '../data/unnes';
+import {
+  adminSetArisanPayment,
   createArisanGroup,
   deleteArisanGroup,
   fetchArisanData,
   joinArisanGroup,
   recordArisanDraw,
+  removeArisanMember,
   sendArisanGroupInvites,
   submitArisanPayment,
   updateArisanGroup,
@@ -43,6 +55,7 @@ import {
   renderQrDataUrl
 } from '../lib/qris';
 import { supabase } from '../lib/supabase';
+import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { ReceiptZoomModal } from './PoBuyerTools';
 import { SlidingSegmented } from './SlidingSegmented';
 import { WhatsAppIcon } from './WhatsAppIcon';
@@ -178,6 +191,8 @@ export function ArisanPanel({
   const [refreshing, setRefreshing] = useState(false);
   const [liveStatus, setLiveStatus] = useState('connecting');
   const [demoEnabled, setDemoEnabled] = useState(false);
+  const [lobbyFilter, setLobbyFilter] = useState('all');
+  const [lobbyQuery, setLobbyQuery] = useState('');
 
   // Create group modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -188,6 +203,17 @@ export function ArisanPanel({
   const [maxMembers, setMaxMembers] = useState('10');
   const [createBusy, setCreateBusy] = useState(false);
 
+  // Edit group modal (Admin)
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editDesc, setEditDesc] = useState('');
+  const [editAmount, setEditAmount] = useState('');
+  const [editFrequency, setEditFrequency] = useState('weekly');
+  const [editMaxMembers, setEditMaxMembers] = useState('10');
+  const [editStatus, setEditStatus] = useState('open');
+  const [editBusy, setEditBusy] = useState(false);
+  const [syncQrisBusy, setSyncQrisBusy] = useState(false);
+
   // Detail modal
   const [activeGroupId, setActiveGroupId] = useState('');
   const [detailTab, setDetailTab] = useState('members');
@@ -196,6 +222,10 @@ export function ArisanPanel({
   const [joinBusy, setJoinBusy] = useState(false);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [verifyBusyId, setVerifyBusyId] = useState('');
+  const [rejectPayTarget, setRejectPayTarget] = useState(null);
+  const [rejectPayNote, setRejectPayNote] = useState('');
+  const [confirmRemoveMember, setConfirmRemoveMember] = useState(null);
+  const [removeMemberBusy, setRemoveMemberBusy] = useState(false);
   const [zoomProof, setZoomProof] = useState(null);
   const [shareModalGroup, setShareModalGroup] = useState(null);
   const [confirmDeleteGroup, setConfirmDeleteGroup] = useState(null);
@@ -249,18 +279,21 @@ export function ArisanPanel({
 
   // Escape closes topmost modal first
   useEffect(() => {
-    if (!createOpen && !activeGroupId && !confirmJoinOpen && !shareModalGroup && !confirmDeleteGroup) return undefined;
+    if (!createOpen && !editOpen && !activeGroupId && !confirmJoinOpen && !shareModalGroup && !confirmDeleteGroup && !confirmRemoveMember && !rejectPayTarget) return undefined;
     const onKey = (e) => {
       if (e.key !== 'Escape' || zoomProof) return;
-      if (confirmDeleteGroup && !deleteBusy) setConfirmDeleteGroup(null);
+      if (rejectPayTarget && !verifyBusyId) setRejectPayTarget(null);
+      else if (confirmRemoveMember && !removeMemberBusy) setConfirmRemoveMember(null);
+      else if (confirmDeleteGroup && !deleteBusy) setConfirmDeleteGroup(null);
       else if (confirmJoinOpen && !joinBusy) setConfirmJoinOpen(false);
       else if (shareModalGroup) setShareModalGroup(null);
+      else if (editOpen && !editBusy) setEditOpen(false);
       else if (createOpen && !createBusy) setCreateOpen(false);
       else if (activeGroupId && !spinning) setActiveGroupId('');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [createOpen, createBusy, activeGroupId, confirmJoinOpen, joinBusy, shareModalGroup, confirmDeleteGroup, deleteBusy, zoomProof, spinning]);
+  }, [createOpen, createBusy, editOpen, editBusy, activeGroupId, confirmJoinOpen, joinBusy, shareModalGroup, confirmDeleteGroup, deleteBusy, confirmRemoveMember, removeMemberBusy, rejectPayTarget, verifyBusyId, zoomProof, spinning]);
 
   // Sinkronkan input link grup WA hanya saat berpindah grup (jangan hapus ketikan saat realtime refresh)
   useEffect(() => {
@@ -326,9 +359,30 @@ export function ArisanPanel({
     return {
       total: real.length,
       open: real.filter((g) => g.status === 'open').length,
-      running: real.filter((g) => g.status === 'running').length
+      running: real.filter((g) => g.status === 'running').length,
+      completed: real.filter((g) => g.status === 'completed').length,
+      joined: groups.filter((g) =>
+        members.some((m) => m.group_id === g.id && m.status !== 'removed' && m.user_id === profile?.id)
+      ).length
     };
-  }, [groups]);
+  }, [groups, members, profile?.id]);
+
+  const filteredGroups = useMemo(() => {
+    const q = lobbyQuery.trim().toLowerCase();
+    return groups.filter((g) => {
+      if (lobbyFilter === 'joined') {
+        const isIn = members.some((m) => m.group_id === g.id && m.status !== 'removed' && m.user_id === profile?.id);
+        if (!isIn) return false;
+      } else if (lobbyFilter !== 'all' && g.status !== lobbyFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return [g.title, g.description, g.id].filter(Boolean).some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [groups, members, profile?.id, lobbyFilter, lobbyQuery]);
+
+  const adminProfileQrisReady = isValidQrisPayload(profile?.qris_payload || '');
+  const envQrisReady = isValidQrisPayload(getEnvDefaultQrisPayload());
 
   useEffect(() => {
     onOpenCountChange?.(groupStats.open);
@@ -378,6 +432,14 @@ export function ArisanPanel({
   const potAmount = useMemo(
     () => (activeGroup ? paidCount * Number(activeGroup.amount || 0) : 0),
     [activeGroup, paidCount]
+  );
+  const wonCount = useMemo(
+    () => groupMembers.filter((m) => m.has_won).length,
+    [groupMembers]
+  );
+  const unpaidMembers = useMemo(
+    () => groupMembers.filter((m) => paymentByMemberId[m.id]?.status !== 'paid'),
+    [groupMembers, paymentByMemberId]
   );
 
   const applyDemoSeed = (openModal = false) => {
@@ -453,6 +515,215 @@ export function ArisanPanel({
       buildArisanShareUrl(activeGroup.id)
     ].join('\n');
     void copyText(msg, `win-${activeGroup.id}`, 'Pengumuman pemenang siap dikirim ke WA!');
+  };
+
+  const handleCopyUnpaidReminder = () => {
+    if (!activeGroup || unpaidMembers.length === 0) return;
+    const msg = [
+      `Pengingat Iuran ${activeGroup.title} (Putaran #${activeGroup.current_round})`,
+      `Nominal: ${fmtRp(activeGroup.amount)}`,
+      '',
+      'Yang belum lunas:',
+      ...unpaidMembers.map((m, idx) => {
+        const st = PAY_STATUS_META[paymentByMemberId[m.id]?.status || 'unpaid']?.label || 'Belum bayar';
+        return `${idx + 1}. ${formatDisplayName(m.member_name)} (${st})`;
+      }),
+      '',
+      'Upload bukti / bayar QRIS di:',
+      buildArisanShareUrl(activeGroup.id)
+    ].join('\n');
+    void copyText(msg, `unpaid-${activeGroup.id}`, `Pengingat untuk ${unpaidMembers.length} anggota disalin!`);
+  };
+
+  const handleCopyDrawHistory = () => {
+    if (!activeGroup || groupDraws.length === 0) return;
+    const lines = [
+      `Riwayat Pemenang ${activeGroup.title}`,
+      ...groupDraws
+        .slice()
+        .sort((a, b) => a.round_number - b.round_number)
+        .map((d) => `Putaran #${d.round_number}: ${formatDisplayName(d.winner_name)} (${fmtRp(d.pot_amount)})`),
+      '',
+      buildArisanShareUrl(activeGroup.id)
+    ];
+    void copyText(lines.join('\n'), `draws-${activeGroup.id}`, 'Riwayat pemenang disalin!');
+  };
+
+  const openEditModal = () => {
+    if (!activeGroup || !isAdmin) return;
+    setEditTitle(activeGroup.title || '');
+    setEditDesc(activeGroup.description || '');
+    setEditAmount(String(activeGroup.amount || 50000));
+    setEditFrequency(activeGroup.frequency || 'weekly');
+    setEditMaxMembers(String(activeGroup.max_members || 10));
+    setEditStatus(activeGroup.status || 'open');
+    setEditOpen(true);
+  };
+
+  const handleSaveEditGroup = async (e) => {
+    e.preventDefault();
+    if (!activeGroup || !isAdmin || editBusy) return;
+    const cleanAmount = Math.round(Number(String(editAmount).replace(/\D/g, '')) || 0);
+    const cleanMax = Math.round(Number(String(editMaxMembers).replace(/\D/g, '')) || 0);
+    if (!editTitle.trim()) {
+      onToast?.('Nama arisan tidak boleh kosong.', 'warning');
+      return;
+    }
+    if (cleanAmount < 1000) {
+      onToast?.('Nominal iuran minimal Rp 1.000.', 'warning');
+      return;
+    }
+    if (cleanMax < Math.max(2, groupMembers.length) || cleanMax > 100) {
+      onToast?.(`Maks. anggota minimal ${Math.max(2, groupMembers.length)} (sesuai jumlah peserta) s/d 100.`, 'warning');
+      return;
+    }
+    setEditBusy(true);
+    const patch = {
+      title: editTitle.trim().slice(0, 100),
+      description: editDesc.trim().slice(0, 280),
+      amount: cleanAmount,
+      frequency: editFrequency,
+      max_members: cleanMax,
+      status: editStatus
+    };
+    try {
+      if (isDemoArisan(activeGroup.id)) {
+        setGroups((prev) => prev.map((g) => (g.id === activeGroup.id ? { ...g, ...patch } : g)));
+        setEditOpen(false);
+        playSfx('success');
+        onToast?.('Perubahan grup demo disimpan.', 'success');
+        return;
+      }
+      const up = await updateArisanGroup(activeGroup.id, patch);
+      setGroups((prev) => prev.map((g) => (g.id === up.id ? up : g)));
+      setEditOpen(false);
+      playSfx('success');
+      onToast?.('Detail grup arisan diperbarui.', 'success');
+    } catch (err) {
+      playSfx('alert');
+      onToast?.(err?.message || 'Gagal memperbarui grup arisan.', 'error');
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
+  const handleSyncGroupQris = async () => {
+    if (!activeGroup || !isAdmin || syncQrisBusy) return;
+    if (!adminProfileQrisReady && !String(profile?.qris_url || '').trim()) {
+      onToast?.('Unggah QRIS valid di menu Profil dulu agar bisa disinkronkan.', 'warning');
+      return;
+    }
+    setSyncQrisBusy(true);
+    const patch = {
+      qris_payload: adminProfileQrisReady ? String(profile.qris_payload).trim() : '',
+      qris_url: String(profile?.qris_url || '').trim()
+    };
+    try {
+      if (isDemoArisan(activeGroup.id)) {
+        setGroups((prev) => prev.map((g) => (g.id === activeGroup.id ? { ...g, ...patch } : g)));
+        playSfx('success');
+        onToast?.('QRIS grup demo disinkronkan dari Profil Admin.', 'success');
+        return;
+      }
+      const up = await updateArisanGroup(activeGroup.id, patch);
+      setGroups((prev) => prev.map((g) => (g.id === up.id ? up : g)));
+      setQrImgBroken(false);
+      playSfx('success');
+      onToast?.('QRIS grup berhasil disinkronkan dari Profil Admin!', 'success');
+    } catch (err) {
+      onToast?.(err?.message || 'Gagal menyinkronkan QRIS grup.', 'error');
+    } finally {
+      setSyncQrisBusy(false);
+    }
+  };
+
+  const handleRemoveMemberConfirm = async () => {
+    if (!confirmRemoveMember || !activeGroup || !isAdmin || removeMemberBusy) return;
+    const target = confirmRemoveMember;
+    setRemoveMemberBusy(true);
+    try {
+      if (!isDemoArisan(activeGroup.id)) {
+        await removeArisanMember(target.id);
+      }
+      setMembers((prev) => prev.filter((m) => m.id !== target.id));
+      setPayments((prev) => prev.filter((p) => p.member_id !== target.id));
+      setConfirmRemoveMember(null);
+      playSfx('pop');
+      onToast?.(`${formatDisplayName(target.member_name)} dikeluarkan dari grup.`, 'success');
+    } catch (err) {
+      playSfx('alert');
+      onToast?.(err?.message || 'Gagal mengeluarkan anggota.', 'error');
+    } finally {
+      setRemoveMemberBusy(false);
+    }
+  };
+
+  const handleAdminSetPayment = async (member, nextStatus, note = '') => {
+    if (!isAdmin || !activeGroup || !member) return;
+    const existing = paymentByMemberId[member.id];
+    const busyKey = existing?.id || member.id;
+    setVerifyBusyId(busyKey);
+    try {
+      if (isDemoArisan(activeGroup.id)) {
+        const now = new Date().toISOString();
+        setPayments((prev) => {
+          const hit = prev.some((p) => p.member_id === member.id && p.round_number === activeGroup.current_round);
+          if (hit) {
+            return prev.map((p) =>
+              p.member_id === member.id && p.round_number === activeGroup.current_round
+                ? { ...p, status: nextStatus, note: String(note || '').trim(), updated_at: now }
+                : p
+            );
+          }
+          return [
+            ...prev,
+            {
+              id: `demo_p_${member.id}_r${activeGroup.current_round}`,
+              group_id: activeGroup.id,
+              member_id: member.id,
+              user_id: member.user_id,
+              round_number: activeGroup.current_round,
+              amount: activeGroup.amount,
+              proof_url: '',
+              status: nextStatus,
+              note: String(note || '').trim(),
+              updated_at: now
+            }
+          ];
+        });
+      } else if (existing?.id) {
+        const up = await verifyArisanPayment(existing.id, nextStatus, profile.id, note);
+        setPayments((prev) => prev.map((p) => (p.id === up.id ? up : p)));
+      } else {
+        const saved = await adminSetArisanPayment({
+          groupId: activeGroup.id,
+          memberId: member.id,
+          userId: member.user_id,
+          roundNumber: activeGroup.current_round,
+          amount: activeGroup.amount,
+          status: nextStatus,
+          adminId: profile.id,
+          note
+        });
+        setPayments((prev) => [saved, ...prev.filter((p) => p.id !== saved.id)]);
+      }
+      playSfx(nextStatus === 'paid' ? 'success' : nextStatus === 'rejected' ? 'alert' : 'pop');
+      onToast?.(
+        nextStatus === 'paid'
+          ? `${formatDisplayName(member.member_name)} ditandai Lunas.`
+          : nextStatus === 'rejected'
+            ? `Bukti ${formatDisplayName(member.member_name)} ditolak.`
+            : `Status bayar ${formatDisplayName(member.member_name)} dikembalikan ke Belum bayar.`,
+        nextStatus === 'paid' ? 'success' : nextStatus === 'rejected' ? 'warning' : 'info'
+      );
+      setRejectPayTarget(null);
+      setRejectPayNote('');
+    } catch (err) {
+      playSfx('alert');
+      onToast?.(err?.message || 'Gagal memperbarui status pembayaran.', 'error');
+    } finally {
+      setVerifyBusyId('');
+    }
   };
 
   const handleCopyAllMemberPhones = () => {
@@ -685,27 +956,6 @@ export function ArisanPanel({
       onToast?.(err?.message || 'Gagal mengunggah bukti bayar.', 'error');
     } finally {
       if (!isDemoArisan(activeGroup.id)) setUploadBusy(false);
-    }
-  };
-
-  const handleVerifyPayment = async (payment, nextStatus) => {
-    if (!isAdmin || !payment) return;
-    setVerifyBusyId(payment.id);
-    try {
-      if (isDemoArisan(payment.group_id)) {
-        setPayments((prev) => prev.map((p) => (p.id === payment.id ? { ...p, status: nextStatus } : p)));
-        playSfx(nextStatus === 'paid' ? 'success' : 'alert');
-        onToast?.(nextStatus === 'paid' ? 'Simulasi: pembayaran lunas.' : 'Simulasi: bukti ditolak.', 'info');
-        return;
-      }
-      const up = await verifyArisanPayment(payment.id, nextStatus, profile.id);
-      setPayments((prev) => prev.map((p) => (p.id === up.id ? up : p)));
-      playSfx(nextStatus === 'paid' ? 'success' : 'alert');
-      onToast?.(nextStatus === 'paid' ? 'Iuran dikonfirmasi Lunas.' : 'Bukti ditolak — minta anggota upload ulang.', nextStatus === 'paid' ? 'success' : 'warning');
-    } catch (err) {
-      onToast?.(err?.message || 'Gagal memperbarui status pembayaran.', 'error');
-    } finally {
-      setVerifyBusyId('');
     }
   };
 
@@ -969,9 +1219,56 @@ export function ArisanPanel({
           )}
         </div>
       ) : (
+        <div className="space-y-4">
+          {/* Compact Lobby Filter & Search Toolbar */}
+          <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+              {[
+                { id: 'all', label: `Semua (${groups.length})` },
+                ...(groupStats.joined > 0 ? [{ id: 'joined', label: `Diikuti (${groupStats.joined})` }] : []),
+                { id: 'open', label: `Daftar (${groupStats.open})` },
+                { id: 'running', label: `Berjalan (${groupStats.running})` },
+                ...(groupStats.completed > 0 ? [{ id: 'completed', label: `Selesai (${groupStats.completed})` }] : [])
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setLobbyFilter(f.id)}
+                  className={`anim-press h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold ${FOCUS_RING} ${
+                    lobbyFilter === f.id
+                      ? 'bg-[#0a3566] text-[#f7ca14]'
+                      : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            {groups.length > 2 && (
+              <label className="relative flex min-w-0 items-center sm:w-56">
+                <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-slate-400" />
+                <input
+                  value={lobbyQuery}
+                  onChange={(e) => setLobbyQuery(e.target.value)}
+                  placeholder="Cari nama arisan..."
+                  className={`h-8 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs outline-none focus:border-[#0a3566] focus:bg-white ${FOCUS_RING}`}
+                />
+              </label>
+            )}
+          </div>
+
+          {filteredGroups.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
+              Tidak ada grup arisan yang cocok dengan filter ini.
+            </div>
+          ) : (
         <div className="anim-stagger grid items-stretch gap-4 md:grid-cols-2">
-          {groups.map((g) => {
+          {filteredGroups.map((g) => {
             const gMembers = members.filter((m) => m.group_id === g.id && m.status !== 'removed');
+            const myM = gMembers.find((m) => m.user_id === profile?.id);
+            const myPay = myM
+              ? payments.find((p) => p.group_id === g.id && p.member_id === myM.id && p.round_number === g.current_round)
+              : null;
             const gPaid = gMembers.filter((m) =>
               payments.some((p) => p.group_id === g.id && p.member_id === m.id && p.round_number === g.current_round && p.status === 'paid')
             ).length;
@@ -994,6 +1291,19 @@ export function ArisanPanel({
                       <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${st.cls}`}>
                         {st.label}
                       </span>
+                      {myM && (
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                            myM.has_won
+                              ? 'border-amber-300 bg-[#fff9db] text-[#755800]'
+                              : (PAY_STATUS_META[myPay?.status || 'unpaid'] || PAY_STATUS_META.unpaid).cls
+                          }`}
+                        >
+                          {myM.has_won
+                            ? `Menang #${myM.won_round}`
+                            : `Kamu: ${(PAY_STATUS_META[myPay?.status || 'unpaid'] || PAY_STATUS_META.unpaid).label}`}
+                        </span>
+                      )}
                     </div>
                     <span className="num text-sm font-extrabold text-[#0a3566]">
                       {fmtRp(g.amount)}<span className="text-[11px] font-semibold text-slate-500">{freq.short}</span>
@@ -1083,6 +1393,8 @@ export function ArisanPanel({
               </article>
             );
           })}
+        </div>
+          )}
         </div>
       )}
 
@@ -1201,8 +1513,18 @@ export function ArisanPanel({
                 </span>
               </div>
 
-              <p className="rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-[11px] leading-relaxed text-[#6b5000]">
-                QRIS dinamis otomatis memakai QRIS pada <strong>Profil Admin</strong> kamu (atau cadangan global).
+              <p className={`rounded-xl border px-3 py-2 text-[11px] leading-relaxed ${
+                adminProfileQrisReady
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  : envQrisReady
+                    ? 'border-amber-200 bg-[#fffdf2] text-[#6b5000]'
+                    : 'border-rose-200 bg-rose-50 text-rose-800'
+              }`}>
+                {adminProfileQrisReady
+                  ? 'QRIS dinamis otomatis memakai QRIS valid dari Profil Admin kamu.'
+                  : envQrisReady
+                    ? 'QRIS Profil Admin belum terbaca — grup akan memakai QRIS default sistem.'
+                    : 'QRIS belum terpasang. Unggah QRIS jelas di menu Profil agar iuran dinamis aktif otomatis.'}
               </p>
             </div>
 
@@ -1229,25 +1551,67 @@ export function ArisanPanel({
             aria-label={activeGroup.title}
             className="anim-dialog flex max-h-[93dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white text-[#022638] shadow-2xl sm:rounded-2xl"
           >
-            {/* Header */}
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200/80 px-5 py-4">
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {isDemoArisan(activeGroup.id) && (
-                    <span className="rounded-full border border-violet-300 bg-violet-50 px-2 py-0.5 text-[11px] font-bold text-violet-800">Demo</span>
-                  )}
-                  <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${(GROUP_STATUS_META[activeGroup.status] || GROUP_STATUS_META.open).cls}`}>
-                    {(GROUP_STATUS_META[activeGroup.status] || GROUP_STATUS_META.open).label}
-                  </span>
+            {/* Header (mobile-friendly stacked action row so title never squeezes) */}
+            <div className="space-y-3 border-b border-slate-200/80 px-5 py-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isDemoArisan(activeGroup.id) && (
+                      <span className="rounded-full border border-violet-300 bg-violet-50 px-2 py-0.5 text-[11px] font-bold text-violet-800">Demo</span>
+                    )}
+                    <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${(GROUP_STATUS_META[activeGroup.status] || GROUP_STATUS_META.open).cls}`}>
+                      {(GROUP_STATUS_META[activeGroup.status] || GROUP_STATUS_META.open).label}
+                    </span>
+                    {wonCount > 0 && (
+                      <span className="num rounded-full border border-amber-200 bg-[#fffdf2] px-2 py-0.5 text-[11px] font-bold text-[#755800]">
+                        {wonCount}/{groupMembers.length} menang
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="break-words text-base font-extrabold leading-snug tracking-[-0.01em] text-[#022638]">
+                    {activeGroup.title}
+                  </h3>
+                  <p className="num text-xs text-slate-600">
+                    {fmtRp(activeGroup.amount)}{(FREQ_META[activeGroup.frequency] || FREQ_META.weekly).short} · Putaran #{activeGroup.current_round} · Pot <strong className="text-[#0a3566]">{fmtRp(potAmount)}</strong>
+                  </p>
                 </div>
-                <h3 className="truncate text-base font-extrabold tracking-[-0.01em] text-[#022638]">
-                  {activeGroup.title}
-                </h3>
-                <p className="num text-xs text-slate-600">
-                  {fmtRp(activeGroup.amount)}{(FREQ_META[activeGroup.frequency] || FREQ_META.weekly).short} · Putaran #{activeGroup.current_round} · Pot <strong className="text-[#0a3566]">{fmtRp(potAmount)}</strong>
-                </p>
+                <button
+                  type="button"
+                  disabled={spinning}
+                  onClick={() => setActiveGroupId('')}
+                  aria-label="Tutup detail arisan"
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 ${FOCUS_RING}`}
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void copyText(buildArisanShareUrl(activeGroup.id), `head-url-${activeGroup.id}`, 'Link disalin!')}
+                  className={`anim-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
+                >
+                  {copiedId === `head-url-${activeGroup.id}` ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedId === `head-url-${activeGroup.id}` ? 'Disalin' : 'Salin link'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShareModalGroup(activeGroup)}
+                  className={`anim-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
+                >
+                  <Share2 className="h-3.5 w-3.5" /> Bagikan
+                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    disabled={spinning}
+                    onClick={openEditModal}
+                    className={`anim-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#022638] hover:bg-slate-50 disabled:opacity-40 ${FOCUS_RING}`}
+                  >
+                    <Pencil className="h-3.5 w-3.5" /> Edit
+                  </button>
+                )}
                 {isDemoArisan(activeGroup.id) && (
                   <button
                     type="button"
@@ -1261,14 +1625,6 @@ export function ArisanPanel({
                     <RotateCcw className="h-3.5 w-3.5" /> Reset
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => void copyText(buildArisanShareUrl(activeGroup.id), `head-url-${activeGroup.id}`, 'Link disalin!')}
-                  className={`anim-press inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
-                >
-                  {copiedId === `head-url-${activeGroup.id}` ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedId === `head-url-${activeGroup.id}` ? 'Disalin' : 'Salin link'}
-                </button>
                 {isAdmin && (
                   <button
                     type="button"
@@ -1276,20 +1632,12 @@ export function ArisanPanel({
                     onClick={() => setConfirmDeleteGroup(activeGroup)}
                     aria-label="Hapus grup arisan"
                     title="Hapus grup"
-                    className={`flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-40 ${FOCUS_RING}`}
+                    className={`ml-auto inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 text-[11px] font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-40 ${FOCUS_RING}`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Hapus</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  disabled={spinning}
-                  onClick={() => setActiveGroupId('')}
-                  aria-label="Tutup detail arisan"
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 ${FOCUS_RING}`}
-                >
-                  <X className="h-4 w-4" />
-                </button>
               </div>
             </div>
 
@@ -1546,6 +1894,24 @@ export function ArisanPanel({
                     </button>
                   )}
 
+                  {isAdmin && activeGroup.status === 'running' && groupMembers.length < activeGroup.max_members && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (isDemoArisan(activeGroup.id)) {
+                          setGroups((prev) => prev.map((g) => (g.id === activeGroup.id ? { ...g, status: 'open' } : g)));
+                          return;
+                        }
+                        const up = await updateArisanGroup(activeGroup.id, { status: 'open' });
+                        setGroups((prev) => prev.map((g) => (g.id === up.id ? up : g)));
+                        onToast?.('Pendaftaran dibuka kembali untuk slot tersisa.', 'info');
+                      }}
+                      className={`anim-press h-9 w-full rounded-xl border border-slate-200 bg-white text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
+                    >
+                      Buka pendaftaran kembali ({activeGroup.max_members - groupMembers.length} slot kosong)
+                    </button>
+                  )}
+
                   {filteredMembers.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
                       {groupMembers.length === 0
@@ -1557,9 +1923,14 @@ export function ArisanPanel({
                       {filteredMembers.map((m, idx) => {
                         const paySt = paymentByMemberId[m.id]?.status || 'unpaid';
                         const pm = PAY_STATUS_META[paySt] || PAY_STATUS_META.unpaid;
+                        const mPhone = isAdmin
+                          ? isDemoArisan(activeGroup.id)
+                            ? (m.user_id === profile?.id ? profile?.phone : '')
+                            : memberPhones[m.user_id] || ''
+                          : '';
                         return (
-                          <div key={m.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                            <div className="flex min-w-0 items-center gap-3">
+                          <div key={m.id} className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3">
+                            <div className="flex min-w-0 flex-1 items-center gap-3">
                               <span className="num w-5 text-center text-xs font-bold text-slate-400">{idx + 1}</span>
                               <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#0a3566] text-xs font-extrabold text-[#f7ca14]">
                                 {m.member_avatar ? (
@@ -1570,16 +1941,46 @@ export function ArisanPanel({
                               </div>
                               <div className="min-w-0">
                                 <div className="truncate text-sm font-bold text-[#022638]">{formatDisplayName(m.member_name)}</div>
-                                {m.has_won && (
+                                {m.has_won ? (
                                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800">
                                     <Trophy className="h-3 w-3" /> Menang putaran #{m.won_round}
                                   </span>
+                                ) : (
+                                  <span className="text-[11px] text-slate-400">Belum menang</span>
                                 )}
                               </div>
                             </div>
-                            <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${pm.cls}`}>
-                              {pm.label}
-                            </span>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${pm.cls}`}>
+                                {pm.label}
+                              </span>
+                              {isAdmin && isValidWaPhone(mPhone) && (
+                                <a
+                                  href={buildWaUrl(
+                                    mPhone,
+                                    `Halo ${formatDisplayName(m.member_name)}, info dari Admin Nesstip untuk ${activeGroup.title} (Putaran #${activeGroup.current_round}, iuran ${fmtRp(activeGroup.amount)}). ${buildArisanShareUrl(activeGroup.id)}`
+                                  )}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  aria-label={`Chat WA ${formatDisplayName(m.member_name)}`}
+                                  title="Ingatkan via WA"
+                                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 ${FOCUS_RING}`}
+                                >
+                                  <WhatsAppIcon className="h-3.5 w-3.5" />
+                                </a>
+                              )}
+                              {isAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmRemoveMember(m)}
+                                  aria-label={`Keluarkan ${formatDisplayName(m.member_name)}`}
+                                  title="Keluarkan dari grup"
+                                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 ${FOCUS_RING}`}
+                                >
+                                  <UserMinus className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </div>
                         );
                       })}
@@ -1645,6 +2046,26 @@ export function ArisanPanel({
                       </div>
                     )}
 
+                    {myMember && paymentByMemberId[myMember.id]?.status === 'rejected' && paymentByMemberId[myMember.id]?.note && (
+                      <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-800">
+                        Alasan ditolak: {paymentByMemberId[myMember.id].note}
+                      </div>
+                    )}
+
+                    {isAdmin && (adminProfileQrisReady || String(profile?.qris_url || '').trim()) && (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/85 px-3 py-2 text-[11px]">
+                        <span className="text-slate-600">Ganti QRIS di Profil? Perbarui QRIS grup ini.</span>
+                        <button
+                          type="button"
+                          disabled={syncQrisBusy}
+                          onClick={() => void handleSyncGroupQris()}
+                          className={`anim-press shrink-0 rounded-lg border border-[#0a3566]/20 bg-[#eef3f8] px-2.5 py-1 text-[11px] font-bold text-[#0a3566] hover:bg-[#dfe8f2] disabled:opacity-50 ${FOCUS_RING}`}
+                        >
+                          {syncQrisBusy ? 'Menyinkronkan...' : 'Sinkron QRIS'}
+                        </button>
+                      </div>
+                    )}
+
                     {myMember ? (
                       <label className={`anim-press flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#0a3566] text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] ${FOCUS_RING}`}>
                         <UploadCloud className="h-4 w-4" />
@@ -1669,15 +2090,27 @@ export function ArisanPanel({
                   </div>
 
                   <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <h4 className="text-xs font-extrabold text-[#022638]">
-                        {isAdmin ? 'Verifikasi iuran' : 'Status iuran'} · Putaran #{activeGroup.current_round}
+                        {isAdmin ? 'Verifikasi & kelola iuran' : 'Status iuran'} · Putaran #{activeGroup.current_round}
                       </h4>
-                      {pendingCount > 0 && (
-                        <span className="num rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
-                          {pendingCount} menunggu cek
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {pendingCount > 0 && (
+                          <span className="num rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                            {pendingCount} menunggu cek
+                          </span>
+                        )}
+                        {isAdmin && unpaidMembers.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleCopyUnpaidReminder}
+                            className={`anim-press inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
+                          >
+                            {copiedId === `unpaid-${activeGroup.id}` ? <Check className="h-3 w-3 text-emerald-700" /> : <Copy className="h-3 w-3" />}
+                            Salin pengingat ({unpaidMembers.length})
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {groupMembers.length === 0 ? (
@@ -1689,9 +2122,15 @@ export function ArisanPanel({
                         {groupMembers.map((m) => {
                           const pay = paymentByMemberId[m.id];
                           const pm = PAY_STATUS_META[pay?.status || 'unpaid'] || PAY_STATUS_META.unpaid;
+                          const isBusy = verifyBusyId === (pay?.id || m.id);
+                          const mPhone = isAdmin
+                            ? isDemoArisan(activeGroup.id)
+                              ? (m.user_id === profile?.id ? profile?.phone : '')
+                              : memberPhones[m.user_id] || ''
+                            : '';
                           return (
                             <div key={m.id} className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3">
-                              <div className="flex min-w-0 items-center gap-3">
+                              <div className="flex min-w-0 flex-1 items-center gap-3">
                                 {pay?.proof_url && (isAdmin || m.user_id === profile?.id) && (
                                   <button
                                     type="button"
@@ -1707,28 +2146,65 @@ export function ArisanPanel({
                                 )}
                                 <div className="min-w-0">
                                   <div className="truncate text-sm font-bold text-[#022638]">{formatDisplayName(m.member_name)}</div>
-                                  <span className={`mt-0.5 inline-block rounded-full border px-2 py-0.5 text-[11px] font-bold ${pm.cls}`}>{pm.label}</span>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                                    <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-bold ${pm.cls}`}>{pm.label}</span>
+                                    {pay?.status === 'rejected' && pay?.note && (
+                                      <span className="truncate text-[10px] font-semibold text-rose-700">{pay.note}</span>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
 
-                              {isAdmin && pay && pay.status !== 'paid' && (
-                                <div className="flex shrink-0 gap-1.5">
-                                  <button
-                                    type="button"
-                                    disabled={verifyBusyId === pay.id}
-                                    onClick={() => void handleVerifyPayment(pay, 'rejected')}
-                                    className={`anim-press h-8 rounded-lg border border-rose-200 bg-rose-50 px-3 text-[11px] font-bold text-rose-800 hover:bg-rose-100 disabled:opacity-50 ${FOCUS_RING}`}
-                                  >
-                                    Tolak
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={verifyBusyId === pay.id}
-                                    onClick={() => void handleVerifyPayment(pay, 'paid')}
-                                    className={`anim-press h-8 rounded-lg bg-emerald-600 px-3 text-[11px] font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50 ${FOCUS_RING}`}
-                                  >
-                                    Tandai lunas
-                                  </button>
+                              {isAdmin && (
+                                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                  {pay?.status !== 'paid' && isValidWaPhone(mPhone) && (
+                                    <a
+                                      href={buildWaUrl(
+                                        mPhone,
+                                        `Halo ${formatDisplayName(m.member_name)}, pengingat iuran ${activeGroup.title} putaran #${activeGroup.current_round} sebesar ${fmtRp(activeGroup.amount)}. ${buildArisanShareUrl(activeGroup.id)}`
+                                      )}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      title="Kirim pengingat WA"
+                                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 ${FOCUS_RING}`}
+                                    >
+                                      <WhatsAppIcon className="h-3.5 w-3.5" />
+                                    </a>
+                                  )}
+                                  {pay?.status === 'paid' ? (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={() => void handleAdminSetPayment(m, 'unpaid', '')}
+                                      className={`anim-press h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50 ${FOCUS_RING}`}
+                                    >
+                                      Batal lunas
+                                    </button>
+                                  ) : (
+                                    <>
+                                      {pay && (
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          onClick={() => {
+                                            setRejectPayTarget(m);
+                                            setRejectPayNote(pay?.note || '');
+                                          }}
+                                          className={`anim-press h-8 rounded-lg border border-rose-200 bg-rose-50 px-3 text-[11px] font-bold text-rose-800 hover:bg-rose-100 disabled:opacity-50 ${FOCUS_RING}`}
+                                        >
+                                          Tolak
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => void handleAdminSetPayment(m, 'paid', pay ? '' : 'Dikonfirmasi manual oleh admin')}
+                                        className={`anim-press h-8 rounded-lg bg-emerald-600 px-3 text-[11px] font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50 ${FOCUS_RING}`}
+                                      >
+                                        {pay ? 'Tandai lunas' : 'Lunas manual'}
+                                      </button>
+                                    </>
+                                  )}
                                 </div>
                               )}
                             </div>
@@ -1767,6 +2243,17 @@ export function ArisanPanel({
                     <div className="num text-xs font-bold text-[#f7ca14]">
                       Putaran #{justWon ? justWon.round_number : activeGroup.current_round} · Pot {fmtRp(justWon ? justWon.pot_amount : potAmount)}
                     </div>
+                    {groupMembers.length > 0 && (
+                      <div className="mx-auto mt-2 flex max-w-xs items-center gap-2 text-[10px] font-semibold text-blue-100">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15">
+                          <div
+                            className="h-full rounded-full bg-[#f7ca14] transition-[width] duration-300"
+                            style={{ width: `${Math.min(100, Math.round((wonCount / Math.max(1, groupMembers.length)) * 100))}%` }}
+                          />
+                        </div>
+                        <span className="num shrink-0">{wonCount}/{groupMembers.length} menang</span>
+                      </div>
+                    )}
 
                     <div
                       className={`mx-auto my-4 flex min-h-[96px] max-w-md flex-col items-center justify-center rounded-xl border px-4 py-4 transition-colors duration-200 ${
@@ -1883,8 +2370,26 @@ export function ArisanPanel({
                     </div>
                   )}
 
+                  {unpaidMembers.length > 0 && activeGroup.status !== 'completed' && eligibleCandidates.length > 0 && (
+                    <p className="rounded-xl border border-amber-200 bg-[#fffdf2] px-3 py-2 text-[11px] text-[#6b5000]">
+                      Catatan: <strong>{unpaidMembers.length} anggota</strong> belum lunas putaran ini dan tidak akan ikut dikocok sampai dikonfirmasi Lunas.
+                    </p>
+                  )}
+
                   <div className="space-y-2">
-                    <h4 className="text-xs font-extrabold text-[#022638]">Riwayat pemenang</h4>
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-extrabold text-[#022638]">Riwayat pemenang</h4>
+                      {groupDraws.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleCopyDrawHistory}
+                          className={`anim-press inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 ${FOCUS_RING}`}
+                        >
+                          {copiedId === `draws-${activeGroup.id}` ? <Check className="h-3 w-3 text-emerald-700" /> : <Copy className="h-3 w-3" />}
+                          Salin riwayat
+                        </button>
+                      )}
+                    </div>
                     {groupDraws.length === 0 ? (
                       <p className="rounded-xl border border-dashed border-slate-200 p-5 text-center text-xs text-slate-500">
                         Belum ada pemenang yang tercatat.
@@ -1897,9 +2402,14 @@ export function ArisanPanel({
                               <span className="num flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#f7ca14] text-xs font-extrabold text-[#022638]">
                                 #{d.round_number}
                               </span>
-                              <span className="truncate text-sm font-bold text-[#022638]">
-                                {formatDisplayName(d.winner_name)}
-                              </span>
+                              <div className="min-w-0">
+                                <span className="block truncate text-sm font-bold text-[#022638]">
+                                  {formatDisplayName(d.winner_name)}
+                                </span>
+                                {d.drawn_at && (
+                                  <span className="block text-[10px] text-slate-500">{fmtDateRelative(d.drawn_at)}</span>
+                                )}
+                              </div>
                             </div>
                             <span className="num shrink-0 text-sm font-extrabold text-[#0a3566]">
                               {fmtRp(d.pot_amount)}
@@ -2065,6 +2575,161 @@ export function ArisanPanel({
           </div>
         </div>
       )}
+
+      {/* Modal: Edit Grup Arisan (Admin) */}
+      {editOpen && activeGroup && (
+        <div
+          onClick={(e) => e.target === e.currentTarget && !editBusy && setEditOpen(false)}
+          className="anim-fade fixed inset-0 z-[126] flex items-end justify-center bg-[#022638]/65 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+        >
+          <form
+            onSubmit={handleSaveEditGroup}
+            className="anim-dialog w-full max-w-md space-y-4 rounded-t-2xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-[#022638] shadow-2xl sm:rounded-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-extrabold">Edit grup arisan</h3>
+              <button
+                type="button"
+                disabled={editBusy}
+                onClick={() => setEditOpen(false)}
+                aria-label="Tutup edit grup"
+                className={`flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 ${FOCUS_RING}`}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <label className="block space-y-1.5">
+                <span className="font-bold text-[#022638]">Nama arisan</span>
+                <input
+                  required
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className={`h-10 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm outline-none focus:border-[#0a3566] focus:bg-white ${FOCUS_RING}`}
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block space-y-1.5">
+                  <span className="font-bold text-[#022638]">Iuran (Rp)</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    value={editAmount}
+                    onChange={(e) => setEditAmount(e.target.value.replace(/\D/g, '').slice(0, 9))}
+                    className={`num h-10 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-extrabold outline-none focus:border-[#0a3566] focus:bg-white ${FOCUS_RING}`}
+                  />
+                </label>
+                <label className="block space-y-1.5">
+                  <span className="font-bold text-[#022638]">Maks. anggota</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    value={editMaxMembers}
+                    onChange={(e) => setEditMaxMembers(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                    className={`num h-10 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-bold outline-none focus:border-[#0a3566] focus:bg-white ${FOCUS_RING}`}
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block space-y-1.5">
+                  <span className="font-bold text-[#022638]">Frekuensi</span>
+                  <select
+                    value={editFrequency}
+                    onChange={(e) => setEditFrequency(e.target.value)}
+                    className={`h-10 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-bold outline-none focus:border-[#0a3566] focus:bg-white ${FOCUS_RING}`}
+                  >
+                    {Object.entries(FREQ_META).map(([k, v]) => (
+                      <option key={k} value={k}>{v.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block space-y-1.5">
+                  <span className="font-bold text-[#022638]">Status grup</span>
+                  <select
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value)}
+                    className={`h-10 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-bold outline-none focus:border-[#0a3566] focus:bg-white ${FOCUS_RING}`}
+                  >
+                    <option value="open">Pendaftaran</option>
+                    <option value="running">Berjalan</option>
+                    <option value="completed">Selesai</option>
+                  </select>
+                </label>
+              </div>
+
+              <label className="block space-y-1.5">
+                <span className="font-bold text-[#022638]">Aturan singkat</span>
+                <textarea
+                  rows={2}
+                  value={editDesc}
+                  onChange={(e) => setEditDesc(e.target.value)}
+                  className={`w-full rounded-xl border border-slate-300 bg-slate-50 p-2.5 text-xs outline-none focus:border-[#0a3566] focus:bg-white ${FOCUS_RING}`}
+                />
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              disabled={editBusy}
+              className={`anim-press h-11 w-full rounded-xl bg-[#0a3566] text-sm font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:opacity-60 ${FOCUS_RING}`}
+            >
+              {editBusy ? 'Menyimpan...' : 'Simpan perubahan'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Dialog: Keluarkan Anggota (Admin) */}
+      <ActionConfirmDialog
+        open={Boolean(confirmRemoveMember)}
+        title={`Keluarkan ${formatDisplayName(confirmRemoveMember?.member_name || 'anggota')}?`}
+        description="Anggota beserta catatan pembayarannya di grup ini akan dihapus. Mereka masih bisa bergabung lagi jika pendaftaran dibuka."
+        confirmLabel="Ya, keluarkan"
+        cancelLabel="Batal"
+        tone="rose"
+        busy={removeMemberBusy}
+        onCancel={() => !removeMemberBusy && setConfirmRemoveMember(null)}
+        onConfirm={() => void handleRemoveMemberConfirm()}
+      />
+
+      {/* Dialog: Alasan Tolak Bukti Bayar (Admin) */}
+      <ActionConfirmDialog
+        open={Boolean(rejectPayTarget)}
+        title={`Tolak bukti ${formatDisplayName(rejectPayTarget?.member_name || 'anggota')}?`}
+        description="Tulis alasan singkat agar anggota tahu apa yang perlu diperbaiki saat upload ulang."
+        confirmLabel="Tolak bukti"
+        cancelLabel="Batal"
+        tone="rose"
+        busy={Boolean(verifyBusyId)}
+        onCancel={() => !verifyBusyId && setRejectPayTarget(null)}
+        onConfirm={() => void handleAdminSetPayment(rejectPayTarget, 'rejected', rejectPayNote)}
+      >
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-1.5">
+            {['Foto buram / terpotong', 'Nominal tidak sesuai', 'Belum masuk mutasi'].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setRejectPayNote(preset)}
+                className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[10px] font-bold text-rose-700 hover:bg-rose-100"
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+          <input
+            value={rejectPayNote}
+            onChange={(e) => setRejectPayNote(e.target.value)}
+            placeholder="Alasan singkat (opsional)..."
+            className="h-10 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs outline-none focus:border-rose-500"
+          />
+        </div>
+      </ActionConfirmDialog>
 
       {zoomProof && (
         <ReceiptZoomModal

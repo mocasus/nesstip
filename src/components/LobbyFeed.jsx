@@ -81,11 +81,30 @@ export function LobbyFeed({
 }) {
   const carouselRef = useRef(null);
   const [activeSlide, setActiveSlide] = useState(0);
+  const [showOfflineDrivers, setShowOfflineDrivers] = useState(false);
   const hasAnnouncements = announcements.length > 0;
   const hasDrivers = drivers.length > 0;
   const hasOrders = recentOrders.length > 0;
 
   if (!hasAnnouncements && !hasDrivers && !hasOrders) return null;
+
+  const isDriverOnlineNow = (d) =>
+    d.is_online !== false && (d.last_seen_at ? isRecentlyOnline(d.last_seen_at) : true);
+  const sortedDrivers = [...drivers].sort((a, b) => {
+    const onDiff = Number(isDriverOnlineNow(b)) - Number(isDriverOnlineNow(a));
+    if (onDiff !== 0) return onDiff;
+    const recDiff = Number(Boolean(b.is_admin_recommended)) - Number(Boolean(a.is_admin_recommended));
+    if (recDiff !== 0) return recDiff;
+    const rateDiff = Number(b.rating_avg || 5) - Number(a.rating_avg || 5);
+    if (rateDiff !== 0) return rateDiff;
+    return Number(b.completed_count || 0) - Number(a.completed_count || 0);
+  });
+  const onlineDriversList = sortedDrivers.filter(isDriverOnlineNow);
+  const offlineDriversList = sortedDrivers.filter((d) => !isDriverOnlineNow(d));
+  const visibleDrivers =
+    onlineDriversList.length > 0 && !showOfflineDrivers
+      ? onlineDriversList.slice(0, 6)
+      : sortedDrivers.slice(0, showOfflineDrivers ? 12 : 6);
 
   const scrollToSlide = (idx) => {
     const el = carouselRef.current;
@@ -277,19 +296,27 @@ export function LobbyFeed({
         <div className={`grid items-start gap-6 lg:gap-8 ${compact ? 'lg:grid-cols-1' : 'lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]'}`}>
           {hasDrivers && (
             <div className="min-w-0 space-y-3">
-              <div className="flex items-baseline justify-between gap-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="text-lg font-extrabold tracking-tight text-[#022638]">
                   Driver &amp; jastiper aktif
                 </h3>
-                <span className="text-xs font-semibold text-slate-500">
-                  {drivers.filter((d) => d.is_online !== false && (d.last_seen_at ? isRecentlyOnline(d.last_seen_at) : true)).length} online
+                <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${onlineDriversList.length > 0 ? 'text-emerald-700' : 'text-slate-500'}`}>
+                  <span className={`h-2 w-2 rounded-full ${onlineDriversList.length > 0 ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                  {onlineDriversList.length > 0
+                    ? `${onlineDriversList.length} online sekarang`
+                    : 'Belum ada yang online'}
                 </span>
               </div>
 
+              {onlineDriversList.length === 0 && (
+                <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50/80 px-3 py-2 text-[11px] font-medium text-slate-600">
+                  Driver online otomatis muncul di urutan pertama. Saat ini menampilkan driver siaga.
+                </p>
+              )}
+
               <div className="flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto pb-1 [scrollbar-width:none] sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0">
-                {drivers.slice(0, 6).map((d) => {
-                  const isOnline =
-                    d.is_online !== false && (d.last_seen_at ? isRecentlyOnline(d.last_seen_at) : true);
+                {visibleDrivers.map((d) => {
+                  const isOnline = isDriverOnlineNow(d);
                   const ratingVal = Number(d.rating_avg || 5).toFixed(1);
                   const ratingCnt = Number(d.rating_count || 0);
                   const doneCnt = Number(d.completed_count || 0);
@@ -297,7 +324,11 @@ export function LobbyFeed({
                     <div
                       key={d.id}
                       className={`surface-card card-hover flex h-full min-w-0 w-[80%] shrink-0 snap-start flex-col justify-between gap-2.5 rounded-2xl border bg-white p-3.5 sm:w-full sm:shrink ${
-                        d.is_admin_recommended ? 'border-[#f7ca14] bg-[#fffdf4]' : 'border-slate-200/80'
+                        !isOnline
+                          ? 'border-slate-200/70 opacity-80'
+                          : d.is_admin_recommended
+                            ? 'border-[#f7ca14] bg-[#fffdf4]'
+                            : 'border-slate-200/80'
                       }`}
                     >
                       <div className="flex items-start gap-3">
@@ -320,7 +351,18 @@ export function LobbyFeed({
                           />
                         </div>
                         <div className="min-w-0 flex-1 space-y-1">
-                          <div className="truncate text-sm font-extrabold text-[#022638]">{formatDisplayName(d.full_name)}</div>
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="truncate text-sm font-extrabold text-[#022638]">{formatDisplayName(d.full_name)}</div>
+                            <span
+                              className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide ${
+                                isOnline
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              {isOnline ? 'Online' : 'Off'}
+                            </span>
+                          </div>
                           <p className="truncate text-[11px] text-slate-500">
                             {d.vehicle_info || (isOnline ? 'Siap antar area UNNES' : 'Sedang istirahat')}
                           </p>
@@ -342,6 +384,18 @@ export function LobbyFeed({
                   );
                 })}
               </div>
+
+              {onlineDriversList.length > 0 && offlineDriversList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowOfflineDrivers((v) => !v)}
+                  className="text-xs font-bold text-[#0a3566] hover:underline"
+                >
+                  {showOfflineDrivers
+                    ? 'Tampilkan driver online saja'
+                    : `Lihat ${offlineDriversList.length} driver lainnya (offline)`}
+                </button>
+              )}
             </div>
           )}
 

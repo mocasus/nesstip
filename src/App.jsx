@@ -168,6 +168,7 @@ export function App() {
   selectedOrderIdRef.current = selectedOrderId;
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [showOfflineDrivers, setShowOfflineDrivers] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem('nesstip_sidebar_collapsed') === 'true';
@@ -1208,7 +1209,7 @@ export function App() {
       }
     }
     return profiles
-      .filter((p) => p.driver_status === 'approved' && p.role !== 'admin')
+      .filter((p) => p.driver_status === 'approved' && p.role !== 'admin' && !isProfileSuspended(p))
       .map((p) => {
         const pub = driverStats[p.id];
         const withinGrace =
@@ -1231,9 +1232,28 @@ export function App() {
       .sort((a, b) => {
         const onlineDiff = Number(b.is_effectively_online) - Number(a.is_effectively_online);
         if (onlineDiff !== 0) return onlineDiff;
-        return Number(Boolean(b.is_admin_recommended)) - Number(Boolean(a.is_admin_recommended));
+        const recDiff = Number(Boolean(b.is_admin_recommended)) - Number(Boolean(a.is_admin_recommended));
+        if (recDiff !== 0) return recDiff;
+        const rateDiff = Number(b.rating_avg || 5) - Number(a.rating_avg || 5);
+        if (rateDiff !== 0) return rateDiff;
+        return Number(b.completed_count || 0) - Number(a.completed_count || 0);
       });
   }, [profiles, orders, driverStats, livePresenceIds, presenceTick]);
+
+  const onlineHomeDrivers = useMemo(
+    () => activeDrivers.filter((d) => d.is_effectively_online),
+    [activeDrivers]
+  );
+  const offlineHomeDrivers = useMemo(
+    () => activeDrivers.filter((d) => !d.is_effectively_online),
+    [activeDrivers]
+  );
+  const visibleHomeDrivers = useMemo(() => {
+    if (onlineHomeDrivers.length > 0 && !showOfflineDrivers) {
+      return onlineHomeDrivers.slice(0, 6);
+    }
+    return activeDrivers.slice(0, showOfflineDrivers ? 12 : 6);
+  }, [activeDrivers, onlineHomeDrivers, showOfflineDrivers]);
 
   const activeAnnouncements = useMemo(
     () => announcements.filter((a) => a.active !== false),
@@ -1560,8 +1580,9 @@ export function App() {
                 <h2 className="text-sm font-extrabold text-[#022638]">Driver favorit kamu</h2>
                 <div className="flex flex-wrap gap-2">
                   {favoriteDriverIds
-                    .map((id) => activeDrivers.find((d) => d.id === id) || profiles.find((p) => p.id === id))
+                    .map((id) => activeDrivers.find((d) => d.id === id))
                     .filter(Boolean)
+                    .sort((a, b) => Number(b.is_effectively_online) - Number(a.is_effectively_online))
                     .map((d) => (
                       <button
                         key={d.id}
@@ -1569,7 +1590,7 @@ export function App() {
                         onClick={() => openCreateWithCheck('anjem')}
                         className="anim-press inline-flex items-center gap-2 rounded-full border border-rose-200 bg-rose-50/70 px-3.5 py-1.5 text-xs font-bold text-[#022638] hover:bg-rose-100"
                       >
-                        <span className={`h-2 w-2 rounded-full ${d.is_online !== false ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                        <span className={`h-2 w-2 rounded-full ${d.is_effectively_online ? 'bg-emerald-500' : 'bg-slate-400'}`} />
                         <span>{formatDisplayName(d.full_name)}</span>
                         <span className="text-[10px] font-extrabold text-[#0a3566]">Pesan</span>
                       </button>
@@ -1578,25 +1599,39 @@ export function App() {
               </section>
             )}
 
-            {/* Full-Width Drivers Grid (roomy, balanced cards) */}
+            {/* Full-Width Drivers Grid (prioritizes online drivers; offline automatically replaced!) */}
             <section data-tour="home-drivers" className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-extrabold tracking-tight text-[#022638]">Driver &amp; jastiper aktif</h2>
-                  <p className="text-xs text-slate-500">
-                    {activeDrivers.filter((d) => d.is_effectively_online).length} sedang online dari {activeDrivers.length} driver terdaftar
+                  <p className="flex items-center gap-1.5 text-xs text-slate-500">
+                    <span className={`h-2 w-2 rounded-full ${onlineHomeDrivers.length > 0 ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                    {onlineHomeDrivers.length > 0
+                      ? `${onlineHomeDrivers.length} sedang online · driver offline otomatis digantikan`
+                      : `Belum ada driver online · ${activeDrivers.length} driver terdaftar`}
                   </p>
                 </div>
-                {profile.driver_status !== 'approved' && profile.role !== 'admin' && (
-                  <button
-                    type="button"
-                    data-tour="home-driver-cta"
-                    onClick={() => setActiveTab('profile')}
-                    className="anim-press rounded-xl border border-[#0a3566]/20 bg-white px-3.5 py-1.5 text-xs font-bold text-[#0a3566] hover:bg-[#eef3f8]"
-                  >
-                    Daftar driver
-                  </button>
-                )}
+                <div className="flex items-center gap-2">
+                  {onlineHomeDrivers.length > 0 && offlineHomeDrivers.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowOfflineDrivers((v) => !v)}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50"
+                    >
+                      {showOfflineDrivers ? 'Online saja' : `+${offlineHomeDrivers.length} offline`}
+                    </button>
+                  )}
+                  {profile.driver_status !== 'approved' && profile.role !== 'admin' && (
+                    <button
+                      type="button"
+                      data-tour="home-driver-cta"
+                      onClick={() => setActiveTab('profile')}
+                      className="anim-press rounded-xl border border-[#0a3566]/20 bg-white px-3.5 py-1.5 text-xs font-bold text-[#0a3566] hover:bg-[#eef3f8]"
+                    >
+                      Daftar driver
+                    </button>
+                  )}
+                </div>
               </div>
 
               {activeDrivers.length === 0 ? (
@@ -1604,66 +1639,88 @@ export function App() {
                   Belum ada driver terverifikasi. Daftar lewat tab <strong>Profil</strong>.
                 </div>
               ) : (
-                <div className="anim-stagger grid min-w-0 grid-cols-1 items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {activeDrivers.slice(0, 6).map((d) => {
-                    const badges = getDriverBadges(d);
-                    const isOnline = Boolean(d.is_effectively_online);
-                    return (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => setSelectedDriver(d)}
-                        className={`surface-card anim-card-press flex h-full min-w-0 flex-col justify-between gap-3 rounded-2xl border bg-white p-4 text-left ${
-                          badges.isAdminRecommended ? 'border-[#f7ca14]' : 'border-slate-200/80'
-                        }`}
-                      >
-                        <div className="flex min-w-0 items-start gap-3">
-                          <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-sm font-extrabold text-[#f7ca14]">
-                            {d.avatar_url ? (
-                              <img
-                                src={d.avatar_url}
-                                alt={d.full_name}
-                                referrerPolicy="no-referrer"
-                                className="h-full w-full rounded-xl object-cover"
+                <>
+                  {onlineHomeDrivers.length === 0 && (
+                    <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50/80 px-3.5 py-2 text-xs font-medium text-slate-600">
+                      Saat ini belum ada driver yang berstatus online — menampilkan driver siaga. Begitu ada driver online, mereka otomatis tampil paling atas.
+                    </p>
+                  )}
+                  <div className="anim-stagger grid min-w-0 grid-cols-1 items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {visibleHomeDrivers.map((d) => {
+                      const badges = getDriverBadges(d);
+                      const isOnline = Boolean(d.is_effectively_online);
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => setSelectedDriver(d)}
+                          className={`surface-card anim-card-press flex h-full min-w-0 flex-col justify-between gap-3 rounded-2xl border bg-white p-4 text-left ${
+                            !isOnline
+                              ? 'border-slate-200/70 opacity-80'
+                              : badges.isAdminRecommended
+                                ? 'border-[#f7ca14] bg-[#fffdf4]'
+                                : 'border-slate-200/80'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-start gap-3">
+                            <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-sm font-extrabold text-[#f7ca14]">
+                              {d.avatar_url ? (
+                                <img
+                                  src={d.avatar_url}
+                                  alt={d.full_name}
+                                  referrerPolicy="no-referrer"
+                                  className="h-full w-full rounded-xl object-cover"
+                                />
+                              ) : (
+                                (d.full_name || 'D').charAt(0).toUpperCase()
+                              )}
+                              <span
+                                title={isOnline ? 'Online' : 'Offline'}
+                                className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white ${
+                                  isOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                                }`}
                               />
-                            ) : (
-                              (d.full_name || 'D').charAt(0).toUpperCase()
-                            )}
-                            <span
-                              title={isOnline ? 'Online' : 'Offline'}
-                              className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white ${
-                                isOnline ? 'bg-emerald-500' : 'bg-slate-400'
-                              }`}
-                            />
-                          </div>
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex min-w-0 items-center gap-1 text-sm font-extrabold text-[#022638]">
-                              <span className="truncate">{formatDisplayName(d.full_name)}</span>
-                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
                             </div>
-                            <p className="truncate text-[11px] text-slate-500">{d.vehicle_info || 'Driver UNNES'}</p>
-                            <div className="min-h-[20px]">
-                              <VerificationBadges profile={d} completedCount={d.completed_count || 0} compact />
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex min-w-0 items-center justify-between gap-1.5">
+                                <div className="flex min-w-0 items-center gap-1 text-sm font-extrabold text-[#022638]">
+                                  <span className="truncate">{formatDisplayName(d.full_name)}</span>
+                                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
+                                </div>
+                                <span
+                                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide ${
+                                    isOnline
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-slate-100 text-slate-500'
+                                  }`}
+                                >
+                                  {isOnline ? 'Online' : 'Off'}
+                                </span>
+                              </div>
+                              <p className="truncate text-[11px] text-slate-500">{d.vehicle_info || 'Driver UNNES'}</p>
+                              <div className="min-h-[20px]">
+                                <VerificationBadges profile={d} completedCount={d.completed_count || 0} compact />
+                              </div>
                             </div>
                           </div>
-                        </div>
 
-                        <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px]">
-                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#fff6cf] px-2 py-0.5 font-bold text-[#755800]">
-                            <Star className="h-3 w-3 fill-[#f7ca14] text-[#d4a400]" />
-                            <span className="num">{Number(d.rating_avg || 5).toFixed(1)}</span>
-                            {Number(d.rating_count || 0) > 0 && (
-                              <span className="font-medium text-[#755800]/75">({d.rating_count})</span>
-                            )}
-                          </span>
-                          <span className="num truncate font-semibold text-slate-500">
-                            {d.completed_count || 0} selesai · ulasan
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                          <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px]">
+                            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[#fff6cf] px-2 py-0.5 font-bold text-[#755800]">
+                              <Star className="h-3 w-3 fill-[#f7ca14] text-[#d4a400]" />
+                              <span className="num">{Number(d.rating_avg || 5).toFixed(1)}</span>
+                              {Number(d.rating_count || 0) > 0 && (
+                                <span className="font-medium text-[#755800]/75">({d.rating_count})</span>
+                              )}
+                            </span>
+                            <span className="num truncate font-semibold text-slate-500">
+                              {d.completed_count || 0} selesai · ulasan
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
               )}
             </section>
           </div>

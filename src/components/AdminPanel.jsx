@@ -50,6 +50,7 @@ import {
   getSignedKtmUrl,
   isProfileSuspended,
   saveBotSettings,
+  searchAdminProfiles,
   updateMenfessStatus,
   updateOrderReport
 } from '../lib/nesstipApi';
@@ -115,7 +116,13 @@ export function AdminPanel({
   const [livePendingDriversCount, setLivePendingDriversCount] = useState(null);
   const [livePendingVerifyCount, setLivePendingVerifyCount] = useState(null);
   const [liveApprovedDriversCount, setLiveApprovedDriversCount] = useState(null);
+  const [liveSuspendedCount, setLiveSuspendedCount] = useState(0);
   const [adminDriverProfiles, setAdminDriverProfiles] = useState([]);
+  const [userQuery, setUserQuery] = useState('');
+  const [userFilter, setUserFilter] = useState('all');
+  const [adminUsersList, setAdminUsersList] = useState([]);
+  const [adminUsersLoading, setAdminUsersLoading] = useState(false);
+  const [adminUsersErr, setAdminUsersErr] = useState('');
   const [orderFilter, setOrderFilter] = useState('all');
   const [driverFilter, setDriverFilter] = useState('all');
   const [driverQuery, setDriverQuery] = useState('');
@@ -130,7 +137,8 @@ export function AdminPanel({
     let active = true;
     const syncCountsAndDrivers = async () => {
       try {
-        const [pRes, oRes, pdRes, pvRes, adRes, driverRowsRes] = await Promise.all([
+        const nowIso = new Date().toISOString();
+        const [pRes, oRes, pdRes, pvRes, adRes, susRes, driverRowsRes] = await Promise.all([
           supabase.from('profiles').select('id', { count: 'exact', head: true }),
           supabase.from('orders').select('id', { count: 'exact', head: true }),
           supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('driver_status', 'pending'),
@@ -140,6 +148,7 @@ export function AdminPanel({
             .select('id', { count: 'exact', head: true })
             .eq('driver_status', 'approved')
             .or('role.is.null,role.neq.admin'),
+          supabase.from('profiles').select('id', { count: 'exact', head: true }).gt('suspended_until', nowIso),
           supabase
             .from('profiles')
             .select('*')
@@ -152,6 +161,7 @@ export function AdminPanel({
         if (!pdRes.error && typeof pdRes.count === 'number') setLivePendingDriversCount(pdRes.count);
         if (!pvRes.error && typeof pvRes.count === 'number') setLivePendingVerifyCount(pvRes.count);
         if (!adRes.error && typeof adRes.count === 'number') setLiveApprovedDriversCount(adRes.count);
+        if (!susRes.error && typeof susRes.count === 'number') setLiveSuspendedCount(susRes.count);
         if (!driverRowsRes.error && Array.isArray(driverRowsRes.data)) {
           setAdminDriverProfiles(driverRowsRes.data);
         }
@@ -200,6 +210,29 @@ export function AdminPanel({
       supabase.removeChannel(ch);
     };
   }, [profile?.role]);
+
+  useEffect(() => {
+    if (profile?.role !== 'admin' || tab !== 'users' || !supabase) return undefined;
+    let active = true;
+    setAdminUsersLoading(true);
+    setAdminUsersErr('');
+    const timer = setTimeout(() => {
+      searchAdminProfiles({ query: userQuery, filter: userFilter, limit: 80 })
+        .then((rows) => {
+          if (active) setAdminUsersList(rows);
+        })
+        .catch((err) => {
+          if (active) setAdminUsersErr(err?.message || 'Gagal memuat daftar pengguna.');
+        })
+        .finally(() => {
+          if (active) setAdminUsersLoading(false);
+        });
+    }, 220);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [profile?.role, tab, userQuery, userFilter]);
 
   useEffect(() => {
     if (tab !== 'menfess') return;
@@ -344,6 +377,7 @@ export function AdminPanel({
 
   const tabs = [
     { id: 'drivers', label: 'Driver', icon: Bike, badge: totalPending },
+    { id: 'users', label: 'Pengguna', icon: Users, badge: liveSuspendedCount },
     { id: 'zones', label: 'Tarif', icon: MapPin },
     { id: 'orders', label: 'Order', icon: ClipboardList, badge: openOrders },
     { id: 'chats', label: 'Percakapan', icon: MessageCircle, badge: chatOrderCount },
@@ -834,6 +868,8 @@ export function AdminPanel({
                                 type="button"
                                 onClick={async () => {
                                   await onUpdateProfile(d.id, { suspended_until: null, suspend_reason: '' });
+                                  setLiveSuspendedCount((c) => Math.max(0, c - 1));
+                                  setAdminUsersList((prev) => prev.map((x) => (x.id === d.id ? { ...x, suspended_until: null, suspend_reason: '' } : x)));
                                   onToast?.(`Suspend ${formatDisplayName(d.full_name)} dicabut.`, 'success');
                                 }}
                                 className="anim-press h-8 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-700"
@@ -869,6 +905,209 @@ export function AdminPanel({
                 </div>
               )}
             </section>
+          )}
+        </div>
+      )}
+
+      {/* USERS TAB — Direct Suspend/Ban/Unban WITHOUT needing a user report */}
+      {tab === 'users' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#0a3566]/15 bg-[#f4f7fb] px-4 py-3 text-xs text-[#022638]">
+            <span className="inline-flex items-center gap-2 font-bold">
+              <ShieldAlert className="h-4 w-4 shrink-0 text-[#0a3566]" />
+              Moderasi langsung semua akun (customer, driver, pending) — bisa suspend/banned tanpa menunggu laporan masuk.
+            </span>
+            <span className="num rounded-full bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-rose-700">
+              {liveSuspendedCount} sedang disuspend/ban
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+            <label className="relative flex min-w-0 flex-1 items-center">
+              <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-slate-400" />
+              <input
+                value={userQuery}
+                onChange={(e) => setUserQuery(e.target.value)}
+                placeholder="Cari nama, email, no. WA, atau kendaraan (langsung ke database)..."
+                className="h-9 w-full rounded-xl border border-slate-200 bg-[#f8fafc] pl-8 pr-3 text-xs outline-none focus:border-[#0a3566] focus:bg-white"
+              />
+            </label>
+            <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+              {[
+                { id: 'all', label: 'Semua' },
+                { id: 'suspended', label: `Suspend/Ban (${liveSuspendedCount})` },
+                { id: 'customer', label: 'Customer' },
+                { id: 'driver', label: 'Driver' },
+                { id: 'admin', label: 'Admin' }
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setUserFilter(f.id)}
+                  className={`anim-press h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold ${
+                    userFilter === f.id
+                      ? f.id === 'suspended'
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-[#0a3566] text-[#f7ca14]'
+                      : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {adminUsersErr && (
+            <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+              {adminUsersErr}
+            </p>
+          )}
+
+          {adminUsersLoading ? (
+            <div className="grid gap-2.5 lg:grid-cols-2">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="h-20 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+              ))}
+            </div>
+          ) : adminUsersList.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
+              {userFilter === 'suspended'
+                ? 'Tidak ada akun yang sedang disuspend atau dibanned.'
+                : 'Tidak ada akun yang cocok dengan pencarian.'}
+            </p>
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+              <div className="divide-y divide-slate-100">
+                {adminUsersList.map((u) => {
+                  const suspended = isProfileSuspended(u);
+                  const isBanned =
+                    suspended && u.suspended_until && new Date(u.suspended_until).getFullYear() >= 2090;
+                  const isSelfOrAdmin = u.role === 'admin' || u.id === profile?.id;
+                  return (
+                    <div
+                      key={u.id}
+                      className={`flex flex-col justify-between gap-2.5 px-3.5 py-3 sm:flex-row sm:items-center sm:px-4 ${
+                        suspended ? 'bg-rose-50/40' : ''
+                      }`}
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <div className={`relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl text-xs font-extrabold ${suspended ? 'bg-rose-600 text-white' : 'bg-[#0a3566] text-[#f7ca14]'}`}>
+                          {u.avatar_url ? (
+                            <img src={u.avatar_url} alt={u.full_name} referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                          ) : (
+                            (u.full_name || u.email || 'U').charAt(0).toUpperCase()
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-sm font-extrabold text-[#022638]">
+                              {formatDisplayName(u.full_name || u.email || 'Pengguna')}
+                            </span>
+                            {u.role === 'admin' ? (
+                              <span className="rounded-full bg-[#0a3566] px-2 py-0.5 text-[9px] font-extrabold text-[#f7ca14]">Admin</span>
+                            ) : u.driver_status === 'approved' ? (
+                              <span className="rounded-full bg-[#e9eff6] px-2 py-0.5 text-[9px] font-extrabold text-[#0a3566]">Driver</span>
+                            ) : u.driver_status === 'pending' ? (
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-extrabold text-amber-800">Calon driver</span>
+                            ) : (
+                              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-600">Customer</span>
+                            )}
+                            {suspended && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[9px] font-extrabold text-rose-700">
+                                <Ban className="h-2.5 w-2.5" />
+                                {isBanned
+                                  ? 'Banned permanen'
+                                  : `Suspend s/d ${new Date(u.suspended_until).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                            <span className="truncate">{u.email}</span>
+                            {u.phone && <span className="num font-semibold text-slate-600">· {u.phone}</span>}
+                            {u.created_at && <span className="hidden sm:inline">· Daftar {fmtDateRelative(u.created_at)}</span>}
+                          </div>
+                          {suspended && u.suspend_reason && (
+                            <p className="truncate text-[11px] font-semibold text-rose-700">
+                              Alasan: {u.suspend_reason}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
+                        {u.phone && (
+                          <a
+                            href={buildWaUrl(u.phone, `Halo ${formatDisplayName(u.full_name)}, ini Admin Nesstip.`)}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Chat WA"
+                            aria-label={`Chat WA ${formatDisplayName(u.full_name)}`}
+                            className="anim-press inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700"
+                          >
+                            <WhatsAppIcon className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                        {!isSelfOrAdmin && (
+                          suspended ? (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const up = await onUpdateProfile(u.id, { suspended_until: null, suspend_reason: '' });
+                                setAdminUsersList((prev) =>
+                                  prev
+                                    .map((x) => (x.id === u.id ? { ...x, ...(up || {}), suspended_until: null, suspend_reason: '' } : x))
+                                    .filter((x) => (userFilter === 'suspended' ? isProfileSuspended(x) : true))
+                                );
+                                setLiveSuspendedCount((c) => Math.max(0, c - 1));
+                                onToast?.(`Suspend / banned ${formatDisplayName(u.full_name)} dicabut.`, 'success');
+                              }}
+                              className="anim-press inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-extrabold text-emerald-700 hover:bg-emerald-100"
+                            >
+                              <ShieldCheck className="h-3.5 w-3.5" /> Unban
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSuspendTarget(u);
+                                  setSuspendHours(24);
+                                  setSuspendReason('');
+                                  setSuspendReportId('');
+                                  setSuspendDisableDriver(u.driver_status === 'approved');
+                                }}
+                                className="anim-press h-8 rounded-lg border border-amber-300 bg-[#fff9db] px-2.5 text-[11px] font-extrabold text-[#755800] hover:bg-[#fff3bf]"
+                              >
+                                Suspend
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSuspendTarget(u);
+                                  setSuspendHours('permanent');
+                                  setSuspendReason('');
+                                  setSuspendReportId('');
+                                  setSuspendDisableDriver(u.driver_status === 'approved');
+                                }}
+                                className="anim-press h-8 rounded-lg bg-rose-600 px-2.5 text-[11px] font-extrabold text-white hover:bg-rose-700"
+                              >
+                                Banned
+                              </button>
+                            </>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {adminUsersList.length >= 80 && !userQuery.trim() && (
+                <div className="border-t border-slate-100 bg-slate-50 px-4 py-2 text-center text-[11px] text-slate-500">
+                  Menampilkan 80 akun terbaru. Gunakan kolom pencarian di atas untuk mencari akun lama.
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -1258,16 +1497,34 @@ export function AdminPanel({
                           <span className="block text-[10px] font-bold uppercase text-slate-400">Pemesan</span>
                           <span className="block truncate font-bold text-[#022638]">{formatDisplayName(activeChatOrder.customer_name)}</span>
                         </div>
-                        {activeCustomerProfile?.phone && (
-                          <a
-                            href={buildWaUrl(activeCustomerProfile.phone, `Halo ${activeCustomerProfile.full_name}, ini Admin Nesstip.`)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-50 px-2 text-[10px] font-bold text-emerald-700"
-                          >
-                            <WhatsAppIcon className="h-3 w-3" /> WA
-                          </a>
-                        )}
+                        <div className="flex shrink-0 items-center gap-1">
+                          {activeCustomerProfile?.phone && (
+                            <a
+                              href={buildWaUrl(activeCustomerProfile.phone, `Halo ${activeCustomerProfile.full_name}, ini Admin Nesstip.`)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-50 px-2 text-[10px] font-bold text-emerald-700"
+                            >
+                              <WhatsAppIcon className="h-3 w-3" /> WA
+                            </a>
+                          )}
+                          {activeCustomerProfile && activeCustomerProfile.role !== 'admin' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSuspendTarget(activeCustomerProfile);
+                                setSuspendHours(24);
+                                setSuspendReason('');
+                                setSuspendReportId('');
+                                setSuspendDisableDriver(activeCustomerProfile.driver_status === 'approved');
+                              }}
+                              title="Suspend / Banned akun ini"
+                              className="inline-flex h-7 items-center rounded-lg border border-amber-300 bg-[#fff9db] px-2 text-[10px] font-extrabold text-[#755800]"
+                            >
+                              Suspend
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/40 px-3 py-2">
@@ -1277,16 +1534,34 @@ export function AdminPanel({
                             {activeChatOrder.driver_name ? formatDisplayName(activeChatOrder.driver_name) : 'Belum diambil driver'}
                           </span>
                         </div>
-                        {activeDriverProfile?.phone && (
-                          <a
-                            href={buildWaUrl(activeDriverProfile.phone, `Halo ${activeDriverProfile.full_name}, ini Admin Nesstip.`)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-600 px-2 text-[10px] font-bold text-white"
-                          >
-                            <WhatsAppIcon className="h-3 w-3" /> WA
-                          </a>
-                        )}
+                        <div className="flex shrink-0 items-center gap-1">
+                          {activeDriverProfile?.phone && (
+                            <a
+                              href={buildWaUrl(activeDriverProfile.phone, `Halo ${activeDriverProfile.full_name}, ini Admin Nesstip.`)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-600 px-2 text-[10px] font-bold text-white"
+                            >
+                              <WhatsAppIcon className="h-3 w-3" /> WA
+                            </a>
+                          )}
+                          {activeDriverProfile && activeDriverProfile.role !== 'admin' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSuspendTarget(activeDriverProfile);
+                                setSuspendHours(24);
+                                setSuspendReason('');
+                                setSuspendReportId('');
+                                setSuspendDisableDriver(activeDriverProfile.driver_status === 'approved');
+                              }}
+                              title="Suspend / Banned driver ini"
+                              className="inline-flex h-7 items-center rounded-lg border border-amber-300 bg-[#fff9db] px-2 text-[10px] font-extrabold text-[#755800]"
+                            >
+                              Suspend
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1462,6 +1737,8 @@ export function AdminPanel({
                               type="button"
                               onClick={async () => {
                                 await onUpdateProfile(reportedProf.id, { suspended_until: null, suspend_reason: '' });
+                                setLiveSuspendedCount((c) => Math.max(0, c - 1));
+                                setAdminUsersList((prev) => prev.map((x) => (x.id === reportedProf.id ? { ...x, suspended_until: null, suspend_reason: '' } : x)));
                                 onToast?.(`Suspend / banned ${formatDisplayName(reportedProf.full_name)} dicabut.`, 'success');
                               }}
                               className="anim-press inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-[11px] font-extrabold text-emerald-700 hover:bg-emerald-100"
@@ -2096,6 +2373,10 @@ export function AdminPanel({
               patch.is_admin_recommended = false;
             }
             await onUpdateProfile(suspendTarget.id, patch);
+            setAdminUsersList((prev) =>
+              prev.map((x) => (x.id === suspendTarget.id ? { ...x, ...patch } : x))
+            );
+            setLiveSuspendedCount((c) => (isProfileSuspended(suspendTarget) ? c : c + 1));
 
             if (suspendReportId) {
               const up = await updateOrderReport(suspendReportId, { status: 'resolved' }).catch(() => null);
