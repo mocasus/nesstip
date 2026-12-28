@@ -14,6 +14,7 @@ import {
   Flag,
   Heart,
   LocateFixed,
+  Lock,
   MessageCircle,
   Navigation,
   Phone,
@@ -24,6 +25,7 @@ import {
   Share2,
   ShieldCheck,
   ShoppingBag,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Upload,
@@ -183,6 +185,10 @@ export function OrderDetailModal({
   const [editFee, setEditFee] = useState(String(order?.service_fee || 0));
   const [editBudget, setEditBudget] = useState(String(order?.item_budget || 0));
   const [savingFee, setSavingFee] = useState(false);
+  const [customQrisOpen, setCustomQrisOpen] = useState(false);
+  const [customQrisVal, setCustomQrisVal] = useState(String(order?.total_price || 0));
+  const [customQrisNote, setCustomQrisNote] = useState('');
+  const [customQrisBusy, setCustomQrisBusy] = useState(false);
   const [receiptBusy, setReceiptBusy] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
   const [ocrResult, setOcrResult] = useState(null);
@@ -503,10 +509,17 @@ export function OrderDetailModal({
     }
   }, [order]);
 
+  useEffect(() => {
+    setCustomQrisVal(String(order?.total_price || 0));
+  }, [order?.id, order?.total_price]);
+
   const counterpartyId = order ? (isCustomer ? order.driver_id : order.customer_id) : null;
+  const isWaHiddenAfterDone = order?.status === 'completed' && !isAdmin;
   const canViewCounterpartyWa = Boolean(
     order?.driver_id &&
-    ['accepted', 'heading', 'in_progress', 'completed'].includes(order?.status) &&
+    (isAdmin
+      ? ['accepted', 'heading', 'in_progress', 'completed'].includes(order?.status)
+      : ['accepted', 'heading', 'in_progress'].includes(order?.status)) &&
     (isCustomer || isAssignedDriver || isAdmin)
   );
 
@@ -854,6 +867,120 @@ export function OrderDetailModal({
           >
             <Download className="h-3.5 w-3.5" /> Simpan gambar QRIS
           </a>
+
+          {/* Collapsible Custom QRIS Nominal (Kesepakatan Bersama 2 Arah) */}
+          {order.payment_status !== 'paid' && order.status !== 'cancelled' && (isCustomer || isAssignedDriver || isAdmin) && (
+            <div className="w-full pt-1 text-left">
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomQrisVal(String(order.total_price || 0));
+                  setCustomQrisOpen((v) => !v);
+                }}
+                className="anim-press inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#0a3566]/15 bg-white px-3 py-2 text-[11px] font-bold text-[#0a3566] transition-colors hover:bg-[#eef3f8]"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span>{customQrisOpen ? 'Tutup penyesuaian nominal' : 'Sesuaikan nominal QRIS (kesepakatan bersama)'}</span>
+              </button>
+
+              {customQrisOpen && (
+                <div className="anim-panel mt-2 space-y-2.5 rounded-xl border border-[#0a3566]/20 bg-white p-3">
+                  <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-[#fffdf2] px-2.5 py-2 text-[10px] leading-relaxed text-[#6b5000]">
+                    <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#b78900]" />
+                    <span>
+                      <strong>Kesepakatan 2 arah:</strong> pastikan nominal baru sudah disepakati bersama customer &amp; driver. Perubahan akan tercatat di ruang chat.
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { label: '-2rb', delta: -2000 },
+                      { label: '+2rb', delta: 2000 },
+                      { label: '+5rb', delta: 5000 },
+                      { label: '+10rb', delta: 10000 }
+                    ].map((chip) => (
+                      <button
+                        key={chip.label}
+                        type="button"
+                        onClick={() => {
+                          const base = Math.round(Number(String(customQrisVal).replace(/\D/g, '')) || Number(order.total_price) || 0);
+                          setCustomQrisVal(String(Math.max(1000, base + chip.delta)));
+                        }}
+                        className="anim-press num rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-extrabold text-[#0a3566] hover:bg-[#e9eff6]"
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setCustomQrisVal(String(Math.max(1000, Number(order.service_fee || 0) + Number(order.item_budget || 0))))}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-bold text-slate-500 hover:bg-slate-50"
+                    >
+                      Reset
+                    </button>
+                  </div>
+
+                  <label className="relative flex items-center">
+                    <span className="pointer-events-none absolute left-3 text-xs font-bold text-slate-400">Rp</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={customQrisVal}
+                      onChange={(e) => setCustomQrisVal(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                      placeholder="Nominal baru"
+                      className="num h-9 w-full rounded-lg border border-slate-300 bg-slate-50 pl-9 pr-3 text-sm font-extrabold text-[#022638] outline-none focus:border-[#0a3566] focus:bg-white"
+                    />
+                  </label>
+
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={customQrisNote}
+                    onChange={(e) => setCustomQrisNote(e.target.value)}
+                    placeholder="Catatan singkat (opsional, cth: tambah parkir / nego jarak)"
+                    className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[11px] outline-none focus:border-[#0a3566] focus:bg-white"
+                  />
+
+                  <button
+                    type="button"
+                    disabled={customQrisBusy}
+                    onClick={async () => {
+                      const nextTotal = Math.round(Number(String(customQrisVal).replace(/\D/g, '')) || 0);
+                      if (nextTotal < 1000) {
+                        onToast?.('Nominal QRIS minimal Rp 1.000.', 'warning');
+                        return;
+                      }
+                      setCustomQrisBusy(true);
+                      try {
+                        const prevTotal = Number(order.total_price || 0);
+                        const feeVal = Math.max(0, nextTotal - Math.max(0, Number(order.item_budget || 0)));
+                        await onUpdateOrder(order.id, {
+                          total_price: nextTotal,
+                          service_fee: Number(order.item_budget || 0) > 0 ? feeVal : nextTotal
+                        });
+                        const noteTxt = customQrisNote.trim();
+                        await sendOrderMessage({
+                          orderId: order.id,
+                          sender: profile,
+                          body: `Nominal QRIS disesuaikan: ${fmtRp(prevTotal)} → ${fmtRp(nextTotal)} (kesepakatan bersama${noteTxt ? ` · ${noteTxt}` : ''}).`
+                        }).catch(() => {});
+                        setCustomQrisNote('');
+                        setCustomQrisOpen(false);
+                        onToast?.(`Nominal QRIS diperbarui ke ${fmtRp(nextTotal)}.`, 'success');
+                      } catch (err) {
+                        onToast?.(err?.message || 'Gagal memperbarui nominal QRIS.', 'error');
+                      } finally {
+                        setCustomQrisBusy(false);
+                      }
+                    }}
+                    className="anim-press h-9 w-full rounded-lg bg-[#0a3566] text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:opacity-60"
+                  >
+                    {customQrisBusy ? 'Memperbarui QRIS...' : `Terapkan ${fmtRp(Number(String(customQrisVal).replace(/\D/g, '')) || 0)} ke QRIS`}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       ) : order.driver_qris_url ? (
         <div className="space-y-1.5 text-center">
@@ -1724,7 +1851,7 @@ export function OrderDetailModal({
                   </a>
                 )}
               </div>
-              {counterpartyPhonePretty && (
+              {counterpartyPhonePretty ? (
                 <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-xs">
                   <div className="flex min-w-0 items-center gap-2">
                     <Phone className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
@@ -1740,7 +1867,12 @@ export function OrderDetailModal({
                     {copiedPhone ? 'Disalin' : 'Salin'}
                   </button>
                 </div>
-              )}
+              ) : isWaHiddenAfterDone ? (
+                <div className="flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
+                  <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <span>Demi privasi, nomor WA disembunyikan setelah pesanan selesai.</span>
+                </div>
+              ) : null}
               {(order.driver_is_unnes_verified || order.driver_is_admin_recommended || driverCompletedCnt >= 1) && (
                 <VerificationBadges
                   isUnnesVerified={Boolean(order.driver_is_unnes_verified)}
@@ -1824,6 +1956,11 @@ export function OrderDetailModal({
                     {copiedPhone ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                     {copiedPhone ? 'Disalin' : 'Salin'}
                   </button>
+                </div>
+              ) : isWaHiddenAfterDone ? (
+                <div className="flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
+                  <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <span>Demi privasi, nomor WA disembunyikan setelah pesanan selesai.</span>
                 </div>
               ) : (
                 <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-500">

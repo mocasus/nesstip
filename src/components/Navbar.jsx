@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Bike,
   ClipboardList,
+  Coffee,
   Dices,
   HelpCircle,
   LogOut,
@@ -39,6 +40,7 @@ export function Navbar({
   onTabChange,
   onOpenQna,
   onOpenPatchNotes,
+  onOpenSupport,
   onSignOut,
   notifications = [],
   notificationReadIds = [],
@@ -274,6 +276,19 @@ export function Navbar({
               >
                 <HelpCircle className="h-4 w-4 shrink-0 text-slate-500" />
                 {!collapsed && <span>Panduan &amp; QnA</span>}
+              </button>
+            )}
+            {onOpenSupport && (
+              <button
+                type="button"
+                title={collapsed ? 'Dukung Nesstip' : undefined}
+                onClick={onOpenSupport}
+                className={`anim-press flex h-10 w-full items-center rounded-xl text-[13px] font-bold text-slate-600 hover:bg-[#fffdf2] hover:text-[#755800] ${
+                  collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
+                }`}
+              >
+                <Coffee className="h-4 w-4 shrink-0 text-[#b78900]" />
+                {!collapsed && <span>Dukung Nesstip</span>}
               </button>
             )}
             <a
@@ -557,6 +572,19 @@ export function Navbar({
                   >
                     <HelpCircle className="h-4 w-4 shrink-0 text-slate-500" />
                     <span>Panduan &amp; QnA</span>
+                  </button>
+                )}
+                {onOpenSupport && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenSupport();
+                    }}
+                    className="anim-press flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-[13px] font-bold text-slate-700 hover:bg-[#fffdf2]"
+                  >
+                    <Coffee className="h-4 w-4 shrink-0 text-[#b78900]" />
+                    <span>Dukung Nesstip</span>
                   </button>
                 )}
                 <a

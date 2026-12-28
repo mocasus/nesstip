@@ -1910,6 +1910,52 @@ export async function savePatchNote({
   return data;
 }
 
+export async function fetchOwnerDonationSettings() {
+  const empty = { qris_payload: '', qris_url: '', support_url: '', note: '' };
+  if (!isSupabaseConfigured || !supabase) return empty;
+  try {
+    const keys = [
+      'owner_donation_qris_payload',
+      'owner_donation_qris_url',
+      'owner_donation_support_url',
+      'owner_donation_note'
+    ];
+    const { data, error } = await supabase.from('app_settings').select('key, value').in('key', keys);
+    if (error || !Array.isArray(data)) return empty;
+    const map = {};
+    for (const r of data) {
+      if (r?.key && typeof r.value === 'string') map[r.key] = r.value;
+    }
+    return {
+      qris_payload: map.owner_donation_qris_payload || '',
+      qris_url: map.owner_donation_qris_url || '',
+      support_url: map.owner_donation_support_url || '',
+      note: map.owner_donation_note || ''
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export async function saveOwnerDonationSettings({ qris_payload = '', qris_url = '', support_url = '', note = '' }) {
+  requireSupabase();
+  const now = new Date().toISOString();
+  const rows = [
+    { key: 'owner_donation_qris_payload', value: String(qris_payload || '').trim(), updated_at: now },
+    { key: 'owner_donation_qris_url', value: String(qris_url || '').trim(), updated_at: now },
+    { key: 'owner_donation_support_url', value: String(support_url || '').trim().slice(0, 260), updated_at: now },
+    { key: 'owner_donation_note', value: String(note || '').trim().slice(0, 260), updated_at: now }
+  ];
+  const { error } = await supabase.from('app_settings').upsert(rows);
+  if (error) throw error;
+  return {
+    qris_payload: rows[0].value,
+    qris_url: rows[1].value,
+    support_url: rows[2].value,
+    note: rows[3].value
+  };
+}
+
 export async function deletePatchNote(id) {
   requireSupabase();
   const { error } = await supabase.from('patch_notes').delete().eq('id', id);

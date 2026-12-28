@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Award, BadgeCheck, BellOff, Bike, BookOpen, Camera, CheckCircle2, FileCheck2, HelpCircle, QrCode, RotateCcw, ScrollText, ShieldAlert, Upload } from 'lucide-react';
+import { ArrowRight, Award, BadgeCheck, BellOff, Bike, BookOpen, Camera, CheckCircle2, Coffee, FileCheck2, HelpCircle, QrCode, RotateCcw, ScrollText, ShieldAlert, Upload } from 'lucide-react';
 import { CS_WA_PHONE, getDriverBadges, validateWaPhone } from '../data/unnes';
 import {
   fetchGoogleAvatarFromSession,
@@ -16,7 +16,7 @@ import { QrisGuideDialog } from './QrisGuideDialog';
 import { SavedPlacesCard } from './SavedPlacesCard';
 import { VerificationBadges } from './VerificationBadges';
 
-export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, onUpdateProfile, onOpenQna, onOpenPatchNotes, onGoDriver, onToast }) {
+export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, onUpdateProfile, onOpenQna, onOpenPatchNotes, onOpenSupport, onGoDriver, onToast }) {
   const [fullName, setFullName] = useState(profile.full_name || '');
   const [phone, setPhone] = useState(profile.phone || '');
   const [vehicle, setVehicle] = useState(profile.vehicle_info || '');
@@ -854,6 +854,15 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {onOpenSupport && (
+            <button
+              type="button"
+              onClick={onOpenSupport}
+              className="anim-press inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-extrabold text-[#022638] hover:bg-[#fffdf2]"
+            >
+              <Coffee className="h-4 w-4 text-[#b78900]" /> Dukung Nesstip
+            </button>
+          )}
           {onOpenPatchNotes && (
             <button
               type="button"

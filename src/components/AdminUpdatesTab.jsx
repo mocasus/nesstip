@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Bell, Plus, ScrollText, Send, Trash2 } from 'lucide-react';
+import { Bell, Coffee, Plus, Save, ScrollText, Send, Trash2 } from 'lucide-react';
 import { fmtDateRelative } from '../data/unnes';
 import {
   createInAppNotification,
   deleteInAppNotification,
   deletePatchNote,
   fetchNotifications,
+  fetchOwnerDonationSettings,
   fetchPatchNotes,
+  saveOwnerDonationSettings,
   savePatchNote
 } from '../lib/nesstipApi';
+import { isValidQrisPayload } from '../lib/qris';
 import { PATCH_TYPE_META } from './PatchNotesModal';
 
 export function AdminUpdatesTab({ profile, onRefreshGlobal, onToast }) {
@@ -31,11 +34,28 @@ export function AdminUpdatesTab({ profile, onRefreshGlobal, onToast }) {
   const [ntfLinkTab, setNtfLinkTab] = useState('');
   const [ntfBusy, setNtfBusy] = useState(false);
 
+  // Owner donation settings
+  const [donPayload, setDonPayload] = useState('');
+  const [donUrl, setDonUrl] = useState('');
+  const [donSupportUrl, setDonSupportUrl] = useState('');
+  const [donNote, setDonNote] = useState('');
+  const [donSaving, setDonSaving] = useState(false);
+
   const loadAll = async () => {
-    const [pRes, nRes] = await Promise.all([fetchPatchNotes(true), fetchNotifications(30)]);
+    const [pRes, nRes, dRes] = await Promise.all([
+      fetchPatchNotes(true),
+      fetchNotifications(30),
+      fetchOwnerDonationSettings()
+    ]);
     setNotes(pRes.rows);
     setNotifs(nRes.rows);
     setMissingTable(pRes.missingTable || nRes.missingTable);
+    if (dRes) {
+      setDonPayload(dRes.qris_payload || '');
+      setDonUrl(dRes.qris_url || '');
+      setDonSupportUrl(dRes.support_url || '');
+      setDonNote(dRes.note || '');
+    }
   };
 
   useEffect(() => {
@@ -286,6 +306,94 @@ export function AdminUpdatesTab({ profile, onRefreshGlobal, onToast }) {
           </p>
         </form>
       </div>
+
+      {/* Owner Donation Settings (quiet optional support modal) */}
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (donPayload.trim() && !isValidQrisPayload(donPayload.trim())) {
+            onToast?.('Format QRIS payload tidak valid.', 'warning');
+            return;
+          }
+          setDonSaving(true);
+          try {
+            await saveOwnerDonationSettings({
+              qris_payload: donPayload,
+              qris_url: donUrl,
+              support_url: donSupportUrl,
+              note: donNote
+            });
+            onToast?.('Pengaturan donasi owner berhasil disimpan!', 'success');
+          } catch (err) {
+            onToast?.(err?.message || 'Gagal menyimpan pengaturan donasi.', 'error');
+          } finally {
+            setDonSaving(false);
+          }
+        }}
+        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 text-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-extrabold text-[#022638]">
+            <Coffee className="h-4 w-4 text-[#b78900]" />
+            <span>Donasi Owner (Sukarela · Biaya Server)</span>
+          </div>
+          {isValidQrisPayload(profile?.qris_payload || '') && (
+            <button
+              type="button"
+              onClick={() => {
+                setDonPayload(String(profile.qris_payload || '').trim());
+                setDonUrl(String(profile.qris_url || '').trim());
+                onToast?.('QRIS diambil dari Profil Admin — tekan Simpan untuk menerapkan.', 'info');
+              }}
+              className="h-7 rounded-lg border border-[#0a3566]/20 bg-[#eef3f8] px-2.5 text-[11px] font-bold text-[#0a3566] hover:bg-[#dce6f2]"
+            >
+              Pakai QRIS Profil Admin
+            </button>
+          )}
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <label className="block space-y-1">
+            <span className="text-[10px] font-bold uppercase text-slate-500">Payload QRIS Dinamis (opsional)</span>
+            <input
+              value={donPayload}
+              onChange={(e) => setDonPayload(e.target.value)}
+              placeholder="000201010211..."
+              className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-[11px] outline-none focus:border-[#0a3566] focus:bg-white"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-[10px] font-bold uppercase text-slate-500">Link Saweria / Trakteer (opsional)</span>
+            <input
+              value={donSupportUrl}
+              onChange={(e) => setDonSupportUrl(e.target.value)}
+              placeholder="https://saweria.co/..."
+              className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-[#0a3566] focus:bg-white"
+            />
+          </label>
+        </div>
+
+        <label className="block space-y-1">
+          <span className="text-[10px] font-bold uppercase text-slate-500">Pesan singkat donasi (opsional)</span>
+          <input
+            value={donNote}
+            onChange={(e) => setDonNote(e.target.value.slice(0, 240))}
+            placeholder="Nesstip gratis dipakai tanpa potongan 0% untuk driver. Dukunganmu membantu biaya server, domain & perawatan."
+            className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-[#0a3566] focus:bg-white"
+          />
+        </label>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={donSaving}
+            className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638] disabled:opacity-60"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {donSaving ? 'Menyimpan...' : 'Simpan pengaturan donasi'}
+          </button>
+        </div>
+      </form>
 
       {/* Existing Patch Notes & Notifications List */}
       <div className="grid gap-5 lg:grid-cols-2">

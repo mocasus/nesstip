@@ -19,6 +19,7 @@ import { LobbyFeed } from './components/LobbyFeed';
 import { getInlineSearchTheme, readCachedLoadingSettings } from './data/loadingThemes';
 import { Navbar } from './components/Navbar';
 import { PatchNotesModal } from './components/PatchNotesModal';
+import { SupportOwnerModal } from './components/SupportOwnerModal';
 import { ToastBanner } from './components/ToastBanner';
 import { VerificationBadges } from './components/VerificationBadges';
 import { WhatsAppIcon } from './components/WhatsAppIcon';
@@ -158,6 +159,7 @@ export function App() {
   const [patchNotes, setPatchNotes] = useState([]);
   const [patchNotesOpen, setPatchNotesOpen] = useState(false);
   const [patchNotesLoading, setPatchNotesLoading] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('home');
   const [createOpen, setCreateOpen] = useState(false);
   const [createType, setCreateType] = useState('anjem');
@@ -1431,6 +1433,7 @@ export function App() {
         onTabChange={setActiveTab}
         onOpenQna={() => navigatePath('/qna')}
         onOpenPatchNotes={() => setPatchNotesOpen(true)}
+        onOpenSupport={() => setSupportOpen(true)}
         onSignOut={() => setLogoutOpen(true)}
         notifications={notifications}
         notificationReadIds={notificationReadIds}
@@ -1975,6 +1978,7 @@ export function App() {
             onUpdateProfile={handleUpdateProfile}
             onOpenQna={() => navigatePath('/qna')}
             onOpenPatchNotes={() => setPatchNotesOpen(true)}
+            onOpenSupport={() => setSupportOpen(true)}
             onGoDriver={() => setActiveTab('driver')}
             onToast={showToast}
           />
@@ -1988,6 +1992,11 @@ export function App() {
         notes={patchNotes}
         loading={patchNotesLoading}
         onClose={() => setPatchNotesOpen(false)}
+      />
+
+      <SupportOwnerModal
+        open={supportOpen}
+        onClose={() => setSupportOpen(false)}
       />
 
       {createOpen && (
