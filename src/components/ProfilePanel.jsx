@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Award, BadgeCheck, Bike, BookOpen, Camera, CheckCircle2, FileCheck2, HelpCircle, QrCode, RotateCcw, ShieldAlert, Upload } from 'lucide-react';
+import { ArrowRight, Award, BadgeCheck, BellOff, Bike, BookOpen, Camera, CheckCircle2, FileCheck2, HelpCircle, QrCode, RotateCcw, ShieldAlert, Sparkles, Upload } from 'lucide-react';
 import { CS_WA_PHONE, getDriverBadges, validateWaPhone } from '../data/unnes';
 import {
   fetchGoogleAvatarFromSession,
@@ -16,7 +16,7 @@ import { QrisGuideDialog } from './QrisGuideDialog';
 import { SavedPlacesCard } from './SavedPlacesCard';
 import { VerificationBadges } from './VerificationBadges';
 
-export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, onUpdateProfile, onOpenQna, onGoDriver, onToast }) {
+export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, onUpdateProfile, onOpenQna, onOpenPatchNotes, onGoDriver, onToast }) {
   const [fullName, setFullName] = useState(profile.full_name || '');
   const [phone, setPhone] = useState(profile.phone || '');
   const [vehicle, setVehicle] = useState(profile.vehicle_info || '');
@@ -801,6 +801,43 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
 
       <PushToggleButton userId={profile.id} onToast={onToast} />
 
+      {/* Preferensi Pengingat Email & WA (Stop / Opt-out) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200 bg-white p-5">
+        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+          <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${profile.reminder_opt_out ? 'bg-slate-100 text-slate-500' : 'bg-emerald-50 text-emerald-700'}`}>
+            <BellOff className="h-4 w-4" />
+          </span>
+          <div className="min-w-0 space-y-0.5">
+            <h3 className="text-sm font-extrabold text-[#022638]">Pengingat Email &amp; WA</h3>
+            <p className="text-xs text-slate-500">
+              {profile.reminder_opt_out
+                ? 'Nonaktif — kamu tidak akan menerima email/DM pengingat otomatis.'
+                : 'Aktif — menerima pengingat berkala jika lama belum memakai Nesstip.'}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={async () => {
+            const nextOptOut = !profile.reminder_opt_out;
+            await onUpdateProfile(profile.id, { reminder_opt_out: nextOptOut });
+            onToast?.(
+              nextOptOut
+                ? 'Pengingat email & WA dimatikan.'
+                : 'Pengingat email & WA diaktifkan kembali.',
+              'info'
+            );
+          }}
+          className={`anim-press h-9 shrink-0 rounded-xl px-3.5 text-xs font-extrabold ${
+            profile.reminder_opt_out
+              ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+              : 'border border-slate-200 bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-700'
+          }`}
+        >
+          {profile.reminder_opt_out ? 'Aktifkan lagi' : 'Matikan (STOP)'}
+        </button>
+      </div>
+
       <SavedPlacesCard
         userId={profile.id}
         savedPlaces={savedPlaces}
@@ -817,6 +854,15 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {onOpenPatchNotes && (
+            <button
+              type="button"
+              onClick={onOpenPatchNotes}
+              className="anim-press inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#f7ca14] bg-[#fffdf2] px-4 text-xs font-extrabold text-[#755800] hover:bg-[#fff6cf]"
+            >
+              <Sparkles className="h-4 w-4" /> Patch Notes
+            </button>
+          )}
           {onOpenQna && (
             <button
               type="button"

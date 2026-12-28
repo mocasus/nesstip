@@ -1051,7 +1051,9 @@ export async function fetchLoadingSettings() {
     'loading_duration_ms',
     'loading_tagline',
     'loading_status_text',
-    'loading_show_route'
+    'loading_show_route',
+    'loading_show_bar',
+    'loading_speed'
   ];
   try {
     const { data } = await supabase
@@ -1085,7 +1087,9 @@ export async function saveLoadingSettings(settings) {
     { key: 'loading_duration_ms', value: String(clean.duration_ms), updated_at: now },
     { key: 'loading_tagline', value: clean.tagline, updated_at: now },
     { key: 'loading_status_text', value: clean.status_text, updated_at: now },
-    { key: 'loading_show_route', value: clean.show_route ? 'true' : 'false', updated_at: now }
+    { key: 'loading_show_route', value: clean.show_route ? 'true' : 'false', updated_at: now },
+    { key: 'loading_show_bar', value: clean.show_bar ? 'true' : 'false', updated_at: now },
+    { key: 'loading_speed', value: clean.speed || 'normal', updated_at: now }
   ];
   const { error } = await supabase.from('app_settings').upsert(rows);
   if (error) throw error;
@@ -1746,6 +1750,10 @@ export async function searchAdminProfiles({ query = '', filter = 'all', limit = 
 
   if (filter === 'suspended') {
     req = req.gt('suspended_until', new Date().toISOString());
+  } else if (filter === 'opt_out') {
+    req = req.eq('reminder_opt_out', true);
+  } else if (filter === 'never_reminded') {
+    req = req.is('reminder_email_sent_at', null).is('reminder_wa_sent_at', null);
   } else if (filter === 'driver') {
     req = req.eq('driver_status', 'approved');
   } else if (filter === 'admin') {
@@ -1769,6 +1777,144 @@ export async function searchAdminProfiles({ query = '', filter = 'all', limit = 
     return rows.filter((p) => p.role !== 'admin');
   }
   return rows;
+}
+
+// =========================================================================
+// Notifikasi In-App & Patch Notes (migrate_v32_notifications_and_patchnotes.sql)
+// =========================================================================
+export async function fetchNotifications(limit = 40) {
+  if (!isSupabaseConfigured || !supabase) return { rows: [], missingTable: false };
+  const { data, error } = await supabase
+    .from('notifications')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) {
+    if (String(error.message || '').includes('does not exist') || error.code === '42P01') {
+      return { rows: [], missingTable: true };
+    }
+    return { rows: [], missingTable: false };
+  }
+  return { rows: Array.isArray(data) ? data : [], missingTable: false };
+}
+
+export async function fetchNotificationReadIds(userId) {
+  if (!isSupabaseConfigured || !supabase || !userId) return [];
+  const { data, error } = await supabase
+    .from('notification_reads')
+    .select('notification_id')
+    .eq('user_id', userId)
+    .limit(200);
+  if (error || !Array.isArray(data)) return [];
+  return data.map((r) => r.notification_id).filter(Boolean);
+}
+
+export async function markNotificationsRead(userId, notificationIds = []) {
+  if (!isSupabaseConfigured || !supabase || !userId || !notificationIds.length) return false;
+  const now = new Date().toISOString();
+  const rows = notificationIds.map((nid) => ({
+    user_id: userId,
+    notification_id: nid,
+    read_at: now
+  }));
+  const { error } = await supabase
+    .from('notification_reads')
+    .upsert(rows, { onConflict: 'user_id,notification_id' });
+  return !error;
+}
+
+export async function createInAppNotification({
+  user_id = null,
+  category = 'info',
+  title,
+  body = '',
+  link_tab = '',
+  link_url = '',
+  created_by = null
+}) {
+  requireSupabase();
+  const row = {
+    id: makeId('ntf'),
+    user_id: user_id || null,
+    category: ['info', 'update', 'promo', 'order', 'alert'].includes(category) ? category : 'info',
+    title: String(title || '').trim().slice(0, 140),
+    body: String(body || '').trim().slice(0, 500),
+    link_tab: String(link_tab || '').trim().slice(0, 40),
+    link_url: String(link_url || '').trim().slice(0, 300),
+    created_by: created_by || null,
+    created_at: new Date().toISOString()
+  };
+  const { data, error } = await supabase.from('notifications').insert(row).select('*').single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteInAppNotification(id) {
+  requireSupabase();
+  const { error } = await supabase.from('notifications').delete().eq('id', id);
+  if (error) throw error;
+  return true;
+}
+
+export async function fetchPatchNotes(includeDrafts = false) {
+  if (!isSupabaseConfigured || !supabase) return { rows: [], missingTable: false };
+  let q = supabase.from('patch_notes').select('*').order('released_at', { ascending: false }).limit(50);
+  if (!includeDrafts) q = q.eq('published', true);
+  const { data, error } = await q;
+  if (error) {
+    if (String(error.message || '').includes('does not exist') || error.code === '42P01') {
+      return { rows: [], missingTable: true };
+    }
+    return { rows: [], missingTable: false };
+  }
+  return { rows: Array.isArray(data) ? data : [], missingTable: false };
+}
+
+export async function savePatchNote({
+  id = '',
+  version,
+  title,
+  summary = '',
+  items = [],
+  published = true,
+  released_at = null,
+  created_by = null
+}) {
+  requireSupabase();
+  const now = new Date().toISOString();
+  const cleanItems = Array.isArray(items)
+    ? items
+        .map((it) => ({
+          type: ['new', 'fixing', 'adjust', 'remove', 'security'].includes(it?.type) ? it.type : 'adjust',
+          text: String(it?.text || '').trim().slice(0, 260)
+        }))
+        .filter((it) => it.text.length > 0)
+    : [];
+  const row = {
+    id: id || makeId('pn'),
+    version: String(version || '').trim().slice(0, 32),
+    title: String(title || '').trim().slice(0, 120),
+    summary: String(summary || '').trim().slice(0, 300),
+    items: cleanItems,
+    published: Boolean(published),
+    released_at: released_at || now,
+    updated_at: now,
+    ...(id ? {} : { created_by: created_by || null, created_at: now })
+  };
+  const { data, error } = await supabase
+    .from('patch_notes')
+    .upsert(row, { onConflict: 'id' })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deletePatchNote(id) {
+  requireSupabase();
+  const { error } = await supabase.from('patch_notes').delete().eq('id', id);
+  if (error) throw error;
+  return true;
 }
 
 export async function recordArisanDraw({ groupId, roundNumber, winnerMember, potAmount, adminId, nextRound, nextStatus }) {

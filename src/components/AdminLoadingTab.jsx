@@ -4,6 +4,7 @@ import { Check, Play, RotateCcw, Save, Sparkles } from 'lucide-react';
 import {
   DEFAULT_LOADING_SETTINGS,
   LOADING_DURATION_PRESETS,
+  LOADING_SPEED_PRESETS,
   LOADING_THEMES,
   normalizeLoadingSettings
 } from '../data/loadingThemes';
@@ -61,7 +62,9 @@ export function AdminLoadingTab({
     Number(draft.duration_ms) !== Number(loadingSettings.duration_ms) ||
     draft.tagline !== loadingSettings.tagline ||
     draft.status_text !== loadingSettings.status_text ||
-    Boolean(draft.show_route) !== Boolean(loadingSettings.show_route);
+    Boolean(draft.show_route) !== Boolean(loadingSettings.show_route) ||
+    Boolean(draft.show_bar ?? true) !== Boolean(loadingSettings.show_bar ?? true) ||
+    (draft.speed || 'normal') !== (loadingSettings.speed || 'normal');
 
   return (
     <div className="space-y-4">
@@ -158,16 +161,47 @@ export function AdminLoadingTab({
           </label>
         </div>
 
+        <div className="space-y-2 border-t border-slate-100 pt-3">
+          <span className="block text-xs font-extrabold text-[#022638]">Kecepatan animasi</span>
+          <div className="grid grid-cols-3 gap-1.5">
+            {LOADING_SPEED_PRESETS.map((sp) => (
+              <button
+                key={sp.id}
+                type="button"
+                onClick={() => setDraft((prev) => ({ ...prev, speed: sp.id }))}
+                className={`anim-press h-8 rounded-xl text-[11px] font-bold transition-colors ${
+                  (draft.speed || 'normal') === sp.id
+                    ? 'bg-[#0a3566] text-[#f7ca14]'
+                    : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {sp.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-[#022638]">
-            <input
-              type="checkbox"
-              checked={Boolean(draft.show_route)}
-              onChange={(e) => setDraft((prev) => ({ ...prev, show_route: e.target.checked }))}
-              className="h-4 w-4 rounded border-slate-300 accent-[#0a3566]"
-            />
-            Tampilkan teks status di bawah loader
-          </label>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-[#022638]">
+              <input
+                type="checkbox"
+                checked={Boolean(draft.show_route)}
+                onChange={(e) => setDraft((prev) => ({ ...prev, show_route: e.target.checked }))}
+                className="h-4 w-4 rounded border-slate-300 accent-[#0a3566]"
+              />
+              Tampilkan teks status
+            </label>
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-[#022638]">
+              <input
+                type="checkbox"
+                checked={Boolean(draft.show_bar ?? true)}
+                onChange={(e) => setDraft((prev) => ({ ...prev, show_bar: e.target.checked }))}
+                className="h-4 w-4 rounded border-slate-300 accent-[#0a3566]"
+              />
+              Bar progres halus
+            </label>
+          </div>
 
           <div className="flex items-center gap-2">
             <button

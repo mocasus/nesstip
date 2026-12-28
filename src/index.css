@@ -961,6 +961,11 @@
   .anim-ticket-bob {
     animation: none !important;
   }
+  .anim-loader-breathe,
+  .anim-loader-halo,
+  .anim-loader-sweep {
+    animation: none !important;
+  }
   .stepper-fill,
   .anim-pill-thumb {
     transition: none !important;
@@ -970,4 +975,31 @@
   .card-hover {
     transition-property: background-color, border-color, color, opacity !important;
   }
+}
+
+@keyframes loaderBreathe {
+  0%, 100% { opacity: 0.72; transform: scale(0.98); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
+@keyframes loaderHalo {
+  0%, 100% { opacity: 0.25; transform: scale(0.92); }
+  50% { opacity: 0.5; transform: scale(1.14); }
+}
+
+@keyframes loaderSweep {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(220%); }
+}
+
+.anim-loader-breathe {
+  animation: loaderBreathe 3.2s ease-in-out infinite;
+}
+
+.anim-loader-halo {
+  animation: loaderHalo 2.2s ease-in-out infinite;
+}
+
+.anim-loader-sweep {
+  animation: loaderSweep 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }

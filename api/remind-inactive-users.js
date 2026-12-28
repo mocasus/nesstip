@@ -15,10 +15,18 @@
  *   - Mencatat reminder_email_sent_at / reminder_wa_sent_at agar TIDAK dobel kirim
  */
 
+import { signReminderStopToken } from './reminder-stop.js';
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const MAX_EMAIL_BATCH = 100;
 const MAX_WA_BATCH = 25;
 const SAFETY_RUNTIME_MS = 46_000;
+
+function buildStopUrl(siteUrl, userId, secret) {
+  if (!userId || !secret) return siteUrl;
+  const sig = signReminderStopToken(userId, secret);
+  return `${siteUrl}/api/reminder-stop?u=${encodeURIComponent(userId)}&t=${encodeURIComponent(sig)}`;
+}
 
 function normalizeIdPhone(raw) {
   const digits = String(raw || '').replace(/\D/g, '');
@@ -76,7 +84,7 @@ function getWaProviderOrder() {
   return [...new Set(requested.filter((p) => configured[p]))];
 }
 
-function buildWaMessage({ name, days, siteUrl, customNote, variantIdx }) {
+function buildWaMessage({ name, days, siteUrl, customNote, variantIdx, stopUrl = '' }) {
   const nm = firstName(name);
   const noteLine = String(customNote || '').trim().slice(0, 180);
   const templates = [
@@ -112,14 +120,20 @@ function buildWaMessage({ name, days, siteUrl, customNote, variantIdx }) {
     ]
   ];
   const chosen = templates[Math.abs(variantIdx) % templates.length];
-  return `${chosen.join('\n\n')}\n\n_Jika tidak ingin menerima pengingat lagi, abaikan atau balas "stop"._`;
+  const footer = stopUrl
+    ? `_Balas "STOP" atau klik untuk berhenti pengingat: ${stopUrl}_`
+    : '_Balas "STOP" atau matikan pengingat di menu Profil Nesstip._';
+  return `${chosen.join('\n\n')}\n\n${footer}`;
 }
 
-function buildEmailHtml({ name, days, siteUrl, customNote }) {
+function buildEmailHtml({ name, days, siteUrl, customNote, stopUrl = '' }) {
   const nm = escHtml(firstName(name));
   const noteBlock = String(customNote || '').trim()
     ? `<div style="background:#fffdf2;border:1px solid #f7ca14;border-radius:12px;padding:12px 14px;margin:14px 0;font-size:13px;color:#5c4500"><strong>Info terbaru:</strong> ${escHtml(customNote.trim().slice(0, 260))}</div>`
     : '';
+  const unsubLine = stopUrl
+    ? `Tidak ingin menerima pengingat lagi? <a href="${escHtml(stopUrl)}" style="color:#0a3566;font-weight:700;text-decoration:underline">Berhenti pengingat (1 klik)</a>.`
+    : 'Tidak ingin menerima pengingat lagi? Matikan di menu Profil Nesstip.';
   return `
     <div style="font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;background:#f4f7fb;padding:20px">
       <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden;color:#022638">
@@ -146,7 +160,7 @@ function buildEmailHtml({ name, days, siteUrl, customNote }) {
           </div>
           <p style="margin:0;padding-top:14px;border-top:1px solid #f1f5f9;font-size:11px;color:#64748b;line-height:1.55">
             Tarif ramah mahasiswa — Anjem mulai Rp 7.000, Jastip mulai Rp 6.000 (0% potongan untuk driver).<br/>
-            Email ini dikirim bertahap kepada pengguna terdaftar Nesstip. Balas email ini dengan kata <strong>STOP</strong> jika tidak ingin menerima pengingat serupa.
+            ${unsubLine}
           </p>
         </div>
       </div>
@@ -232,12 +246,18 @@ async function fetchActiveCustomerIds(supabaseUrl, serviceKey, days) {
   return activeIds;
 }
 
-async function sendResendBatch({ resendKey, fromEmail, items, days, siteUrl, customNote }) {
+async function sendResendBatch({ resendKey, fromEmail, items, days, siteUrl, customNote, stopSecret }) {
   const payload = items.map((u) => ({
     from: fromEmail,
     to: [u.email],
     subject: `${firstName(u.full_name)}, butuh Anjem atau Jastip di UNNES hari ini?`,
-    html: buildEmailHtml({ name: u.full_name, days, siteUrl, customNote })
+    html: buildEmailHtml({
+      name: u.full_name,
+      days,
+      siteUrl,
+      customNote,
+      stopUrl: buildStopUrl(siteUrl, u.id, stopSecret)
+    })
   }));
   const res = await fetch('https://api.resend.com/emails/batch', {
     method: 'POST',
@@ -356,6 +376,7 @@ export default async function handler(req, res) {
 
   const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
   const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const stopSecret = (process.env.REMINDER_STOP_SECRET || serviceKey || '').trim();
   const anonKey = (process.env.VITE_SUPABASE_ANON_KEY || '').trim();
   const resendKey = (process.env.RESEND_API_KEY || '').trim();
   const fromEmail = (process.env.NOTIFY_FROM_EMAIL || 'Nesstip UNNES <onboarding@resend.dev>').trim();
@@ -407,10 +428,11 @@ export default async function handler(req, res) {
         await sendResendBatch({
           resendKey,
           fromEmail,
-          items: [{ email: auth.caller.email, full_name: auth.caller.full_name || 'Admin' }],
+          items: [{ id: auth.caller.id, email: auth.caller.email, full_name: auth.caller.full_name || 'Admin' }],
           days,
           siteUrl,
-          customNote
+          customNote,
+          stopSecret
         });
         return res.status(200).json({ ok: true, action: 'test', channel: 'email', sent: 1, target: maskEmail(auth.caller.email) });
       } catch (err) {
@@ -430,7 +452,8 @@ export default async function handler(req, res) {
       days,
       siteUrl,
       customNote,
-      variantIdx: Math.floor(Math.random() * 5)
+      variantIdx: Math.floor(Math.random() * 5),
+      stopUrl: buildStopUrl(siteUrl, auth.caller.id, stopSecret)
     });
     const out = await sendWaWithFailover(adminPhone, msg, waProviders, `remtest:${Date.now()}`);
     if (!out.ok) {
@@ -450,6 +473,8 @@ export default async function handler(req, res) {
   const emailCoolMs = Math.max(1, Math.min(60, Number(body?.emailCooldownDays) || 7)) * 86_400_000;
   const waCoolMs = Math.max(1, Math.min(60, Number(body?.waCooldownDays) || 14)) * 86_400_000;
 
+  const optedOutCount = allProfiles.filter((p) => p?.reminder_opt_out === true).length;
+
   const nonAdminActivePool = allProfiles.filter((p) => {
     if (!p || p.role === 'admin') return false;
     if (p.reminder_opt_out === true) return false;
@@ -458,14 +483,20 @@ export default async function handler(req, res) {
     return true;
   });
 
-  const eligibleEmail = nonAdminActivePool.filter((p) => {
-    if (!p.email || !p.email.includes('@')) return false;
-    if (p.reminder_email_sent_at) {
-      const sentMs = new Date(p.reminder_email_sent_at).getTime();
-      if (Number.isFinite(sentMs) && nowMs - sentMs < (channel === 'email' ? cooldownMs : emailCoolMs)) return false;
-    }
-    return true;
-  });
+  const sentMsOf = (val) => {
+    if (!val) return 0; // NULLS FIRST -> akun belum pernah dikirimi SELALU diprioritaskan!
+    const t = new Date(val).getTime();
+    return Number.isFinite(t) ? t : 0;
+  };
+
+  const eligibleEmail = nonAdminActivePool
+    .filter((p) => {
+      if (!p.email || !p.email.includes('@')) return false;
+      const sentMs = sentMsOf(p.reminder_email_sent_at);
+      if (sentMs > 0 && nowMs - sentMs < (channel === 'email' ? cooldownMs : emailCoolMs)) return false;
+      return true;
+    })
+    .sort((a, b) => sentMsOf(a.reminder_email_sent_at) - sentMsOf(b.reminder_email_sent_at));
 
   const seenPhones = new Set();
   const eligibleWa = [];
@@ -473,13 +504,24 @@ export default async function handler(req, res) {
     const intl = normalizeIdPhone(p.phone);
     if (!intl || !intl.startsWith('628')) continue;
     if (seenPhones.has(intl)) continue;
-    if (p.reminder_wa_sent_at) {
-      const sentMs = new Date(p.reminder_wa_sent_at).getTime();
-      if (Number.isFinite(sentMs) && nowMs - sentMs < (channel === 'wa' ? cooldownMs : waCoolMs)) continue;
-    }
+    const sentMs = sentMsOf(p.reminder_wa_sent_at);
+    if (sentMs > 0 && nowMs - sentMs < (channel === 'wa' ? cooldownMs : waCoolMs)) continue;
     seenPhones.add(intl);
     eligibleWa.push({ ...p, _intlPhone: intl });
   }
+  // Fair round-robin: akun yang BELUM PERNAH atau paling lama tidak dikirimi WA selalu dapat giliran duluan!
+  eligibleWa.sort((a, b) => sentMsOf(a.reminder_wa_sent_at) - sentMsOf(b.reminder_wa_sent_at));
+
+  const neverSentEmail = eligibleEmail.filter((p) => !p.reminder_email_sent_at).length;
+  const neverSentWa = eligibleWa.filter((p) => !p.reminder_wa_sent_at).length;
+  const remindedRecentEmail = nonAdminActivePool.filter((p) => {
+    const s = sentMsOf(p.reminder_email_sent_at);
+    return s > 0 && nowMs - s < (channel === 'email' ? cooldownMs : emailCoolMs);
+  }).length;
+  const remindedRecentWa = nonAdminActivePool.filter((p) => {
+    const s = sentMsOf(p.reminder_wa_sent_at);
+    return s > 0 && nowMs - s < (channel === 'wa' ? cooldownMs : waCoolMs);
+  }).length;
 
   if (action === 'preview') {
     return res.status(200).json({
@@ -493,8 +535,13 @@ export default async function handler(req, res) {
         totalProfiles: allProfiles.length,
         activeRecentCount: activeIds.size,
         inactiveTotal: nonAdminActivePool.length,
+        optedOutCount,
         eligibleEmail: eligibleEmail.length,
-        eligibleWa: eligibleWa.length
+        eligibleWa: eligibleWa.length,
+        neverSentEmail,
+        neverSentWa,
+        remindedRecentEmail,
+        remindedRecentWa
       },
       sample: (channel === 'wa' ? eligibleWa : eligibleEmail).slice(0, 8).map((u) => ({
         name: u.full_name || 'Pengguna',
@@ -524,7 +571,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, channel: 'email', sent: 0, failed: 0, remaining: 0, message: 'Semua pengguna sudah aktif atau sudah diingatkan.' });
     }
     try {
-      await sendResendBatch({ resendKey, fromEmail, items: batch, days, siteUrl, customNote });
+      await sendResendBatch({ resendKey, fromEmail, items: batch, days, siteUrl, customNote, stopSecret });
       await markReminderSent(supabaseUrl, serviceKey, batch.map((u) => u.id), 'reminder_email_sent_at');
       return res.status(200).json({
         ok: true,
@@ -564,7 +611,8 @@ export default async function handler(req, res) {
       days,
       siteUrl,
       customNote,
-      variantIdx: i + Math.floor(Math.random() * 5)
+      variantIdx: i + Math.floor(Math.random() * 5),
+      stopUrl: buildStopUrl(siteUrl, user.id, stopSecret)
     });
     const out = await sendWaWithFailover(
       user._intlPhone,

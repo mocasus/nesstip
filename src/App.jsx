@@ -18,6 +18,7 @@ import { LdrsLoader, LoadingScreen } from './components/LoadingScreen';
 import { LobbyFeed } from './components/LobbyFeed';
 import { getInlineSearchTheme, readCachedLoadingSettings } from './data/loadingThemes';
 import { Navbar } from './components/Navbar';
+import { PatchNotesModal } from './components/PatchNotesModal';
 import { ToastBanner } from './components/ToastBanner';
 import { VerificationBadges } from './components/VerificationBadges';
 import { WhatsAppIcon } from './components/WhatsAppIcon';
@@ -109,6 +110,9 @@ import {
   fetchFavoriteDriverIds,
   fetchInitialData,
   fetchLoadingSettings,
+  fetchNotificationReadIds,
+  fetchNotifications,
+  fetchPatchNotes,
   fetchSavedPlaces,
   formatCooldownMmSs,
   getCancelCooldownUntilMs,
@@ -116,6 +120,7 @@ import {
   isOrderExpired,
   isProfileSuspended,
   isRecentlyOnline,
+  markNotificationsRead,
   ONLINE_GRACE_MS,
   saveProfilePhone,
   signInWithEmailOtp,
@@ -148,6 +153,11 @@ export function App() {
   const [totalOrdersCount, setTotalOrdersCount] = useState(0);
   const [totalProfilesCount, setTotalProfilesCount] = useState(0);
   const [announcements, setAnnouncements] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [notificationReadIds, setNotificationReadIds] = useState([]);
+  const [patchNotes, setPatchNotes] = useState([]);
+  const [patchNotesOpen, setPatchNotesOpen] = useState(false);
+  const [patchNotesLoading, setPatchNotesLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('home');
   const [createOpen, setCreateOpen] = useState(false);
   const [createType, setCreateType] = useState('anjem');
@@ -1255,6 +1265,53 @@ export function App() {
     return activeDrivers.slice(0, showOfflineDrivers ? 12 : 6);
   }, [activeDrivers, onlineHomeDrivers, showOfflineDrivers]);
 
+  const refreshUpdatesData = useCallback(async () => {
+    if (!profile?.id) return;
+    setPatchNotesLoading(true);
+    try {
+      const [nRes, rIds, pRes] = await Promise.all([
+        fetchNotifications(40),
+        fetchNotificationReadIds(profile.id),
+        fetchPatchNotes(false)
+      ]);
+      setNotifications(nRes.rows);
+      setNotificationReadIds(rIds);
+      setPatchNotes(pRes.rows);
+    } finally {
+      setPatchNotesLoading(false);
+    }
+  }, [profile?.id]);
+
+  useEffect(() => {
+    if (!profile?.id) return undefined;
+    void refreshUpdatesData();
+    if (!supabase) return undefined;
+    const ch = supabase
+      .channel('nesstip-updates-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, () => void refreshUpdatesData())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'patch_notes' }, () => void refreshUpdatesData())
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [profile?.id, refreshUpdatesData]);
+
+  const handleMarkNotificationRead = useCallback(
+    async (id) => {
+      if (!profile?.id || !id) return;
+      setNotificationReadIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      await markNotificationsRead(profile.id, [id]);
+    },
+    [profile?.id]
+  );
+
+  const handleMarkAllNotificationsRead = useCallback(async () => {
+    if (!profile?.id || !notifications.length) return;
+    const ids = notifications.map((n) => n.id);
+    setNotificationReadIds((prev) => Array.from(new Set([...prev, ...ids])));
+    await markNotificationsRead(profile.id, ids);
+  }, [profile?.id, notifications]);
+
   const activeAnnouncements = useMemo(
     () => announcements.filter((a) => a.active !== false),
     [announcements]
@@ -1373,7 +1430,12 @@ export function App() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         onOpenQna={() => navigatePath('/qna')}
+        onOpenPatchNotes={() => setPatchNotesOpen(true)}
         onSignOut={() => setLogoutOpen(true)}
+        notifications={notifications}
+        notificationReadIds={notificationReadIds}
+        onMarkNotificationRead={handleMarkNotificationRead}
+        onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         openCount={openOrderCount}
         openPoCount={openPoCount}
         openArisanCount={openArisanCount}
@@ -1894,6 +1956,7 @@ export function App() {
             onCreateAnnouncement={handleCreateAnnouncement}
             onToggleAnnouncement={handleToggleAnnouncement}
             onDeleteAnnouncement={handleDeleteAnnouncement}
+            onRefreshUpdates={refreshUpdatesData}
             loadingSettings={loadingSettings}
             onLoadingSettingsChange={setLoadingSettings}
             onToast={showToast}
@@ -1911,6 +1974,7 @@ export function App() {
             onSavedPlacesChange={setSavedPlaces}
             onUpdateProfile={handleUpdateProfile}
             onOpenQna={() => navigatePath('/qna')}
+            onOpenPatchNotes={() => setPatchNotesOpen(true)}
             onGoDriver={() => setActiveTab('driver')}
             onToast={showToast}
           />
@@ -1918,6 +1982,13 @@ export function App() {
         </Suspense>
         </div>
       </main>
+
+      <PatchNotesModal
+        open={patchNotesOpen}
+        notes={patchNotes}
+        loading={patchNotesLoading}
+        onClose={() => setPatchNotesOpen(false)}
+      />
 
       {createOpen && (
         <Suspense fallback={null}>

@@ -60,6 +60,7 @@ import { isValidQrisPayload } from '../lib/qris';
 import { supabase } from '../lib/supabase';
 import { ActionConfirmDialog } from './ActionConfirmDialog';
 import { AdminLoadingTab } from './AdminLoadingTab';
+import { AdminUpdatesTab } from './AdminUpdatesTab';
 import { formatMenfessForWa } from './MenfessPanel';
 import { VerificationBadges } from './VerificationBadges';
 import { WhatsAppIcon } from './WhatsAppIcon';
@@ -79,6 +80,7 @@ export function AdminPanel({
   onCreateAnnouncement,
   onToggleAnnouncement,
   onDeleteAnnouncement,
+  onRefreshUpdates,
   loadingSettings,
   onLoadingSettingsChange,
   onToast
@@ -419,6 +421,7 @@ export function AdminPanel({
     { id: 'chats', label: 'Percakapan', icon: MessageCircle, badge: chatOrderCount },
     { id: 'reports', label: 'Laporan', icon: Flag, badge: openReportsCount },
     { id: 'info', label: 'Event & Info', icon: CalendarDays },
+    { id: 'updates', label: 'Update & Notif', icon: Sparkles },
     { id: 'menfess', label: 'Menfess & Bot WA', icon: MessageSquareHeart },
     { id: 'loading', label: 'Loading', icon: Sparkles },
     { id: 'security', label: 'Keamanan', icon: Lock }
@@ -1082,18 +1085,23 @@ export function AdminPanel({
                 </label>
 
                 <label className="space-y-1">
-                  <span className="block text-[10px] font-bold uppercase text-slate-500">Jeda anti-dobel kirim</span>
+                  <span className="block text-[10px] font-bold uppercase text-slate-500">Jeda anti-dobel kirim (giliran adil)</span>
                   <select
                     value={remCooldownDays}
                     onChange={(e) => setRemCooldownDays(Number(e.target.value))}
                     className="h-9 w-full rounded-xl border border-slate-200 bg-[#f8fafc] px-2.5 text-xs font-bold outline-none focus:border-[#0a3566]"
                   >
-                    <option value={7}>7 hari</option>
+                    <option value={3}>3 hari (rotasi cepat merata)</option>
+                    <option value={7}>7 hari (disarankan email)</option>
                     <option value={14}>14 hari (disarankan WA)</option>
                     <option value={30}>30 hari</option>
                   </select>
                 </label>
               </div>
+
+              <p className="rounded-xl border border-[#0a3566]/10 bg-[#f4f7fb] px-3 py-2 text-[11px] leading-relaxed text-[#0a3566]">
+                <strong>Rotasi adil aktif:</strong> batch otomatis memprioritaskan akun yang <strong>belum pernah</strong> atau paling lama belum dikirimi. Akun yang sudah dinotif dalam {remCooldownDays} hari terakhir &amp; yang membalas <strong>STOP</strong> otomatis dilewati.
+              </p>
 
               <label className="block space-y-1">
                 <span className="block text-[10px] font-bold uppercase text-slate-500">Catatan / promo tambahan (opsional)</span>
@@ -1107,11 +1115,13 @@ export function AdminPanel({
 
               {remPreview?.stats && (
                 <div className="num flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-600">
-                  <span>Total akun: <strong className="text-[#022638]">{remPreview.stats.totalProfiles}</strong></span>
+                  <span>Total: <strong className="text-[#022638]">{remPreview.stats.totalProfiles}</strong></span>
                   <span>·</span>
                   <span>Aktif {remDays} hr: <strong className="text-emerald-700">{remPreview.stats.activeRecentCount}</strong></span>
                   <span>·</span>
-                  <span>Belum order: <strong className="text-[#0a3566]">{remPreview.stats.inactiveTotal}</strong></span>
+                  <span>Belum pernah: <strong className="text-[#0a3566]">{remChannel === 'wa' ? remPreview.stats.neverSentWa : remPreview.stats.neverSentEmail}</strong></span>
+                  <span>·</span>
+                  <span>Opt-out (STOP): <strong className="text-rose-700">{remPreview.stats.optedOutCount || 0}</strong></span>
                   {remChannel === 'wa' && (
                     <>
                       <span>·</span>
@@ -1218,6 +1228,8 @@ export function AdminPanel({
             <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
               {[
                 { id: 'all', label: 'Semua' },
+                { id: 'never_reminded', label: 'Belum dinotif' },
+                { id: 'opt_out', label: 'STOP/Opt-out' },
                 { id: 'suspended', label: `Suspend/Ban (${liveSuspendedCount})` },
                 { id: 'customer', label: 'Customer' },
                 { id: 'driver', label: 'Driver' },
@@ -1304,6 +1316,19 @@ export function AdminPanel({
                                   : `Suspend s/d ${new Date(u.suspended_until).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`}
                               </span>
                             )}
+                            {u.reminder_opt_out ? (
+                              <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[9px] font-extrabold text-slate-700">
+                                STOP reminder
+                              </span>
+                            ) : (u.reminder_email_sent_at || u.reminder_wa_sent_at) ? (
+                              <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[9px] font-bold text-sky-700">
+                                Pernah dinotif {fmtDateRelative(u.reminder_wa_sent_at || u.reminder_email_sent_at)}
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-bold text-emerald-700">
+                                Belum dinotif
+                              </span>
+                            )}
                           </div>
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
                             <span className="truncate">{u.email}</span>
@@ -1319,6 +1344,33 @@ export function AdminPanel({
                       </div>
 
                       <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
+                        {!isSelfOrAdmin && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const nextOpt = !u.reminder_opt_out;
+                              await onUpdateProfile(u.id, { reminder_opt_out: nextOpt });
+                              setAdminUsersList((prev) =>
+                                prev.map((x) => (x.id === u.id ? { ...x, reminder_opt_out: nextOpt } : x))
+                              );
+                              void loadReminderPreview(remDays, remChannel, remCooldownDays);
+                              onToast?.(
+                                nextOpt
+                                  ? `Reminder ${formatDisplayName(u.full_name)} dinonaktifkan (STOP).`
+                                  : `Reminder ${formatDisplayName(u.full_name)} diaktifkan kembali.`,
+                                'info'
+                              );
+                            }}
+                            title={u.reminder_opt_out ? 'Aktifkan reminder' : 'Tandai STOP reminder'}
+                            className={`anim-press h-8 rounded-lg border px-2 text-[10px] font-bold ${
+                              u.reminder_opt_out
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                : 'border-slate-200 bg-white text-slate-500 hover:text-rose-700'
+                            }`}
+                          >
+                            {u.reminder_opt_out ? 'On Notif' : 'STOP'}
+                          </button>
+                        )}
                         {u.phone && (
                           <a
                             href={buildWaUrl(u.phone, `Halo ${formatDisplayName(u.full_name)}, ini Admin Nesstip.`)}
@@ -2553,6 +2605,15 @@ export function AdminPanel({
             )}
           </div>
         </div>
+      )}
+
+      {/* PATCH NOTES & IN-APP NOTIFICATIONS TAB */}
+      {tab === 'updates' && (
+        <AdminUpdatesTab
+          profile={profile}
+          onRefreshGlobal={onRefreshUpdates}
+          onToast={onToast}
+        />
       )}
 
       {/* GLOBAL LOADING SCREEN & 10 THEMES TAB */}

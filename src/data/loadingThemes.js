@@ -5,8 +5,16 @@ export const DEFAULT_LOADING_SETTINGS = {
   duration_ms: 1600,
   tagline: 'Anjem & Jastip Kampus Sekaran',
   status_text: 'Menyiapkan layanan...',
-  show_route: true
+  show_route: true,
+  show_bar: true,
+  speed: 'normal'
 };
+
+export const LOADING_SPEED_PRESETS = [
+  { id: 'calm', label: 'Tenang (0.75×)', mult: 1.32 },
+  { id: 'normal', label: 'Normal (1×)', mult: 1.0 },
+  { id: 'fast', label: 'Cepat (1.35×)', mult: 0.74 }
+];
 
 export const LOADING_DURATION_PRESETS = [
   { label: '0.8 dtk', value: 800 },
@@ -375,7 +383,11 @@ export function normalizeLoadingSettings(raw = {}) {
     .slice(0, 40) || DEFAULT_LOADING_SETTINGS.status_text;
   const showRaw = raw?.show_route ?? raw?.loading_show_route;
   const show_route = showRaw === false || showRaw === 'false' ? false : true;
-  return { theme, duration_ms, tagline, status_text, show_route };
+  const showBarRaw = raw?.show_bar ?? raw?.loading_show_bar;
+  const show_bar = showBarRaw === false || showBarRaw === 'false' ? false : true;
+  const speedRaw = raw?.speed ?? raw?.loading_speed;
+  const speed = ['calm', 'normal', 'fast'].includes(speedRaw) ? speedRaw : 'normal';
+  return { theme, duration_ms, tagline, status_text, show_route, show_bar, speed };
 }
 
 export function readCachedLoadingSettings() {

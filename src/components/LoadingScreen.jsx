@@ -35,29 +35,30 @@ export const THEME_LOADER_COLORS = {
   'monochrome-ink': '#18181b'
 };
 
-export function LdrsLoader({ themeId, size, color }) {
+export function LdrsLoader({ themeId, size, color, speedMult = 1 }) {
+  const sp = (base) => String(Math.max(0.45, Math.min(3.5, Number((base * speedMult).toFixed(2)))));
   switch (themeId) {
     case 'midnight-campus':
-      return <Spiral size={size || 46} speed="0.95" color={color || '#f7ca14'} />;
+      return <Spiral size={size || 46} speed={sp(0.95)} color={color || '#f7ca14'} />;
     case 'minimal-editorial':
-      return <LineSpinner size={size || 40} stroke="3" speed="1" color={color || '#0f172a'} />;
+      return <LineSpinner size={size || 40} stroke="3" speed={sp(1)} color={color || '#0f172a'} />;
     case 'gacoan-warm':
-      return <Hourglass size={size || 44} bgOpacity="0.15" speed="1.75" color={color || '#b45309'} />;
+      return <Hourglass size={size || 44} bgOpacity="0.15" speed={sp(1.75)} color={color || '#b45309'} />;
     case 'emerald-speed':
-      return <Mirage size={size || 72} speed="2.4" color={color || '#065f46'} />;
+      return <Mirage size={size || 72} speed={sp(2.4)} color={color || '#065f46'} />;
     case 'blueprint-tech':
-      return <Grid size={size || 48} speed="1.45" color={color || '#0284c7'} />;
+      return <Grid size={size || 48} speed={sp(1.45)} color={color || '#0284c7'} />;
     case 'sunset-banaran':
-      return <InfinityLoader size={size || 62} stroke="4.5" strokeLength="0.18" bgOpacity="0.14" speed="1.3" color={color || '#e11d48'} />;
+      return <InfinityLoader size={size || 62} stroke="4.5" strokeLength="0.18" bgOpacity="0.14" speed={sp(1.3)} color={color || '#e11d48'} />;
     case 'neo-brutal':
-      return <Square size={size || 40} stroke="5" strokeLength="0.28" bgOpacity="0.14" speed="1.2" color={color || '#022638'} />;
+      return <Square size={size || 40} stroke="5" strokeLength="0.28" bgOpacity="0.14" speed={sp(1.2)} color={color || '#022638'} />;
     case 'aurora-glass':
-      return <Trefoil size={size || 46} stroke="4.5" strokeLength="0.16" bgOpacity="0.12" speed="1.45" color={color || '#4f46e5'} />;
+      return <Trefoil size={size || 46} stroke="4.5" strokeLength="0.16" bgOpacity="0.12" speed={sp(1.45)} color={color || '#4f46e5'} />;
     case 'monochrome-ink':
-      return <Waveform size={size || 38} stroke="3.5" speed="1" color={color || '#18181b'} />;
+      return <Waveform size={size || 38} stroke="3.5" speed={sp(1)} color={color || '#18181b'} />;
     case 'unnes-classic':
     default:
-      return <Ring2 size={size || 44} stroke="4.5" strokeLength="0.28" bgOpacity="0.12" speed="0.9" color={color || '#0a3566'} />;
+      return <Ring2 size={size || 44} stroke="4.5" strokeLength="0.28" bgOpacity="0.12" speed={sp(0.9)} color={color || '#0a3566'} />;
   }
 }
 
@@ -96,21 +97,31 @@ export function LoadingScreen({
     'monochrome-ink': '#18181b'
   };
 
-  const titleColor = isDark ? 'text-white' : 'text-[#022638]';
-  const taglineColor = isDark ? 'text-slate-300' : 'text-slate-500';
-  const statusColor = isDark ? 'text-sky-200/75' : 'text-slate-400';
+  const titleColor = theme.titleClass || (isDark ? 'text-white' : 'text-[#022638]');
+  const taglineColor = theme.taglineClass || (isDark ? 'text-slate-300' : 'text-slate-500');
+  const statusColor = theme.statusClass || (isDark ? 'text-sky-200/75' : 'text-slate-400');
+  const speedMult = cfg.speed === 'calm' ? 1.32 : cfg.speed === 'fast' ? 0.74 : 1;
 
   return (
     <div
-      className={`relative flex flex-col items-center justify-center overflow-hidden ${bgMap[theme.id] || 'bg-[#f8fafc]'} ${
+      className={`relative flex flex-col items-center justify-center overflow-hidden ${theme.bgClass || bgMap[theme.id] || 'bg-[#f8fafc]'} ${
         compact
-          ? 'min-h-[240px] w-full rounded-2xl border border-slate-200/80 px-4 py-6'
+          ? 'min-h-[260px] w-full rounded-2xl border border-slate-200/80 px-4 py-7'
           : 'min-h-screen w-full px-6'
       }`}
       role={compact ? 'region' : 'status'}
       aria-label={compact ? `Pratinjau tema loading ${theme.name}` : 'Memuat Nesstip'}
       onClick={onClosePreview ? () => onClosePreview() : undefined}
     >
+      {/* Ambient radial theme glow + soft breathing halo */}
+      {theme.overlayStyle && theme.overlayStyle !== 'none' && (
+        <div
+          className="pointer-events-none absolute inset-0 anim-loader-breathe"
+          style={{ background: theme.overlayStyle }}
+          aria-hidden="true"
+        />
+      )}
+
       {onClosePreview && (
         <button
           type="button"
@@ -128,30 +139,37 @@ export function LoadingScreen({
         </button>
       )}
 
-      <div className="relative z-10 flex flex-col items-center gap-5 text-center">
-        {/* Authentic LDRS library animation */}
-        <div
-          className={`flex items-center justify-center ${
-            compact ? 'min-h-[52px]' : 'min-h-[60px]'
-          }`}
-        >
-          <LdrsLoader
-            themeId={theme.id}
-            size={
-              theme.id === 'emerald-speed'
-                ? compact ? 64 : 80
-                : theme.id === 'sunset-banaran'
-                  ? compact ? 54 : 66
-                  : theme.id === 'neo-brutal'
-                    ? compact ? 36 : 42
-                    : compact ? 42 : 50
-            }
-            color={loaderColorMap[theme.id]}
+      <div className="anim-panel relative z-10 flex flex-col items-center gap-5 text-center">
+        {/* Authentic LDRS library animation with subtle soft halo */}
+        <div className="relative flex items-center justify-center">
+          <span
+            className={`pointer-events-none absolute h-20 w-20 rounded-full opacity-35 anim-loader-halo ${theme.ring1Class || ''} border`}
+            aria-hidden="true"
           />
+          <div
+            className={`relative flex items-center justify-center ${
+              compact ? 'min-h-[58px] min-w-[58px]' : 'min-h-[68px] min-w-[68px]'
+            }`}
+          >
+            <LdrsLoader
+              themeId={theme.id}
+              speedMult={speedMult}
+              size={
+                theme.id === 'emerald-speed'
+                  ? compact ? 64 : 82
+                  : theme.id === 'sunset-banaran'
+                    ? compact ? 54 : 68
+                    : theme.id === 'neo-brutal'
+                      ? compact ? 36 : 44
+                      : compact ? 44 : 52
+              }
+              color={loaderColorMap[theme.id]}
+            />
+          </div>
         </div>
 
         {/* Calm minimal brand lockup */}
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex flex-col items-center gap-1.5">
           <div className="flex items-center gap-2">
             <img
               src="/logo-unnes-emblem.png"
@@ -161,14 +179,27 @@ export function LoadingScreen({
             <span className={`${compact ? 'text-base' : 'text-lg'} font-extrabold tracking-[-0.03em] ${titleColor}`}>
               Nesstip
             </span>
+            <span className={`rounded-md px-1.5 py-0.5 text-[9px] font-extrabold leading-none ${theme.badgeClass || 'bg-[#f7ca14] text-[#022638]'}`}>
+              UNNES
+            </span>
           </div>
 
           {cfg.tagline && (
             <p className={`text-[11px] font-medium ${taglineColor}`}>{cfg.tagline}</p>
           )}
 
+          {/* Smooth indeterminate theme sweep bar */}
+          {cfg.show_bar && (
+            <div className={`relative mt-1 h-1 ${compact ? 'w-36' : 'w-44'} overflow-hidden rounded-full ${theme.trackClass || 'bg-slate-200'}`} aria-hidden="true">
+              <div
+                className="anim-loader-sweep absolute inset-y-0 left-0 w-1/2 rounded-full"
+                style={{ background: theme.sweepStyle }}
+              />
+            </div>
+          )}
+
           {cfg.show_route && cfg.status_text && (
-            <span className={`mt-1.5 text-[11px] font-semibold tracking-wide ${statusColor}`}>
+            <span className={`mt-1 text-[11px] font-semibold tracking-wide ${statusColor}`}>
               {cfg.status_text}
             </span>
           )}

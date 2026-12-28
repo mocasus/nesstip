@@ -11,6 +11,7 @@ import {
   PanelLeftOpen,
   Shield,
   ShoppingBag,
+  Sparkles,
   Store,
   User,
   X
@@ -18,6 +19,7 @@ import {
 import { buildCsWaUrl, formatDisplayName, hasValidWaPhone } from '../data/unnes';
 import { CsSupportButton } from './CsSupportButton';
 import { InstallPwaButton } from './InstallPwaButton';
+import { NotificationCenter } from './NotificationCenter';
 import { WhatsAppIcon } from './WhatsAppIcon';
 
 const TAB_TITLES = {
@@ -36,7 +38,12 @@ export function Navbar({
   activeTab,
   onTabChange,
   onOpenQna,
+  onOpenPatchNotes,
   onSignOut,
+  notifications = [],
+  notificationReadIds = [],
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
   openCount = 0,
   openPoCount = 0,
   openArisanCount = 0,
@@ -243,6 +250,19 @@ export function Navbar({
                 <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-400" />
               )}
             </button>
+            {onOpenPatchNotes && (
+              <button
+                type="button"
+                title={collapsed ? 'Patch Notes' : undefined}
+                onClick={onOpenPatchNotes}
+                className={`anim-press flex h-10 w-full items-center rounded-xl text-[13px] font-bold text-slate-600 hover:bg-[#f1f5f9] hover:text-[#022638] ${
+                  collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
+                }`}
+              >
+                <Sparkles className="h-4 w-4 shrink-0 text-[#b78900]" />
+                {!collapsed && <span>Patch Notes</span>}
+              </button>
+            )}
             {onOpenQna && (
               <button
                 type="button"
@@ -389,6 +409,15 @@ export function Navbar({
               <span className="num">{Math.max(1, onlineCount)} online</span>
             </span>
 
+            <NotificationCenter
+              notifications={notifications}
+              readIds={notificationReadIds}
+              onMarkRead={onMarkNotificationRead}
+              onMarkAllRead={onMarkAllNotificationsRead}
+              onNavigateTab={onTabChange}
+              onOpenPatchNotes={onOpenPatchNotes}
+            />
+
             <InstallPwaButton compact />
 
             <CsSupportButton
@@ -504,6 +533,19 @@ export function Navbar({
                     </span>
                   )}
                 </button>
+                {onOpenPatchNotes && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenPatchNotes();
+                    }}
+                    className="anim-press flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-[13px] font-bold text-slate-700 hover:bg-slate-100"
+                  >
+                    <Sparkles className="h-4 w-4 shrink-0 text-[#b78900]" />
+                    <span>Patch Notes</span>
+                  </button>
+                )}
                 {onOpenQna && (
                   <button
                     type="button"
