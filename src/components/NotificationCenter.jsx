@@ -85,7 +85,8 @@ export function NotificationCenter({
     if (!readSet.has(n.id)) onMarkRead?.(n.id);
     if (n.link_tab === 'patch_notes') {
       setOpen(false);
-      onOpenPatchNotes?.();
+      const verMatch = `${n.title || ''} ${n.body || ''}`.match(/v\d+\.\d+(?:\.\d+)?/i);
+      onOpenPatchNotes?.(verMatch ? verMatch[0].toLowerCase() : '');
       return;
     }
     if (n.link_tab) {

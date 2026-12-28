@@ -56,8 +56,9 @@ export const PATCH_TYPE_META = {
 
 const TYPE_ORDER = ['new', 'fixing', 'adjust', 'security', 'remove'];
 
-export function PatchNotesModal({ open, notes = [], loading = false, onClose }) {
+export function PatchNotesModal({ open, notes = [], loading = false, focusVersion = '', onClose }) {
   const [filter, setFilter] = useState('all');
+  const [highlightId, setHighlightId] = useState('');
 
   useEffect(() => {
     if (!open) return undefined;
@@ -72,6 +73,25 @@ export function PatchNotesModal({ open, notes = [], loading = false, onClose }) 
       window.removeEventListener('keydown', onKey);
     };
   }, [open, onClose]);
+
+  // Auto-scroll ke versi patch note yang diklik dari notifikasi
+  useEffect(() => {
+    if (!open || !focusVersion || loading || !notes.length) return undefined;
+    setFilter('all');
+    const cleanTarget = String(focusVersion).trim().toLowerCase();
+    const match = notes.find((n) => String(n.version || '').trim().toLowerCase() === cleanTarget);
+    if (!match) return undefined;
+    setHighlightId(match.id);
+    const tScroll = setTimeout(() => {
+      const el = document.getElementById(`patch-note-${match.id}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
+    const tClear = setTimeout(() => setHighlightId(''), 2600);
+    return () => {
+      clearTimeout(tScroll);
+      clearTimeout(tClear);
+    };
+  }, [open, focusVersion, loading, notes]);
 
   const countsByType = useMemo(() => {
     const counts = { all: 0, new: 0, fixing: 0, adjust: 0, security: 0, remove: 0 };
@@ -227,7 +247,7 @@ export function PatchNotesModal({ open, notes = [], loading = false, onClose }) 
                 const isLatest = nIdx === 0 && filter === 'all';
 
                 return (
-                  <article key={note.id} className="relative flex gap-0 sm:gap-4">
+                  <article key={note.id} id={`patch-note-${note.id}`} className="relative flex gap-0 sm:gap-4">
                     {/* Timeline Marker (desktop only so narrow phones keep full card width) */}
                     {filteredNotes.length > 1 && (
                       <div className="relative z-10 hidden w-6 shrink-0 justify-center pt-1.5 sm:flex">
@@ -239,7 +259,13 @@ export function PatchNotesModal({ open, notes = [], loading = false, onClose }) 
                       </div>
                     )}
 
-                    <div className="min-w-0 flex-1 space-y-4 rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5">
+                    <div
+                      className={`min-w-0 flex-1 space-y-4 rounded-2xl border bg-white p-4 transition-all duration-500 sm:p-5 ${
+                        highlightId === note.id
+                          ? 'border-[#0a3566] ring-4 ring-[#f7ca14]/45'
+                          : 'border-slate-200/90'
+                      }`}
+                    >
                       {/* Version + Date + Title */}
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">

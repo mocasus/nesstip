@@ -7,6 +7,20 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_4_7',
+    version: 'v3.4.7',
+    title: 'Auto-Scroll Patch Notes dari Notifikasi',
+    summary: 'Navigasi lebih cepat saat membuka pembaruan langsung dari pusat notifikasi.',
+    items: [
+      {
+        type: 'adjust',
+        text: 'Mengetuk notifikasi update kini otomatis menggulir dan menyorot versi Patch Notes terkait.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T03:19:00+07:00'
+  },
+  {
     id: 'pn_v3_4_6',
     version: 'v3.4.6',
     title: 'Moderasi & Keamanan Feed Menfess Diperketat',

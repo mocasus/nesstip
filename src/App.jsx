@@ -228,6 +228,7 @@ export function App() {
   const [notificationReadIds, setNotificationReadIds] = useState([]);
   const [patchNotes, setPatchNotes] = useState(DEFAULT_PATCH_NOTES);
   const [patchNotesOpen, setPatchNotesOpen] = useState(false);
+  const [patchNotesFocusVersion, setPatchNotesFocusVersion] = useState('');
   const [patchNotesLoading, setPatchNotesLoading] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('home');
@@ -1547,7 +1548,10 @@ export function App() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         onOpenQna={() => navigatePath('/qna')}
-        onOpenPatchNotes={() => setPatchNotesOpen(true)}
+        onOpenPatchNotes={(ver) => {
+          setPatchNotesFocusVersion(typeof ver === 'string' ? ver : '');
+          setPatchNotesOpen(true);
+        }}
         onOpenSupport={() => setSupportOpen(true)}
         onSignOut={() => setLogoutOpen(true)}
         notifications={notifications}
@@ -2106,7 +2110,11 @@ export function App() {
         open={patchNotesOpen}
         notes={patchNotes}
         loading={patchNotesLoading}
-        onClose={() => setPatchNotesOpen(false)}
+        focusVersion={patchNotesFocusVersion}
+        onClose={() => {
+          setPatchNotesOpen(false);
+          setPatchNotesFocusVersion('');
+        }}
       />
 
       <SupportOwnerModal

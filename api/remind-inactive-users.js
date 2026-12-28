@@ -246,10 +246,9 @@ async function fetchActiveCustomerIds(supabaseUrl, serviceKey, days) {
   return activeIds;
 }
 
-async function sendResendBatch({ resendKey, fromEmail, items, days, siteUrl, customNote, stopSecret }) {
-  const payload = items.map((u) => ({
-    from: fromEmail,
-    to: [u.email],
+async function sendResendBatch({ resendKey, brevoKey, brevoSender, fromEmail, items, days, siteUrl, customNote, stopSecret }) {
+  const prepared = items.map((u) => ({
+    email: u.email,
     subject: `${firstName(u.full_name)}, butuh Anjem atau Jastip di UNNES hari ini?`,
     html: buildEmailHtml({
       name: u.full_name,
@@ -259,20 +258,73 @@ async function sendResendBatch({ resendKey, fromEmail, items, days, siteUrl, cus
       stopUrl: buildStopUrl(siteUrl, u.id, stopSecret)
     })
   }));
-  const res = await fetch('https://api.resend.com/emails/batch', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${resendKey}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(payload)
-  });
-  if (!res.ok) {
-    const txt = await res.text().catch(() => '');
-    throw new Error(`Resend HTTP ${res.status}: ${txt.slice(0, 180)}`);
+
+  let resendErr = null;
+  if (resendKey) {
+    try {
+      const payload = prepared.map((p) => ({
+        from: fromEmail,
+        to: [p.email],
+        subject: p.subject,
+        html: p.html
+      }));
+      const res = await fetch('https://api.resend.com/emails/batch', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        return {
+          ok: true,
+          provider: 'resend',
+          count: Array.isArray(data?.data) ? data.data.length : items.length
+        };
+      }
+      const txt = await res.text().catch(() => '');
+      resendErr = new Error(`Resend HTTP ${res.status}: ${txt.slice(0, 180)}`);
+    } catch (err) {
+      resendErr = err;
+    }
   }
-  const data = await res.json().catch(() => ({}));
-  return { ok: true, count: Array.isArray(data?.data) ? data.data.length : items.length };
+
+  // Fallback otomatis ke Brevo (noreply@nesstip.my.id) bila Resend gagal / kuota habis / belum diset
+  if (brevoKey) {
+    const settled = await Promise.allSettled(
+      prepared.map(async (p) => {
+        const brRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'api-key': brevoKey,
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          body: JSON.stringify({
+            sender: { name: 'Nesstip UNNES', email: brevoSender || 'noreply@nesstip.my.id' },
+            to: [{ email: p.email }],
+            subject: p.subject,
+            htmlContent: p.html
+          })
+        });
+        if (!brRes.ok) {
+          const txt = await brRes.text().catch(() => '');
+          throw new Error(`Brevo HTTP ${brRes.status}: ${txt.slice(0, 160)}`);
+        }
+        return true;
+      })
+    );
+    const sent = settled.filter((s) => s.status === 'fulfilled').length;
+    if (sent > 0) {
+      return { ok: true, provider: 'brevo', count: sent, fallbackUsed: Boolean(resendKey) };
+    }
+    const firstFail = settled.find((s) => s.status === 'rejected');
+    throw new Error(firstFail?.reason?.message || resendErr?.message || 'Gagal kirim via Resend & Brevo.');
+  }
+
+  throw resendErr || new Error('Env RESEND_API_KEY / BREVO_API_KEY belum terpasang di Vercel.');
 }
 
 async function sendWaWithFailover(phone, message, providers, dedupeKey) {
@@ -379,6 +431,8 @@ export default async function handler(req, res) {
   const stopSecret = (process.env.REMINDER_STOP_SECRET || serviceKey || '').trim();
   const anonKey = (process.env.VITE_SUPABASE_ANON_KEY || '').trim();
   const resendKey = (process.env.RESEND_API_KEY || '').trim();
+  const brevoKey = (process.env.BREVO_API_KEY || '').trim();
+  const brevoSender = (process.env.BREVO_FROM_EMAIL || 'noreply@nesstip.my.id').trim();
   const fromEmail = (process.env.NOTIFY_FROM_EMAIL || 'Nesstip UNNES <onboarding@resend.dev>').trim();
   const siteUrl = (process.env.SITE_URL || 'https://nesstip.my.id').trim().replace(/\/+$/, '');
   const waProviders = getWaProviderOrder();
@@ -418,15 +472,17 @@ export default async function handler(req, res) {
   // Mode tes: kirim 1 email / 1 DM WA ke akun Admin sendiri
   if (action === 'test') {
     if (channel === 'email') {
-      if (!resendKey) {
-        return res.status(400).json({ ok: false, error: 'Env RESEND_API_KEY belum terpasang di Vercel.' });
+      if (!resendKey && !brevoKey) {
+        return res.status(400).json({ ok: false, error: 'Env RESEND_API_KEY / BREVO_API_KEY belum terpasang di Vercel.' });
       }
       if (!auth.caller.email) {
         return res.status(400).json({ ok: false, error: 'Email admin tidak ditemukan.' });
       }
       try {
-        await sendResendBatch({
+        const sentRes = await sendResendBatch({
           resendKey,
+          brevoKey,
+          brevoSender,
           fromEmail,
           items: [{ id: auth.caller.id, email: auth.caller.email, full_name: auth.caller.full_name || 'Admin' }],
           days,
@@ -434,7 +490,14 @@ export default async function handler(req, res) {
           customNote,
           stopSecret
         });
-        return res.status(200).json({ ok: true, action: 'test', channel: 'email', sent: 1, target: maskEmail(auth.caller.email) });
+        return res.status(200).json({
+          ok: true,
+          action: 'test',
+          channel: 'email',
+          provider: sentRes.provider,
+          sent: sentRes.count,
+          target: maskEmail(auth.caller.email)
+        });
       } catch (err) {
         return res.status(502).json({ ok: false, error: err?.message || 'Gagal kirim email tes.' });
       }
@@ -563,25 +626,26 @@ export default async function handler(req, res) {
   }
 
   if (channel === 'email') {
-    if (!resendKey) {
-      return res.status(400).json({ ok: false, error: 'Env RESEND_API_KEY belum terpasang di Vercel.' });
+    if (!resendKey && !brevoKey) {
+      return res.status(400).json({ ok: false, error: 'Env RESEND_API_KEY / BREVO_API_KEY belum terpasang di Vercel.' });
     }
     const batch = eligibleEmail.slice(0, limit);
     if (batch.length === 0) {
       return res.status(200).json({ ok: true, channel: 'email', sent: 0, failed: 0, remaining: 0, message: 'Semua pengguna sudah aktif atau sudah diingatkan.' });
     }
     try {
-      await sendResendBatch({ resendKey, fromEmail, items: batch, days, siteUrl, customNote, stopSecret });
+      const sentRes = await sendResendBatch({ resendKey, brevoKey, brevoSender, fromEmail, items: batch, days, siteUrl, customNote, stopSecret });
       await markReminderSent(supabaseUrl, serviceKey, batch.map((u) => u.id), 'reminder_email_sent_at');
       return res.status(200).json({
         ok: true,
         channel: 'email',
-        sent: batch.length,
-        failed: 0,
+        provider: sentRes.provider,
+        sent: sentRes.count,
+        failed: Math.max(0, batch.length - sentRes.count),
         remaining: Math.max(0, eligibleEmail.length - batch.length)
       });
     } catch (err) {
-      return res.status(502).json({ ok: false, error: err?.message || 'Gagal mengirim batch email Resend.' });
+      return res.status(502).json({ ok: false, error: err?.message || 'Gagal mengirim batch email.' });
     }
   }
 
