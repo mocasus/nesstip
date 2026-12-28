@@ -1996,6 +1996,7 @@ export function App() {
 
       <SupportOwnerModal
         open={supportOpen}
+        profile={profile}
         onClose={() => setSupportOpen(false)}
       />
 

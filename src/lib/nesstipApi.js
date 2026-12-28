@@ -1951,10 +1951,25 @@ export async function fetchOwnerDonationSettings() {
       };
     }
   } catch {
-    // lanjut fallback QRIS profil admin
+    // lanjut fallback RPC & profil admin
   }
 
-  // Fallback otomatis ke QRIS Profil Admin bila belum di-override di app_settings
+  // Fallback 1: RPC aman get_owner_donation_qris() (bila v35 sudah dijalankan)
+  if (!result.qris_payload && !result.qris_url) {
+    try {
+      const { data: rpcData, error: rpcErr } = await supabase.rpc('get_owner_donation_qris');
+      const row = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+      if (!rpcErr && row) {
+        result.qris_payload = String(row.qris_payload || '').trim();
+        result.qris_url = String(row.qris_url || '').trim();
+        if (!result.note && row.note) result.note = String(row.note || '').trim();
+      }
+    } catch {
+      // lanjut fallback query profiles
+    }
+  }
+
+  // Fallback 2: langsung dari QRIS Profil Admin
   if (!result.qris_payload && !result.qris_url) {
     try {
       const { data: admins } = await supabase
@@ -1981,6 +1996,24 @@ export async function fetchOwnerDonationSettings() {
       }
     } catch {
       // keep empty fallback
+    }
+  }
+
+  // Fallback 3: cari email admin spesifik jika role belum diset 'admin'
+  if (!result.qris_payload && !result.qris_url && ADMIN_EMAIL) {
+    try {
+      const { data: adm } = await supabase
+        .from('profiles')
+        .select('qris_payload, qris_url')
+        .ilike('email', ADMIN_EMAIL)
+        .limit(1)
+        .maybeSingle();
+      if (adm) {
+        result.qris_payload = String(adm.qris_payload || '').trim();
+        result.qris_url = String(adm.qris_url || '').trim();
+      }
+    } catch {
+      // ignore
     }
   }
 
