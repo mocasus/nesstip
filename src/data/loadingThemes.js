@@ -29,7 +29,7 @@ export const LOADING_THEMES = [
   {
     id: 'unnes-classic',
     name: 'UNNES Klasik',
-    desc: 'Animasi Ring2 modern berwarna navy khas kampus UNNES.',
+    desc: 'Animasi DotPulse minimalis bersih khas warna navy UNNES.',
     swatches: ['#f8fafc', '#0a3566', '#f7ca14'],
     bgClass: 'bg-[#f5f7fa] bg-grid-subtle',
     overlayStyle:
@@ -46,12 +46,12 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-[#f7ca14] text-[#022638] ring-1 ring-[#0a3566]/15',
     trackClass: 'bg-[#0a3566]/12',
     sweepStyle: 'linear-gradient(90deg, rgba(10,53,102,0), #0a3566 35%, #f7ca14 78%, rgba(247,202,20,0))',
-    variant: 'Ring2'
+    variant: 'DotPulse'
   },
   {
     id: 'midnight-campus',
     name: 'Malam Sekaran',
-    desc: 'Animasi Spiral emas elegan di latar malam biru tua.',
+    desc: 'Animasi DotWave emas tenang di latar malam biru tua.',
     swatches: ['#041a33', '#0a3566', '#f7ca14'],
     bgClass: 'bg-[#041a33] bg-grid-hero',
     overlayStyle:
@@ -68,7 +68,7 @@ export const LOADING_THEMES = [
     dotBClass: 'bg-sky-400 text-[#022638]',
     trackClass: 'bg-white/15',
     sweepStyle: 'linear-gradient(90deg, transparent, #f7ca14 45%, #38bdf8 82%, transparent)',
-    variant: 'Spiral'
+    variant: 'DotWave'
   },
   {
     id: 'minimal-editorial',

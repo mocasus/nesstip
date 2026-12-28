@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Award, BadgeCheck, BellOff, Bike, BookOpen, Camera, CheckCircle2, FileCheck2, HelpCircle, QrCode, RotateCcw, ShieldAlert, Sparkles, Upload } from 'lucide-react';
+import { ArrowRight, Award, BadgeCheck, BellOff, Bike, BookOpen, Camera, CheckCircle2, FileCheck2, HelpCircle, QrCode, RotateCcw, ScrollText, ShieldAlert, Upload } from 'lucide-react';
 import { CS_WA_PHONE, getDriverBadges, validateWaPhone } from '../data/unnes';
 import {
   fetchGoogleAvatarFromSession,
@@ -860,7 +860,7 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
               onClick={onOpenPatchNotes}
               className="anim-press inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#f7ca14] bg-[#fffdf2] px-4 text-xs font-extrabold text-[#755800] hover:bg-[#fff6cf]"
             >
-              <Sparkles className="h-4 w-4" /> Patch Notes
+              <ScrollText className="h-4 w-4" /> Patch Notes
             </button>
           )}
           {onOpenQna && (

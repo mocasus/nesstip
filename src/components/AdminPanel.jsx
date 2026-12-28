@@ -22,6 +22,7 @@ import {
   Phone,
   Plus,
   QrCode,
+  ScrollText,
   Search,
   Shield,
   ShieldAlert,
@@ -421,7 +422,7 @@ export function AdminPanel({
     { id: 'chats', label: 'Percakapan', icon: MessageCircle, badge: chatOrderCount },
     { id: 'reports', label: 'Laporan', icon: Flag, badge: openReportsCount },
     { id: 'info', label: 'Event & Info', icon: CalendarDays },
-    { id: 'updates', label: 'Update & Notif', icon: Sparkles },
+    { id: 'updates', label: 'Update & Notif', icon: ScrollText },
     { id: 'menfess', label: 'Menfess & Bot WA', icon: MessageSquareHeart },
     { id: 'loading', label: 'Loading', icon: Sparkles },
     { id: 'security', label: 'Keamanan', icon: Lock }

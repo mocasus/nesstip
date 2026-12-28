@@ -137,6 +137,18 @@
       rel="stylesheet"
     />
     <title>Nesstip — Anjem &amp; Jastip UNNES</title>
+    <script>
+      // Tangkap beforeinstallprompt lebih awal sebelum React / loading screen selesai
+      window.__nesstipDeferredInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__nesstipDeferredInstallPrompt = e;
+        window.dispatchEvent(new CustomEvent('nesstip:pwa-prompt-ready'));
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__nesstipDeferredInstallPrompt = null;
+      });
+    </script>
   </head>
   <body class="bg-[#f5f7fa] text-[#022638] antialiased">
     <div id="root"></div>

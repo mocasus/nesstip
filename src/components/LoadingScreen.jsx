@@ -1,17 +1,17 @@
 import {
+  DotPulse,
+  DotWave,
   Grid,
   Hourglass,
   Infinity as InfinityLoader,
   LineSpinner,
   Mirage,
-  Ring2,
-  Spiral,
   Square,
   Trefoil,
   Waveform
 } from 'ldrs/react';
-import 'ldrs/react/Ring2.css';
-import 'ldrs/react/Spiral.css';
+import 'ldrs/react/DotPulse.css';
+import 'ldrs/react/DotWave.css';
 import 'ldrs/react/LineSpinner.css';
 import 'ldrs/react/Hourglass.css';
 import 'ldrs/react/Mirage.css';
@@ -39,7 +39,7 @@ export function LdrsLoader({ themeId, size, color, speedMult = 1 }) {
   const sp = (base) => String(Math.max(0.45, Math.min(3.5, Number((base * speedMult).toFixed(2)))));
   switch (themeId) {
     case 'midnight-campus':
-      return <Spiral size={size || 46} speed={sp(0.95)} color={color || '#f7ca14'} />;
+      return <DotWave size={size || 48} speed={sp(1.0)} color={color || '#f7ca14'} />;
     case 'minimal-editorial':
       return <LineSpinner size={size || 40} stroke="3" speed={sp(1)} color={color || '#0f172a'} />;
     case 'gacoan-warm':
@@ -58,7 +58,7 @@ export function LdrsLoader({ themeId, size, color, speedMult = 1 }) {
       return <Waveform size={size || 38} stroke="3.5" speed={sp(1)} color={color || '#18181b'} />;
     case 'unnes-classic':
     default:
-      return <Ring2 size={size || 44} stroke="4.5" strokeLength="0.28" bgOpacity="0.12" speed={sp(0.9)} color={color || '#0a3566'} />;
+      return <DotPulse size={size || 44} speed={sp(1.15)} color={color || '#0a3566'} />;
   }
 }
 
@@ -139,33 +139,27 @@ export function LoadingScreen({
         </button>
       )}
 
-      <div className="anim-panel relative z-10 flex flex-col items-center gap-5 text-center">
-        {/* Authentic LDRS library animation with subtle soft halo */}
-        <div className="relative flex items-center justify-center">
-          <span
-            className={`pointer-events-none absolute h-20 w-20 rounded-full opacity-35 anim-loader-halo ${theme.ring1Class || ''} border`}
-            aria-hidden="true"
+      <div className="anim-panel relative z-10 flex flex-col items-center gap-4 text-center">
+        {/* Clean LDRS loader — no extra halo/ring! */}
+        <div
+          className={`flex items-center justify-center ${
+            compact ? 'min-h-[48px]' : 'min-h-[56px]'
+          }`}
+        >
+          <LdrsLoader
+            themeId={theme.id}
+            speedMult={speedMult}
+            size={
+              theme.id === 'emerald-speed'
+                ? compact ? 64 : 82
+                : theme.id === 'sunset-banaran'
+                  ? compact ? 54 : 68
+                  : theme.id === 'neo-brutal'
+                    ? compact ? 36 : 44
+                    : compact ? 44 : 50
+            }
+            color={loaderColorMap[theme.id]}
           />
-          <div
-            className={`relative flex items-center justify-center ${
-              compact ? 'min-h-[58px] min-w-[58px]' : 'min-h-[68px] min-w-[68px]'
-            }`}
-          >
-            <LdrsLoader
-              themeId={theme.id}
-              speedMult={speedMult}
-              size={
-                theme.id === 'emerald-speed'
-                  ? compact ? 64 : 82
-                  : theme.id === 'sunset-banaran'
-                    ? compact ? 54 : 68
-                    : theme.id === 'neo-brutal'
-                      ? compact ? 36 : 44
-                      : compact ? 44 : 52
-              }
-              color={loaderColorMap[theme.id]}
-            />
-          </div>
         </div>
 
         {/* Calm minimal brand lockup */}

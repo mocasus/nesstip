@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, Plus, Send, Sparkles, Trash2 } from 'lucide-react';
+import { Bell, Plus, ScrollText, Send, Trash2 } from 'lucide-react';
 import { fmtDateRelative } from '../data/unnes';
 import {
   createInAppNotification,
@@ -128,7 +128,7 @@ export function AdminUpdatesTab({ profile, onRefreshGlobal, onToast }) {
         {/* Patch Notes Composer */}
         <form onSubmit={handlePublishPatchNote} className="h-fit space-y-3.5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 text-xs">
           <div className="flex items-center gap-2 text-sm font-extrabold text-[#022638]">
-            <Sparkles className="h-4 w-4 text-[#0a3566]" />
+            <ScrollText className="h-4 w-4 text-[#0a3566]" />
             <span>Buat Patch Note Baru</span>
           </div>
 

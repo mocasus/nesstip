@@ -9,9 +9,9 @@ import {
   PanelLeft,
   PanelLeftClose,
   PanelLeftOpen,
+  ScrollText,
   Shield,
   ShoppingBag,
-  Sparkles,
   Store,
   User,
   X
@@ -259,7 +259,7 @@ export function Navbar({
                   collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
                 }`}
               >
-                <Sparkles className="h-4 w-4 shrink-0 text-[#b78900]" />
+                <ScrollText className="h-4 w-4 shrink-0 text-[#0a3566]" />
                 {!collapsed && <span>Patch Notes</span>}
               </button>
             )}
@@ -542,7 +542,7 @@ export function Navbar({
                     }}
                     className="anim-press flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-[13px] font-bold text-slate-700 hover:bg-slate-100"
                   >
-                    <Sparkles className="h-4 w-4 shrink-0 text-[#b78900]" />
+                    <ScrollText className="h-4 w-4 shrink-0 text-[#0a3566]" />
                     <span>Patch Notes</span>
                   </button>
                 )}
