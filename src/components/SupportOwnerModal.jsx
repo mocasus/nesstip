@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Coffee, Download, ExternalLink, Heart, QrCode, Server, X } from 'lucide-react';
+import { Coffee, Download, Heart, QrCode, Server, X } from 'lucide-react';
 import { fmtRp } from '../data/unnes';
 import { fetchOwnerDonationSettings } from '../lib/nesstipApi';
 import {
@@ -224,18 +224,6 @@ export function SupportOwnerModal({ open, onClose }) {
               <QrCode className="mx-auto mb-2 h-6 w-6 text-slate-400" />
               QRIS donasi belum dipasang oleh owner. Terima kasih sudah menggunakan Nesstip!
             </div>
-          )}
-
-          {settings.support_url && /^https?:\/\//i.test(settings.support_url) && (
-            <a
-              href={settings.support_url}
-              target="_blank"
-              rel="noreferrer"
-              className="anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#0a3566]/20 bg-[#eef3f8] text-xs font-extrabold text-[#0a3566] hover:bg-[#dce6f2]"
-            >
-              <span>Dukung lewat tautan eksternal</span>
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
           )}
 
           <p className="text-center text-[10px] text-slate-400">

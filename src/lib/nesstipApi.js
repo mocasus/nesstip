@@ -5,6 +5,7 @@ import {
   writeCachedLoadingSettings
 } from '../data/loadingThemes';
 import {
+  containsWaOrPhone,
   DAILY_CANCEL_SUSPEND_MS,
   DEFAULT_ZONES,
   isUnnesEmail,
@@ -12,7 +13,8 @@ import {
   makeId,
   MAX_CUSTOMER_DAILY_CANCELS,
   MIN_CUSTOMER_CANCEL_LABEL,
-  MIN_CUSTOMER_CANCEL_MS
+  MIN_CUSTOMER_CANCEL_MS,
+  WA_IN_NOTES_ERROR
 } from '../data/unnes';
 import { validateQrisPayload } from './qris';
 import { isSupabaseConfigured, supabase } from './supabase';
@@ -469,6 +471,13 @@ export async function fetchAllOrderMessages(limit = 500) {
 
 export async function createOrder(payload) {
   requireSupabase();
+  if (
+    containsWaOrPhone(payload?.item_notes) ||
+    containsWaOrPhone(payload?.pickup_detail) ||
+    containsWaOrPhone(payload?.dropoff_detail)
+  ) {
+    throw new Error(WA_IN_NOTES_ERROR);
+  }
   // Guard lapis aplikasi: batas batal harian (maks 3x/24 jam → jeda otomatis 30 menit)
   if (payload?.customer_id) {
     try {
@@ -599,6 +608,13 @@ export function triggerOpenOrderReminder(orderId) {
 
 export async function updateOrder(orderId, patch) {
   requireSupabase();
+  if (
+    ('item_notes' in (patch || {}) && containsWaOrPhone(patch.item_notes)) ||
+    ('pickup_detail' in (patch || {}) && containsWaOrPhone(patch.pickup_detail)) ||
+    ('dropoff_detail' in (patch || {}) && containsWaOrPhone(patch.dropoff_detail))
+  ) {
+    throw new Error(WA_IN_NOTES_ERROR);
+  }
   if (
     patch?.status === 'cancelled' &&
     (!patch.cancelled_by || patch.cancelled_by === 'customer')
@@ -1913,6 +1929,7 @@ export async function savePatchNote({
 export async function fetchOwnerDonationSettings() {
   const empty = { qris_payload: '', qris_url: '', support_url: '', note: '' };
   if (!isSupabaseConfigured || !supabase) return empty;
+  let result = { ...empty };
   try {
     const keys = [
       'owner_donation_qris_payload',
@@ -1921,20 +1938,53 @@ export async function fetchOwnerDonationSettings() {
       'owner_donation_note'
     ];
     const { data, error } = await supabase.from('app_settings').select('key, value').in('key', keys);
-    if (error || !Array.isArray(data)) return empty;
-    const map = {};
-    for (const r of data) {
-      if (r?.key && typeof r.value === 'string') map[r.key] = r.value;
+    if (!error && Array.isArray(data)) {
+      const map = {};
+      for (const r of data) {
+        if (r?.key && typeof r.value === 'string') map[r.key] = r.value;
+      }
+      result = {
+        qris_payload: map.owner_donation_qris_payload || '',
+        qris_url: map.owner_donation_qris_url || '',
+        support_url: map.owner_donation_support_url || '',
+        note: map.owner_donation_note || ''
+      };
     }
-    return {
-      qris_payload: map.owner_donation_qris_payload || '',
-      qris_url: map.owner_donation_qris_url || '',
-      support_url: map.owner_donation_support_url || '',
-      note: map.owner_donation_note || ''
-    };
   } catch {
-    return empty;
+    // lanjut fallback QRIS profil admin
   }
+
+  // Fallback otomatis ke QRIS Profil Admin bila belum di-override di app_settings
+  if (!result.qris_payload && !result.qris_url) {
+    try {
+      const { data: admins } = await supabase
+        .from('profiles')
+        .select('email, qris_payload, qris_url, updated_at')
+        .eq('role', 'admin')
+        .order('updated_at', { ascending: false })
+        .limit(10);
+      if (Array.isArray(admins) && admins.length > 0) {
+        const preferred =
+          (ADMIN_EMAIL
+            ? admins.find(
+                (a) =>
+                  String(a.email || '').trim().toLowerCase() === ADMIN_EMAIL &&
+                  (String(a.qris_payload || '').trim() || String(a.qris_url || '').trim())
+              )
+            : null) ||
+          admins.find((a) => String(a.qris_payload || '').trim()) ||
+          admins.find((a) => String(a.qris_url || '').trim());
+        if (preferred) {
+          result.qris_payload = String(preferred.qris_payload || '').trim();
+          result.qris_url = String(preferred.qris_url || '').trim();
+        }
+      }
+    } catch {
+      // keep empty fallback
+    }
+  }
+
+  return result;
 }
 
 export async function saveOwnerDonationSettings({ qris_payload = '', qris_url = '', support_url = '', note = '' }) {

@@ -972,3 +972,17 @@ export function getZoneFee(zones, zoneId, serviceType, extraStops = 0) {
   }
   return Number(found?.base_fare) || ANJEM_BASE_FEE;
 }
+
+export const WA_IN_NOTES_ERROR =
+  'Dilarang keras mencantumkan nomor WA/HP atau tautan WhatsApp di catatan maupun alamat. Nomor WA akan tampil otomatis setelah order diambil driver.';
+
+export function containsWaOrPhone(text) {
+  const raw = String(text || '');
+  if (!raw.trim()) return false;
+  if (/(?:wa\.me\/|(?:api|chat)\.whatsapp\.com|whatsapp\.com\/)/i.test(raw)) return true;
+  if (/\b(?:kosong|nol)\s*delapan\b/i.test(raw)) return true;
+  if (/(?:^|[^\d])8[1235789](?:[\s.\-()_]*\d){7,11}(?:[^\d]|$)/.test(raw)) return true;
+  const compact = raw.replace(/[\s.\-()_/*#]+/g, '');
+  if (/(?:\+?62|[0oO])8\d{7,13}/.test(compact)) return true;
+  return false;
+}

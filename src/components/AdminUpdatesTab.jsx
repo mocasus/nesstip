@@ -37,7 +37,6 @@ export function AdminUpdatesTab({ profile, onRefreshGlobal, onToast }) {
   // Owner donation settings
   const [donPayload, setDonPayload] = useState('');
   const [donUrl, setDonUrl] = useState('');
-  const [donSupportUrl, setDonSupportUrl] = useState('');
   const [donNote, setDonNote] = useState('');
   const [donSaving, setDonSaving] = useState(false);
 
@@ -53,7 +52,6 @@ export function AdminUpdatesTab({ profile, onRefreshGlobal, onToast }) {
     if (dRes) {
       setDonPayload(dRes.qris_payload || '');
       setDonUrl(dRes.qris_url || '');
-      setDonSupportUrl(dRes.support_url || '');
       setDonNote(dRes.note || '');
     }
   };
@@ -320,7 +318,7 @@ export function AdminUpdatesTab({ profile, onRefreshGlobal, onToast }) {
             await saveOwnerDonationSettings({
               qris_payload: donPayload,
               qris_url: donUrl,
-              support_url: donSupportUrl,
+              support_url: '',
               note: donNote
             });
             onToast?.('Pengaturan donasi owner berhasil disimpan!', 'success');
@@ -352,36 +350,30 @@ export function AdminUpdatesTab({ profile, onRefreshGlobal, onToast }) {
           )}
         </div>
 
+        <p className="text-[11px] leading-relaxed text-slate-500">
+          Otomatis menampilkan <strong>QRIS Profil Admin</strong> sebagai QRIS dinamis. Kosongkan kolom payload di bawah bila ingin selalu mengikuti QRIS profil admin.
+        </p>
+
         <div className="grid gap-2.5 sm:grid-cols-2">
           <label className="block space-y-1">
             <span className="text-[10px] font-bold uppercase text-slate-500">Payload QRIS Dinamis (opsional)</span>
             <input
               value={donPayload}
               onChange={(e) => setDonPayload(e.target.value)}
-              placeholder="000201010211..."
+              placeholder="Kosongkan untuk otomatis pakai QRIS Profil Admin"
               className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-[11px] outline-none focus:border-[#0a3566] focus:bg-white"
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-[10px] font-bold uppercase text-slate-500">Link Saweria / Trakteer (opsional)</span>
+            <span className="text-[10px] font-bold uppercase text-slate-500">Pesan singkat donasi (opsional)</span>
             <input
-              value={donSupportUrl}
-              onChange={(e) => setDonSupportUrl(e.target.value)}
-              placeholder="https://saweria.co/..."
+              value={donNote}
+              onChange={(e) => setDonNote(e.target.value.slice(0, 240))}
+              placeholder="Nesstip gratis dipakai tanpa potongan 0% untuk driver..."
               className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-[#0a3566] focus:bg-white"
             />
           </label>
         </div>
-
-        <label className="block space-y-1">
-          <span className="text-[10px] font-bold uppercase text-slate-500">Pesan singkat donasi (opsional)</span>
-          <input
-            value={donNote}
-            onChange={(e) => setDonNote(e.target.value.slice(0, 240))}
-            placeholder="Nesstip gratis dipakai tanpa potongan 0% untuk driver. Dukunganmu membantu biaya server, domain & perawatan."
-            className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-[#0a3566] focus:bg-white"
-          />
-        </label>
 
         <div className="flex justify-end">
           <button

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   ArrowUpDown,
   Bike,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react';
 import {
   calculateOrderEstimate,
+  containsWaOrPhone,
   DEFAULT_ZONES,
   estimateEtaMinutes,
   fmtRp,
@@ -29,7 +31,8 @@ import {
   parseGmapsCoords,
   QUICK_ROUTE_TEMPLATES,
   searchUnnesPlaces,
-  UNNES_SPOTS
+  UNNES_SPOTS,
+  WA_IN_NOTES_ERROR
 } from '../data/unnes';
 import { requestCurrentPosition } from '../lib/geo';
 import { fetchOpenPos, savePlace } from '../lib/nesstipApi';
@@ -194,6 +197,11 @@ export function CreateOrderModal({
 
   const isJastip = serviceType === 'jastip';
   const extraStops = isJastip ? Math.max(0, pickupPlaces.length - 1) : 0;
+  const hasBlockedPhone =
+    containsWaOrPhone(note) ||
+    pickupPlaces.some((p) => containsWaOrPhone(p)) ||
+    containsWaOrPhone(dropoffText) ||
+    (mode === 'map' && (containsWaOrPhone(pickup?.label) || containsWaOrPhone(dropoff?.label)));
   const isGacoanOrder = isJastip && (
     isGacoanPlace(mode === 'map' ? pickup?.label : pickupPlaces.join(' ')) ||
     isGacoanPlace(note)
@@ -510,6 +518,14 @@ export function CreateOrderModal({
       setError('Tulis barang atau makanan yang ingin dititipkan.');
       return;
     }
+    if (
+      containsWaOrPhone(note) ||
+      containsWaOrPhone(finalPickupLabel) ||
+      containsWaOrPhone(finalDropoffLabel)
+    ) {
+      setError(WA_IN_NOTES_ERROR);
+      return;
+    }
     if (scheduledEnabled) {
       if (!scheduledAt) {
         setError('Pilih tanggal & jam penjadwalan, atau matikan Jadwalkan nanti.');
@@ -531,6 +547,16 @@ export function CreateOrderModal({
       ? (isJastip && cleanedPlaces.length > 1 ? cleanedPlaces.join(' · ') : (pickup?.label || '').trim())
       : cleanedPlaces.join(' · ');
     const finalDropoffLabel = (mode === 'map' ? dropoff?.label : dropoffText).trim();
+
+    if (
+      containsWaOrPhone(note) ||
+      containsWaOrPhone(finalPickupLabel) ||
+      containsWaOrPhone(finalDropoffLabel)
+    ) {
+      setConfirmOpen(false);
+      setError(WA_IN_NOTES_ERROR);
+      return;
+    }
 
     setBusy(true);
     setError('');
@@ -972,6 +998,16 @@ export function CreateOrderModal({
                 )}
               </label>
 
+              {hasBlockedPhone && (
+                <div
+                  role="alert"
+                  className="anim-fade flex items-start gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2.5 text-[11px] font-semibold leading-relaxed text-rose-800"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                  <span>{WA_IN_NOTES_ERROR}</span>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="space-y-1">
                   <span className="block text-[11px] font-bold text-[#022638]">
@@ -1162,7 +1198,7 @@ export function CreateOrderModal({
               <button
                 type={isGacoanOrder ? 'button' : 'submit'}
                 onClick={isGacoanOrder ? handleGoGacoanOpenPo : undefined}
-                disabled={busy || (!isGacoanOrder && sameMapPoint)}
+                disabled={busy || (!isGacoanOrder && (sameMapPoint || hasBlockedPhone))}
                 className="anim-press inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-[#0a3566] px-5 text-sm font-extrabold text-[#f7ca14] shadow-lg shadow-[#0a3566]/15 hover:bg-[#022638] disabled:opacity-50"
               >
                 <span>{isGacoanOrder ? 'Ke Open PO' : busy ? 'Mengirim...' : 'Lanjut'}</span>
