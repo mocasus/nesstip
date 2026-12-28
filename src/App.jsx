@@ -330,8 +330,8 @@ export function App() {
         return false;
       }
     })();
-    const cachedDur = Number(readCachedLoadingSettings().duration_ms) || 800;
-    const initialDur = alreadyBooted ? 0 : Math.max(300, Math.min(1200, cachedDur));
+    const cachedDur = Number(readCachedLoadingSettings().duration_ms) || 450;
+    const initialDur = alreadyBooted ? 0 : Math.max(250, Math.min(450, cachedDur));
     const timer = alreadyBooted
       ? null
       : setTimeout(() => {
@@ -395,23 +395,37 @@ export function App() {
 
     let mounted = true;
     let initialResolved = false;
+    let inFlightUid = '';
+    // Safety timeout: JANGAN pernah biarkan user terjebak di layar loading selamanya
+    const authFailSafe = setTimeout(() => {
+      if (mounted) setAuthReady(true);
+    }, 3500);
 
     const loadUserSession = async (session, eventName = '') => {
       if (!mounted) return;
       if (session?.user) {
+        const uid = session.user.id;
+        // Hindari load ganda saat getSession() + INITIAL_SESSION terpicu bersamaan
+        if (inFlightUid === uid) return;
         // Avoid redundant profile/data reload on silent background token refresh
-        if (eventName === 'TOKEN_REFRESHED' && profileRef.current?.id === session.user.id) {
+        if ((eventName === 'TOKEN_REFRESHED' || eventName === 'INITIAL_SESSION') && profileRef.current?.id === uid) {
           if (mounted) setAuthReady(true);
           return;
         }
+        inFlightUid = uid;
         try {
           const prof = await getOrCreateProfile(session.user);
           if (mounted) {
+            profileRef.current = prof;
             setProfile(prof);
-            await refreshData();
+            setAuthReady(true);
+            // Tarik data beranda di background agar tidak pernah menahan user di layar loading!
+            void refreshData();
           }
         } catch (err) {
           if (mounted) setLoginErr(err?.message || 'Gagal memuat profil.');
+        } finally {
+          if (inFlightUid === uid) inFlightUid = '';
         }
       } else if (eventName === 'SIGNED_OUT' || (initialResolved && !profileRef.current)) {
         // Never wipe profile on transient null during tab wake/refresh
@@ -424,6 +438,7 @@ export function App() {
       .getSession()
       .then(({ data, error }) => {
         initialResolved = true;
+        clearTimeout(authFailSafe);
         if (error) {
           if (mounted) setAuthReady(true);
           return;
@@ -432,6 +447,7 @@ export function App() {
       })
       .catch(() => {
         initialResolved = true;
+        clearTimeout(authFailSafe);
         if (mounted) setAuthReady(true);
       });
 
@@ -462,6 +478,7 @@ export function App() {
 
     return () => {
       mounted = false;
+      clearTimeout(authFailSafe);
       sub.subscription.unsubscribe();
     };
   }, [refreshData]);

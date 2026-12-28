@@ -7,6 +7,24 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_4_3',
+    version: 'v3.4.3',
+    title: 'Masuk Aplikasi Lebih Cepat & Anti-Stuck',
+    summary: 'Perbaikan alur pemuatan sesi agar pengguna bisa langsung masuk tanpa tertahan di layar loading.',
+    items: [
+      {
+        type: 'fixing',
+        text: 'Mencegah pemuatan profil ganda dan menghentikan layar loading agar tidak menahan halaman utama saat jaringan lambat.'
+      },
+      {
+        type: 'adjust',
+        text: 'Data beranda kini dimuat paralel di latar belakang sehingga halaman tampil jauh lebih cepat.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T02:18:00+07:00'
+  },
+  {
     id: 'pn_v3_4_2',
     version: 'v3.4.2',
     title: 'Pembatasan Otomatis Spam Berulang di Menfess',

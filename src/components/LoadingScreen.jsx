@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   DotPulse,
   DotWave,
@@ -89,6 +90,13 @@ export function LoadingScreen({
   const barTrack = isDark ? 'bg-white/15' : 'bg-slate-200/85';
   const loaderColor = THEME_LOADER_COLORS[theme.id] || '#0a3566';
   const speedMult = cfg.speed === 'calm' ? 1.32 : cfg.speed === 'fast' ? 0.74 : 1;
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    if (compact) return undefined;
+    const t = setTimeout(() => setSlow(true), 4500);
+    return () => clearTimeout(t);
+  }, [compact]);
 
   return (
     <div
@@ -156,6 +164,16 @@ export function LoadingScreen({
             <span className={`mt-1.5 text-[11px] font-medium ${statusColor}`}>
               {cfg.status_text}
             </span>
+          )}
+
+          {slow && !compact && (
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="anim-fade mt-3 rounded-full border border-slate-300/80 bg-white/90 px-3.5 py-1.5 text-[11px] font-bold text-[#0a3566] shadow-xs hover:bg-white"
+            >
+              Agak lama? Ketuk untuk muat ulang
+            </button>
           )}
         </div>
       </div>
