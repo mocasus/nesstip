@@ -7,6 +7,24 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_4_6',
+    version: 'v3.4.6',
+    title: 'Moderasi & Keamanan Feed Menfess Diperketat',
+    summary: 'Perlindungan tambahan agar feed Menfess tetap aman, bebas spam, dan identitas pengirim tetap anonim bagi publik.',
+    items: [
+      {
+        type: 'security',
+        text: 'Kiriman Menfess baru kini melalui antrean moderasi sebelum tayang di halaman publik.'
+      },
+      {
+        type: 'security',
+        text: 'Pengiriman Menfess dan unggah foto kini memerlukan login (nama & email tetap 100% disembunyikan dari publik).'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T02:50:00+07:00'
+  },
+  {
     id: 'pn_v3_4_5',
     version: 'v3.4.5',
     title: 'Performa Buka Aplikasi & Login Jauh Lebih Ringan',

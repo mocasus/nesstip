@@ -209,18 +209,25 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
         image_url: imageUrl
       });
       trackEvent('menfess_sent', { category, has_image: Boolean(imageUrl) });
-      setItems((prev) => [created, ...prev.filter((m) => m.id !== created.id)]);
+      if (created?.status === 'approved') {
+        setItems((prev) => [created, ...prev.filter((m) => m.id !== created.id)]);
+      }
       setBody('');
       setImageFile(null);
       setImagePreview('');
-      const until = Date.now() + 25_000;
+      const until = Date.now() + 30_000;
       try {
         localStorage.setItem('nesstip_fess_cooldown_until', String(until));
       } catch {
         // ignore storage errors
       }
-      setCooldownSec(25);
-      onToast?.(`Menfess anonim terkirim!${compressNote}`, 'success');
+      setCooldownSec(30);
+      onToast?.(
+        created?.status === 'pending'
+          ? `Menfess terkirim! Menunggu moderasi admin sebelum tayang.${compressNote}`
+          : `Menfess anonim terkirim!${compressNote}`,
+        'success'
+      );
     } catch (err) {
       onToast?.(err?.message || 'Gagal mengirim menfess. Jalankan migrate_v7_menfess.sql dulu.', 'error');
     } finally {

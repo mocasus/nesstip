@@ -2556,8 +2556,14 @@ export function AdminPanel({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="rounded-full bg-[#e9eff6] px-2.5 py-0.5 text-[10px] font-bold text-[#0a3566]">{m.category}</span>
-                      <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${m.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
-                        {m.status === 'approved' ? 'Tayang' : 'Disembunyikan'}
+                      <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                        m.status === 'approved'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : m.status === 'pending'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-slate-100 text-slate-600'
+                      }`}>
+                        {m.status === 'approved' ? 'Tayang' : m.status === 'pending' ? 'Menunggu' : 'Disembunyikan'}
                       </span>
                       {!m.author_id && (
                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
@@ -2617,9 +2623,13 @@ export function AdminPanel({
                           const up = await updateMenfessStatus(m.id, next);
                           setMenfessList((prev) => prev.map((x) => (x.id === m.id ? up : x)));
                         }}
-                        className="h-8 rounded-lg border border-slate-200 px-2.5 text-[11px] font-bold text-slate-600"
+                        className={`h-8 rounded-lg px-2.5 text-[11px] font-bold ${
+                          m.status === 'pending'
+                            ? 'bg-[#0a3566] text-[#f7ca14]'
+                            : 'border border-slate-200 text-slate-600'
+                        }`}
                       >
-                        {m.status === 'approved' ? 'Sembunyikan' : 'Tampilkan'}
+                        {m.status === 'approved' ? 'Sembunyikan' : m.status === 'pending' ? 'Tayangkan' : 'Tampilkan'}
                       </button>
                       <button
                         type="button"

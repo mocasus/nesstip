@@ -990,7 +990,7 @@ export async function createMenfess({ category, trigger_tag = 'unnes!', body, im
     }
   }
 
-  // Fallback sementara bila migrasi v37 belum dijalankan di Supabase
+  // Fallback sementara bila migrasi v37/v38 belum dijalankan di Supabase
   if (isMenfessSpamText(cleanBody)) {
     throw new Error('Pesan terdeteksi spam/berulang (misalnya "hai hai" atau "tes tes"). Tulis pesan yang bermakna ya.');
   }
@@ -1001,6 +1001,9 @@ export async function createMenfess({ category, trigger_tag = 'unnes!', body, im
   } catch {
     authorId = null;
   }
+  if (!authorId) {
+    throw new Error('Silakan login terlebih dahulu untuk mengirim menfess (identitas tetap 100% anonim bagi publik).');
+  }
   const row = {
     id: makeId('fess'),
     category,
@@ -1008,12 +1011,12 @@ export async function createMenfess({ category, trigger_tag = 'unnes!', body, im
     body: cleanBody,
     image_url,
     likes_count: 0,
-    status: 'approved',
+    status: 'pending',
     created_at: new Date().toISOString(),
-    ...(authorId ? { author_id: authorId } : {})
+    author_id: authorId
   };
   const res = await runWithMissingColumnRetry(row, (p) =>
-    supabase.from('menfess').insert(p).select('*').single()
+    supabase.from('menfess').insert(p).select('id,category,trigger_tag,body,image_url,likes_count,status,created_at').single()
   );
   if (res.error) throw res.error;
   return res.data;
