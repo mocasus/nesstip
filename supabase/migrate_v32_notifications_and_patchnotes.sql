@@ -100,26 +100,30 @@ begin
   end if;
 end $$;
 
--- 6. Seed Patch Note perdana (aman diulang dengan ON CONFLICT DO NOTHING)
+-- 6. Seed Patch Note perdana (hanya info fitur publik/pengguna, tanpa detail internal admin)
 insert into public.patch_notes (id, version, title, summary, items, published, released_at)
 values (
   'pn_v3_2_0',
   'v3.2.0',
-  'Notifikasi In-App, Patch Notes & Pengingat Adil',
-  'Pembaruan besar untuk pengalaman pengguna, keamanan transaksi, dan moderasi admin Nesstip.',
+  'Notifikasi In-App, Patch Notes & Pengalaman Lebih Cepat',
+  'Pembaruan fitur untuk kenyamanan pemesanan, transparansi pembaruan, dan keamanan transaksi di Nesstip.',
   '[
-    {"type":"new","text":"Pusat Notifikasi in-app (ikon lonceng) sinkron lintas perangkat dengan penanda belum dibaca."},
-    {"type":"new","text":"Sistem Patch Notes resmi lengkap dengan kategori New, Fixing, Adjust, Remove, dan Security."},
-    {"type":"fixing","text":"Command STOP & tautan berhenti langganan pengingat email/WA kini benar-benar menonaktifkan reminder otomatis."},
+    {"type":"new","text":"Pusat Notifikasi dalam web (ikon lonceng) sinkron lintas perangkat dengan penanda belum dibaca."},
+    {"type":"new","text":"Halaman Patch Notes resmi lengkap dengan kategori New, Fixing, Adjust, Remove, dan Security."},
+    {"type":"fixing","text":"Tautan berhenti langganan pengingat email/WA & opsi di Profil kini langsung menonaktifkan reminder."},
     {"type":"fixing","text":"QRIS Jastip dikunci sampai driver mengisi total belanja atau mengunggah struk."},
-    {"type":"adjust","text":"Antrean reminder pengguna kini adil (prioritaskan akun yang belum pernah atau paling lama belum dikirimi)."},
     {"type":"adjust","text":"Beranda otomatis mengutamakan driver yang sedang online dan menggantikan yang offline."},
-    {"type":"adjust","text":"Animasi layar loading diperhalus dengan glow lembut, bar progres, dan pengaturan kecepatan di Panel Admin."}
+    {"type":"adjust","text":"Tampilan memuat aplikasi lebih bersih, ringan, dan tanpa gangguan."},
+    {"type":"adjust","text":"Install aplikasi (PWA) kini mendukung tombol Tambahkan 1-klik di browser yang mendukung."}
   ]'::jsonb,
   true,
   now()
 )
-on conflict (id) do nothing;
+on conflict (id) do update set
+  title = excluded.title,
+  summary = excluded.summary,
+  items = excluded.items,
+  updated_at = now();
 
 insert into public.notifications (id, user_id, category, title, body, link_tab)
 values (
@@ -127,7 +131,9 @@ values (
   null,
   'update',
   'Update Nesstip v3.2.0 telah hadir!',
-  'Kini ada pusat notifikasi dalam web, daftar Patch Notes, tombol STOP pengingat yang aktif, serta beranda driver online otomatis.',
+  'Kini ada pusat notifikasi dalam web, daftar Patch Notes, beranda driver online otomatis, dan install aplikasi lebih praktis.',
   'patch_notes'
 )
-on conflict (id) do nothing;
+on conflict (id) do update set
+  title = excluded.title,
+  body = excluded.body;
