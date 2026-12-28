@@ -7,6 +7,24 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_4_1',
+    version: 'v3.4.1',
+    title: 'Perlindungan Anti-Spam Menfess',
+    summary: 'Peningkatan keamanan feed Menfess agar tetap nyaman dan bebas spam berulang.',
+    items: [
+      {
+        type: 'security',
+        text: 'Pesan spam berulang (seperti "hai hai" atau "tes tes") otomatis ditolak sebelum tayang di feed Menfess.'
+      },
+      {
+        type: 'adjust',
+        text: 'Unggah foto Menfess kini otomatis mengikuti sistem kompresi dan penyimpanan optimal.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T02:02:00+07:00'
+  },
+  {
     id: 'pn_v3_4_0',
     version: 'v3.4.0',
     title: 'Loading Lebih Cepat & Rincian Tagihan Terpadu',

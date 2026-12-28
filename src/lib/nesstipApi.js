@@ -911,9 +911,23 @@ export async function fetchGoogleAvatarFromSession() {
   }
 }
 
+export function isMenfessSpamText(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s.length < 5) return true;
+  // Blokir sapaan/spam berulang seperti "hai hai", "halo halo", "tes tes", "p p p"
+  if (/^(?:hai|hi|hey|halo|hallo|tes|test|cek|p|w|ok|oke|y|ya)(?:[\s,!?.]+(?:hai|hi|hey|halo|hallo|tes|test|cek|p|w|ok|oke|y|ya))+[!?.]*$/i.test(s)) {
+    return true;
+  }
+  // Blokir 1 karakter diulang >= 8 kali tanpa variasi berarti
+  if (/(.)\1{7,}/.test(s.replace(/\s+/g, ''))) return true;
+  return false;
+}
+
 export async function fetchMenfess(includeAll = false) {
   if (!isSupabaseConfigured || !supabase) return [];
-  let q = supabase.from('menfess').select('*').order('created_at', { ascending: false }).limit(80);
+  // Publik tidak pernah menerima author_id — anonimitas 100% terjaga di sisi pengguna
+  const cols = includeAll ? '*' : 'id,category,trigger_tag,body,image_url,likes_count,status,created_at';
+  let q = supabase.from('menfess').select(cols).order('created_at', { ascending: false }).limit(80);
   if (!includeAll) q = q.eq('status', 'approved');
   const { data } = await q;
   return data || [];
@@ -921,19 +935,33 @@ export async function fetchMenfess(includeAll = false) {
 
 export async function createMenfess({ category, trigger_tag = 'unnes!', body, image_url = '' }) {
   requireSupabase();
+  const cleanBody = String(body || '').trim().slice(0, 500);
+  if (isMenfessSpamText(cleanBody)) {
+    throw new Error('Pesan terdeteksi spam/berulang (misalnya "hai hai" atau "tes tes"). Tulis pesan yang bermakna ya.');
+  }
+  let authorId = null;
+  try {
+    const { data: authData } = await supabase.auth.getUser();
+    authorId = authData?.user?.id || null;
+  } catch {
+    authorId = null;
+  }
   const row = {
     id: makeId('fess'),
     category,
     trigger_tag,
-    body: String(body || '').trim().slice(0, 500),
+    body: cleanBody,
     image_url,
     likes_count: 0,
     status: 'approved',
-    created_at: new Date().toISOString()
+    created_at: new Date().toISOString(),
+    ...(authorId ? { author_id: authorId } : {})
   };
-  const { data, error } = await supabase.from('menfess').insert(row).select('*').single();
-  if (error) throw error;
-  return data;
+  const res = await runWithMissingColumnRetry(row, (p) =>
+    supabase.from('menfess').insert(p).select('*').single()
+  );
+  if (res.error) throw res.error;
+  return res.data;
 }
 
 export async function likeMenfess(postId) {
@@ -988,6 +1016,10 @@ export async function createMenfessReply({ menfessId, body }) {
 export async function uploadMenfessImage(file) {
   requireSupabase();
   const { blob, dataUrl, originalSize, compressedSize } = await fileToCompressedDataUrl(file, 1080, 0.78, 220_000);
+  if (isCloudinaryConfigured()) {
+    const cloudUrl = await uploadToCloudinary(blob, 'nesstip/menfess-images');
+    if (cloudUrl) return { url: cloudUrl, originalSize, compressedSize };
+  }
   const path = `fess-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.webp`;
   const { error } = await supabase.storage.from('menfess-images').upload(path, blob, {
     contentType: 'image/webp',

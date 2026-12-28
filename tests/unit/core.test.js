@@ -57,7 +57,7 @@ describe('Loading themes & inline sync', () => {
   });
 
   it('clamps duration and falls back on invalid settings', () => {
-    expect(DEFAULT_LOADING_SETTINGS.duration_ms).toBe(1600);
+    expect(DEFAULT_LOADING_SETTINGS.duration_ms).toBe(800);
     expect(getLoadingTheme('missing').id).toBe('unnes-classic');
     expect(getInlineSearchTheme('missing').loaderColor).toBe('#0a3566');
 

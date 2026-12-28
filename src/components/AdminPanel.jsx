@@ -2554,13 +2554,47 @@ export function AdminPanel({
               menfessList.map((m) => (
                 <div key={m.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="rounded-full bg-[#e9eff6] px-2.5 py-0.5 text-[10px] font-bold text-[#0a3566]">{m.category}</span>
                       <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${m.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
                         {m.status === 'approved' ? 'Tayang' : 'Disembunyikan'}
                       </span>
+                      {!m.author_id && (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                          Anonim lama
+                        </span>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
+                      {m.author_id && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            let target = (profiles || []).find((p) => p.id === m.author_id) || null;
+                            if (!target && supabase) {
+                              const { data } = await supabase
+                                .from('profiles')
+                                .select('*')
+                                .eq('id', m.author_id)
+                                .maybeSingle();
+                              target = data || null;
+                            }
+                            if (!target) {
+                              onToast?.('Akun pengirim tidak ditemukan atau sudah dihapus.', 'warning');
+                              return;
+                            }
+                            setSuspendTarget(target);
+                            setSuspendHours(720);
+                            setSuspendReason(`Spam di Menfess: "${String(m.body || '').slice(0, 60)}"`);
+                            setSuspendReportId('');
+                            setSuspendDisableDriver(false);
+                          }}
+                          className="anim-press inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-extrabold text-rose-700 hover:bg-rose-100"
+                        >
+                          <Ban className="h-3.5 w-3.5" />
+                          Ban pengirim
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={async () => {
