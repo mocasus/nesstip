@@ -7,6 +7,20 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_4_2',
+    version: 'v3.4.2',
+    title: 'Pembatasan Otomatis Spam Berulang di Menfess',
+    summary: 'Peningkatan keamanan feed Menfess agar diskusi tetap nyaman dan bebas gangguan spam.',
+    items: [
+      {
+        type: 'security',
+        text: 'Akun yang melakukan spam berulang di Menfess kini mendapat peringatan bertahap hingga pembatasan otomatis sementara (24 jam).'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T02:09:00+07:00'
+  },
+  {
     id: 'pn_v3_4_1',
     version: 'v3.4.1',
     title: 'Perlindungan Anti-Spam Menfess',

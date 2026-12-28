@@ -936,6 +936,34 @@ export async function fetchMenfess(includeAll = false) {
 export async function createMenfess({ category, trigger_tag = 'unnes!', body, image_url = '' }) {
   requireSupabase();
   const cleanBody = String(body || '').trim().slice(0, 500);
+  if (cleanBody.length < 5) {
+    throw new Error('Tulis pesan minimal 5 karakter.');
+  }
+
+  // Jalur utama: RPC anti-rollback agar strike & auto-suspend 3x/10 mnt benar-benar tersimpan
+  try {
+    const { data: rpcRes, error: rpcErr } = await supabase.rpc('submit_menfess_safe', {
+      p_category: category,
+      p_trigger_tag: trigger_tag,
+      p_body: cleanBody,
+      p_image_url: image_url || ''
+    });
+    if (!rpcErr && rpcRes && typeof rpcRes === 'object') {
+      if (!rpcRes.ok) {
+        throw new Error(rpcRes.error || 'Pesan ditolak oleh sistem anti-spam.');
+      }
+      if (rpcRes.row) return rpcRes.row;
+    }
+    if (rpcErr && !/does not exist|42883|could not find/i.test(`${rpcErr.message || ''} ${rpcErr.code || ''}`)) {
+      throw rpcErr;
+    }
+  } catch (err) {
+    if (!/does not exist|42883|could not find/i.test(String(err?.message || ''))) {
+      throw err;
+    }
+  }
+
+  // Fallback sementara bila migrasi v37 belum dijalankan di Supabase
   if (isMenfessSpamText(cleanBody)) {
     throw new Error('Pesan terdeteksi spam/berulang (misalnya "hai hai" atau "tes tes"). Tulis pesan yang bermakna ya.');
   }
