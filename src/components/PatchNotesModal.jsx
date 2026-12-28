@@ -108,10 +108,15 @@ export function PatchNotesModal({ open, notes = [], loading = false, onClose }) 
         role="dialog"
         aria-modal="true"
         aria-label="Patch Notes Nesstip"
-        className="anim-dialog flex max-h-[88dvh] w-full max-w-[640px] flex-col overflow-hidden rounded-t-3xl bg-white text-[#022638] shadow-[0_28px_70px_-20px_rgba(2,38,56,0.4)] sm:rounded-3xl"
+        className="anim-dialog flex h-[88dvh] max-h-[88dvh] w-full max-w-[640px] flex-col overflow-hidden rounded-t-3xl bg-white text-[#022638] shadow-[0_28px_70px_-20px_rgba(2,38,56,0.4)] sm:h-auto sm:max-h-[86dvh] sm:rounded-3xl"
       >
+        {/* Mobile grab handle */}
+        <div className="flex shrink-0 justify-center pt-2.5 sm:hidden" aria-hidden="true">
+          <span className="h-1 w-10 rounded-full bg-slate-200" />
+        </div>
+
         {/* Clean Editorial Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6 sm:py-5">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-5 py-3.5 sm:px-6 sm:py-5">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#0a3566] text-[#f7ca14]">
               <ScrollText className="h-[18px] w-[18px]" />
@@ -143,7 +148,7 @@ export function PatchNotesModal({ open, notes = [], loading = false, onClose }) 
         </div>
 
         {/* Clean Filter Tabs with Counts */}
-        <div className="flex gap-1.5 overflow-x-auto border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 [scrollbar-width:none] sm:px-6">
+        <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 [scrollbar-width:none] sm:px-6">
           {[
             { id: 'all', label: 'Semua' },
             ...TYPE_ORDER.map((id) => ({ id, label: PATCH_TYPE_META[id].label }))
@@ -176,7 +181,7 @@ export function PatchNotesModal({ open, notes = [], loading = false, onClose }) 
         </div>
 
         {/* Timeline Changelog Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
           {loading ? (
             <div className="space-y-4">
               {[1, 2].map((i) => (
@@ -198,9 +203,9 @@ export function PatchNotesModal({ open, notes = [], loading = false, onClose }) 
               )}
             </div>
           ) : (
-            <div className="relative space-y-7">
+            <div className="relative space-y-5 sm:space-y-7">
               {filteredNotes.length > 1 && (
-                <span className="pointer-events-none absolute bottom-4 left-[11px] top-4 w-px bg-slate-200" aria-hidden="true" />
+                <span className="pointer-events-none absolute bottom-4 left-[11px] top-4 hidden w-px bg-slate-200 sm:block" aria-hidden="true" />
               )}
 
               {filteredNotes.map((note, nIdx) => {
@@ -222,10 +227,10 @@ export function PatchNotesModal({ open, notes = [], loading = false, onClose }) 
                 const isLatest = nIdx === 0 && filter === 'all';
 
                 return (
-                  <article key={note.id} className="relative flex gap-3.5 sm:gap-4">
-                    {/* Timeline Marker */}
+                  <article key={note.id} className="relative flex gap-0 sm:gap-4">
+                    {/* Timeline Marker (desktop only so narrow phones keep full card width) */}
                     {filteredNotes.length > 1 && (
-                      <div className="relative z-10 flex w-6 shrink-0 justify-center pt-1.5">
+                      <div className="relative z-10 hidden w-6 shrink-0 justify-center pt-1.5 sm:flex">
                         <span
                           className={`h-3 w-3 rounded-full border-2 border-white shadow-xs ${
                             isLatest ? 'bg-[#0a3566] ring-4 ring-[#f7ca14]/35' : 'bg-slate-300'
@@ -279,7 +284,7 @@ export function PatchNotesModal({ open, notes = [], loading = false, onClose }) 
                                 {group.rows.map((row, idx) => (
                                   <li key={idx} className="flex items-start gap-2.5 text-[13px] leading-relaxed text-slate-700">
                                     <span className={`mt-2 h-1.5 w-1.5 shrink-0 rounded-full ${group.meta.dot}`} aria-hidden="true" />
-                                    <span>{row.text}</span>
+                                    <span className="min-w-0 break-words">{row.text}</span>
                                   </li>
                                 ))}
                               </ul>
@@ -296,7 +301,7 @@ export function PatchNotesModal({ open, notes = [], loading = false, onClose }) 
         </div>
 
         {/* Minimal Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
           <span className="num text-[11px] font-medium text-slate-500">
             {notes.length} rilis · {countsByType.all} perubahan tercatat
           </span>

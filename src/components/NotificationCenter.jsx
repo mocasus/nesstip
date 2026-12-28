@@ -56,6 +56,9 @@ export function NotificationCenter({
       if (btnRef.current) setAnchorRect(btnRef.current.getBoundingClientRect());
     };
     syncRect();
+    const isMobile = window.innerWidth < 640;
+    const prevOverflow = isMobile ? document.body.style.overflow : null;
+    if (isMobile) document.body.style.overflow = 'hidden';
     const onDown = (e) => {
       if (
         panelRef.current && !panelRef.current.contains(e.target) &&
@@ -71,6 +74,7 @@ export function NotificationCenter({
     window.addEventListener('keydown', onKey);
     window.addEventListener('resize', syncRect);
     return () => {
+      if (prevOverflow !== null) document.body.style.overflow = prevOverflow;
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', syncRect);
@@ -96,11 +100,16 @@ export function NotificationCenter({
 
   // Compute safe desktop popover coordinates (portaled OUTSIDE <header> backdrop-blur containing block!)
   const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 640;
+  const desktopTop =
+    isDesktop && anchorRect
+      ? Math.max(8, Math.min(window.innerHeight - 240, Math.round(anchorRect.bottom + 8)))
+      : 0;
   const desktopStyle =
     isDesktop && anchorRect
       ? {
-          top: Math.min(window.innerHeight - 160, Math.round(anchorRect.bottom + 10)),
-          right: Math.max(12, Math.round(window.innerWidth - anchorRect.right))
+          top: desktopTop,
+          right: Math.max(12, Math.round(window.innerWidth - anchorRect.right)),
+          maxHeight: Math.max(260, Math.min(500, window.innerHeight - desktopTop - 16))
         }
       : undefined;
 
@@ -109,7 +118,12 @@ export function NotificationCenter({
       <button
         ref={btnRef}
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open && btnRef.current) {
+            setAnchorRect(btnRef.current.getBoundingClientRect());
+          }
+          setOpen((v) => !v);
+        }}
         aria-label={`Notifikasi${unreadCount > 0 ? ` (${unreadCount} belum dibaca)` : ''}`}
         aria-expanded={open}
         className={`anim-press relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border shadow-2xs transition-colors ${
@@ -131,7 +145,7 @@ export function NotificationCenter({
         <>
           <div
             onClick={() => setOpen(false)}
-            className="anim-fade fixed inset-0 z-[140] bg-[#022638]/40 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none"
+            className="anim-fade fixed inset-0 z-[140] bg-[#022638]/45 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none"
           />
 
           <div
@@ -139,10 +153,15 @@ export function NotificationCenter({
             role="dialog"
             aria-label="Pusat notifikasi"
             style={desktopStyle}
-            className="anim-dialog fixed inset-x-3 bottom-20 z-[150] flex max-h-[72dvh] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white text-[#022638] shadow-[0_24px_60px_-18px_rgba(2,38,56,0.35)] sm:inset-x-auto sm:bottom-auto sm:w-[392px] sm:max-h-[500px] sm:rounded-2xl"
+            className="anim-dialog fixed inset-x-0 bottom-0 z-[150] flex max-h-[82dvh] flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] text-[#022638] shadow-[0_-12px_40px_-12px_rgba(2,38,56,0.22)] sm:inset-x-auto sm:bottom-auto sm:w-[380px] sm:rounded-2xl sm:border sm:pb-0 sm:shadow-xl"
           >
+            {/* Mobile grab handle */}
+            <div className="flex shrink-0 justify-center pb-1 pt-2.5 sm:hidden" aria-hidden="true">
+              <span className="h-1 w-10 rounded-full bg-slate-200" />
+            </div>
+
             {/* Header */}
-            <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3.5">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
               <div className="flex items-center gap-2">
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0a3566] text-[#f7ca14]">
                   <Bell className="h-3.5 w-3.5" />
@@ -176,7 +195,7 @@ export function NotificationCenter({
             </div>
 
             {/* Filter & Patch Notes Shortcut */}
-            <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-2">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-2">
               <div className="flex gap-1">
                 {[
                   { id: 'all', label: `Semua (${notifications.length})` },
@@ -209,7 +228,7 @@ export function NotificationCenter({
             </div>
 
             {/* List */}
-            <div className="flex-1 divide-y divide-slate-100 overflow-y-auto">
+            <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto overscroll-contain">
               {visibleList.length === 0 ? (
                 <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
                   <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
