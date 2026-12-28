@@ -1716,6 +1716,26 @@ export async function removeArisanMember(memberId) {
   return true;
 }
 
+export async function callInactiveReminder(payload = {}) {
+  requireSupabase();
+  const { data: sessionData } = await supabase.auth.getSession();
+  const accessToken = sessionData?.session?.access_token;
+  if (!accessToken) throw new Error('Sesi login tidak ditemukan. Muat ulang halaman lalu coba lagi.');
+  const res = await fetch('/api/remind-inactive-users', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`
+    },
+    body: JSON.stringify(payload)
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json?.ok === false) {
+    throw new Error(json?.error || `Gagal memproses reminder (HTTP ${res.status}).`);
+  }
+  return json;
+}
+
 export async function searchAdminProfiles({ query = '', filter = 'all', limit = 80 } = {}) {
   requireSupabase();
   let req = supabase

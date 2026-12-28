@@ -14,6 +14,7 @@ import {
   Eye,
   Flag,
   Lock,
+  Mail,
   MapPin,
   Megaphone,
   MessageCircle,
@@ -42,6 +43,7 @@ import {
   PAYMENT_STATUS_META
 } from '../data/unnes';
 import {
+  callInactiveReminder,
   deleteMenfess,
   fetchAllOrderMessages,
   fetchBotSettings,
@@ -123,6 +125,16 @@ export function AdminPanel({
   const [adminUsersList, setAdminUsersList] = useState([]);
   const [adminUsersLoading, setAdminUsersLoading] = useState(false);
   const [adminUsersErr, setAdminUsersErr] = useState('');
+  const [remChannel, setRemChannel] = useState('email');
+  const [remDays, setRemDays] = useState(3);
+  const [remBatchLimit, setRemBatchLimit] = useState(50);
+  const [remCooldownDays, setRemCooldownDays] = useState(7);
+  const [remCustomNote, setRemCustomNote] = useState('');
+  const [remPreview, setRemPreview] = useState(null);
+  const [remPreviewLoading, setRemPreviewLoading] = useState(false);
+  const [remBusy, setRemBusy] = useState(false);
+  const [remConfirmOpen, setRemConfirmOpen] = useState(false);
+  const [remResult, setRemResult] = useState(null);
   const [orderFilter, setOrderFilter] = useState('all');
   const [driverFilter, setDriverFilter] = useState('all');
   const [driverQuery, setDriverQuery] = useState('');
@@ -233,6 +245,30 @@ export function AdminPanel({
       clearTimeout(timer);
     };
   }, [profile?.role, tab, userQuery, userFilter]);
+
+  const loadReminderPreview = async (nextDays = remDays, nextChannel = remChannel, nextCooldown = remCooldownDays) => {
+    if (profile?.role !== 'admin') return;
+    setRemPreviewLoading(true);
+    try {
+      const data = await callInactiveReminder({
+        action: 'preview',
+        channel: nextChannel,
+        days: nextDays,
+        cooldownDays: nextCooldown
+      });
+      setRemPreview(data);
+    } catch (err) {
+      onToast?.(err?.message || 'Gagal memuat preview reminder.', 'warning');
+    } finally {
+      setRemPreviewLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (profile?.role !== 'admin' || tab !== 'users') return;
+    void loadReminderPreview(remDays, remChannel, remCooldownDays);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.role, tab, remDays, remChannel, remCooldownDays]);
 
   useEffect(() => {
     if (tab !== 'menfess') return;
@@ -909,9 +945,256 @@ export function AdminPanel({
         </div>
       )}
 
-      {/* USERS TAB — Direct Suspend/Ban/Unban WITHOUT needing a user report */}
+      {/* USERS TAB — Direct Suspend/Ban/Unban + Safe Re-engagement Reminder */}
       {tab === 'users' && (
         <div className="space-y-4">
+          {/* Safe Re-engagement Reminder Card (Email Resend + Anti-Ban DM WA) */}
+          <section className="overflow-hidden rounded-2xl border border-[#0a3566]/20 bg-white shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-[#f4f7fb] px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14]">
+                  {remChannel === 'wa' ? <WhatsAppIcon className="h-4 w-4" /> : <Mail className="h-4 w-4" />}
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-xs font-extrabold text-[#022638] sm:text-sm">
+                    Reminder Belum Order Anjem/Jastip ({remDays}+ hari)
+                  </h3>
+                  <p className="text-[11px] text-slate-600">
+                    Kirim bertahap anti-spam &amp; anti-blokir ke pengguna yang belum order lagi.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={remPreviewLoading}
+                onClick={() => void loadReminderPreview(remDays, remChannel, remCooldownDays)}
+                className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 disabled:opacity-50"
+              >
+                {remPreviewLoading ? 'Menghitung...' : 'Hitung ulang'}
+              </button>
+            </div>
+
+            <div className="space-y-3.5 p-4 text-xs">
+              {/* Channel toggle + live counts */}
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRemChannel('email');
+                    setRemBatchLimit(50);
+                    setRemCooldownDays(7);
+                    setRemResult(null);
+                  }}
+                  className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                    remChannel === 'email'
+                      ? 'border-[#0a3566] bg-[#0a3566] text-white'
+                      : 'border-slate-200 bg-slate-50 text-[#022638] hover:bg-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Mail className={`h-4 w-4 ${remChannel === 'email' ? 'text-[#f7ca14]' : 'text-[#0a3566]'}`} />
+                    <div>
+                      <div className="font-extrabold">Email (Resend)</div>
+                      <div className={`text-[10px] ${remChannel === 'email' ? 'text-blue-100' : 'text-slate-500'}`}>
+                        Paling aman · maks 100/hari
+                      </div>
+                    </div>
+                  </div>
+                  <span className={`num rounded-full px-2 py-0.5 text-[11px] font-extrabold ${remChannel === 'email' ? 'bg-[#f7ca14] text-[#022638]' : 'bg-white text-[#0a3566]'}`}>
+                    {remPreview?.stats ? remPreview.stats.eligibleEmail : '—'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRemChannel('wa');
+                    setRemBatchLimit(15);
+                    setRemCooldownDays(14);
+                    setRemResult(null);
+                  }}
+                  className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                    remChannel === 'wa'
+                      ? 'border-emerald-600 bg-emerald-600 text-white'
+                      : 'border-slate-200 bg-slate-50 text-[#022638] hover:bg-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <WhatsAppIcon className={`h-4 w-4 ${remChannel === 'wa' ? 'text-white' : 'text-emerald-600'}`} />
+                    <div>
+                      <div className="font-extrabold">DM WA (Anti-Blokir)</div>
+                      <div className={`text-[10px] ${remChannel === 'wa' ? 'text-emerald-100' : 'text-slate-500'}`}>
+                        5 variasi pesan + jeda acak · maks 25/batch
+                      </div>
+                    </div>
+                  </div>
+                  <span className={`num rounded-full px-2 py-0.5 text-[11px] font-extrabold ${remChannel === 'wa' ? 'bg-white text-emerald-700' : 'bg-white text-emerald-700'}`}>
+                    {remPreview?.stats ? remPreview.stats.eligibleWa : '—'}
+                  </span>
+                </button>
+              </div>
+
+              {remPreview && !remPreview.hasTrackingColumns && (
+                <div className="rounded-xl border border-amber-300 bg-[#fffdf2] px-3 py-2 text-[11px] font-semibold text-[#755800]">
+                  Jalankan <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[#022638]">supabase/migrate_v31_reengagement_reminders.sql</code> di Supabase SQL Editor dulu agar pengiriman tidak dobel.
+                </div>
+              )}
+
+              {/* Controls */}
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                <label className="space-y-1">
+                  <span className="block text-[10px] font-bold uppercase text-slate-500">Belum order selama</span>
+                  <select
+                    value={remDays}
+                    onChange={(e) => setRemDays(Number(e.target.value))}
+                    className="h-9 w-full rounded-xl border border-slate-200 bg-[#f8fafc] px-2.5 text-xs font-bold outline-none focus:border-[#0a3566]"
+                  >
+                    <option value={3}>≥ 3 hari</option>
+                    <option value={7}>≥ 7 hari</option>
+                    <option value={14}>≥ 14 hari</option>
+                    <option value={30}>≥ 30 hari</option>
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="block text-[10px] font-bold uppercase text-slate-500">Ukuran batch sekali klik</span>
+                  <select
+                    value={remBatchLimit}
+                    onChange={(e) => setRemBatchLimit(Number(e.target.value))}
+                    className="h-9 w-full rounded-xl border border-slate-200 bg-[#f8fafc] px-2.5 text-xs font-bold outline-none focus:border-[#0a3566]"
+                  >
+                    {remChannel === 'email' ? (
+                      <>
+                        <option value={25}>25 email</option>
+                        <option value={50}>50 email (disarankan)</option>
+                        <option value={100}>100 email (maks/hari gratis)</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value={5}>5 DM (uji coba)</option>
+                        <option value={10}>10 DM (sangat aman)</option>
+                        <option value={15}>15 DM (disarankan)</option>
+                        <option value={20}>20 DM</option>
+                        <option value={25}>25 DM (batas aman)</option>
+                      </>
+                    )}
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="block text-[10px] font-bold uppercase text-slate-500">Jeda anti-dobel kirim</span>
+                  <select
+                    value={remCooldownDays}
+                    onChange={(e) => setRemCooldownDays(Number(e.target.value))}
+                    className="h-9 w-full rounded-xl border border-slate-200 bg-[#f8fafc] px-2.5 text-xs font-bold outline-none focus:border-[#0a3566]"
+                  >
+                    <option value={7}>7 hari</option>
+                    <option value={14}>14 hari (disarankan WA)</option>
+                    <option value={30}>30 hari</option>
+                  </select>
+                </label>
+              </div>
+
+              <label className="block space-y-1">
+                <span className="block text-[10px] font-bold uppercase text-slate-500">Catatan / promo tambahan (opsional)</span>
+                <input
+                  value={remCustomNote}
+                  onChange={(e) => setRemCustomNote(e.target.value.slice(0, 220))}
+                  placeholder="Contoh: Sore ini ada banyak driver online sekitar FEB & Sekaran, yuk gas!"
+                  className="h-9 w-full rounded-xl border border-slate-200 bg-[#f8fafc] px-3 text-xs outline-none focus:border-[#0a3566] focus:bg-white"
+                />
+              </label>
+
+              {remPreview?.stats && (
+                <div className="num flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-600">
+                  <span>Total akun: <strong className="text-[#022638]">{remPreview.stats.totalProfiles}</strong></span>
+                  <span>·</span>
+                  <span>Aktif {remDays} hr: <strong className="text-emerald-700">{remPreview.stats.activeRecentCount}</strong></span>
+                  <span>·</span>
+                  <span>Belum order: <strong className="text-[#0a3566]">{remPreview.stats.inactiveTotal}</strong></span>
+                  {remChannel === 'wa' && (
+                    <>
+                      <span>·</span>
+                      <span>Provider: <strong className="text-[#022638]">{remPreview.waProviders?.length ? remPreview.waProviders.join(' → ') : 'belum aktif'}</strong></span>
+                    </>
+                  )}
+                  {remChannel === 'email' && (
+                    <>
+                      <span>·</span>
+                      <span>Resend: <strong className={remPreview.resendReady ? 'text-emerald-700' : 'text-rose-600'}>{remPreview.resendReady ? 'siap' : 'belum aktif'}</strong></span>
+                    </>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={remBusy || (remChannel === 'email' ? remPreview && !remPreview.resendReady : remPreview && !remPreview.waProviders?.length)}
+                  onClick={async () => {
+                    setRemBusy(true);
+                    try {
+                      const out = await callInactiveReminder({
+                        action: 'test',
+                        channel: remChannel,
+                        days: remDays,
+                        customNote: remCustomNote
+                      });
+                      onToast?.(
+                        `Tes ${remChannel === 'wa' ? 'DM WA' : 'email'} terkirim ke ${out.target || 'Admin'}!`,
+                        'success'
+                      );
+                    } catch (err) {
+                      onToast?.(err?.message || 'Gagal kirim tes reminder.', 'error');
+                    } finally {
+                      setRemBusy(false);
+                    }
+                  }}
+                  className="anim-press h-9 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-[#0a3566] hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {remBusy ? 'Mengirim...' : 'Tes ke Admin'}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={
+                    remBusy ||
+                    !remPreview?.hasTrackingColumns ||
+                    (remChannel === 'email'
+                      ? !remPreview?.resendReady || !remPreview?.stats?.eligibleEmail
+                      : !remPreview?.waProviders?.length || !remPreview?.stats?.eligibleWa)
+                  }
+                  onClick={() => setRemConfirmOpen(true)}
+                  className={`anim-press inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-extrabold disabled:cursor-not-allowed disabled:opacity-50 ${
+                    remChannel === 'wa'
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      : 'bg-[#0a3566] text-[#f7ca14] hover:bg-[#022638]'
+                  }`}
+                >
+                  {remChannel === 'wa' ? <WhatsAppIcon className="h-3.5 w-3.5" /> : <Mail className="h-3.5 w-3.5" />}
+                  <span>
+                    Kirim batch ({Math.min(
+                      remBatchLimit,
+                      remChannel === 'wa'
+                        ? remPreview?.stats?.eligibleWa || 0
+                        : remPreview?.stats?.eligibleEmail || 0
+                    )} orang)
+                  </span>
+                </button>
+              </div>
+
+              {remResult && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-900">
+                  Selesai ({remResult.channel === 'wa' ? 'DM WA' : 'Email Resend'}):{' '}
+                  <strong>{remResult.sent} terkirim</strong>
+                  {remResult.failed > 0 ? ` · ${remResult.failed} gagal` : ''}
+                  {remResult.stoppedEarly ? ' (berhenti lebih awal karena batas waktu server)' : ''}
+                  {' · '}sisa belum dikirimi: <strong>{remResult.remaining}</strong>.
+                </div>
+              )}
+            </div>
+          </section>
+
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#0a3566]/15 bg-[#f4f7fb] px-4 py-3 text-xs text-[#022638]">
             <span className="inline-flex items-center gap-2 font-bold">
               <ShieldAlert className="h-4 w-4 shrink-0 text-[#0a3566]" />
@@ -2450,6 +2733,45 @@ export function AdminPanel({
           )}
         </div>
       </ActionConfirmDialog>
+
+      <ActionConfirmDialog
+        open={remConfirmOpen}
+        title={`Kirim reminder ${remChannel === 'wa' ? 'DM WhatsApp' : 'Email Resend'}?`}
+        description={
+          remChannel === 'wa'
+            ? `Akan mengirim maksimal ${remBatchLimit} DM WA dengan 5 variasi kalimat & jeda acak 0.7–1.4 dtk agar aman dari blokir. Jangan kirim terlalu sering dalam 1 hari.`
+            : `Akan mengirim maksimal ${remBatchLimit} email personal lewat Resend kepada pengguna yang belum order ${remDays}+ hari. Pastikan kuota harian Resend masih cukup.`
+        }
+        confirmLabel="Ya, kirim batch"
+        cancelLabel="Batal"
+        tone={remChannel === 'wa' ? 'emerald' : 'navy'}
+        busy={remBusy}
+        onCancel={() => !remBusy && setRemConfirmOpen(false)}
+        onConfirm={async () => {
+          setRemBusy(true);
+          try {
+            const out = await callInactiveReminder({
+              action: 'send',
+              channel: remChannel,
+              days: remDays,
+              cooldownDays: remCooldownDays,
+              limit: remBatchLimit,
+              customNote: remCustomNote
+            });
+            setRemResult(out);
+            setRemConfirmOpen(false);
+            onToast?.(
+              `Berhasil mengirim ${out.sent} reminder (${remChannel === 'wa' ? 'DM WA' : 'Email'}). Sisa: ${out.remaining}.`,
+              out.failed > 0 ? 'warning' : 'success'
+            );
+            void loadReminderPreview(remDays, remChannel, remCooldownDays);
+          } catch (err) {
+            onToast?.(err?.message || 'Gagal mengirim batch reminder.', 'error');
+          } finally {
+            setRemBusy(false);
+          }
+        }}
+      />
 
       {ktmPreview.url && typeof document !== 'undefined' && createPortal(
         <div
