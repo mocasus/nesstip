@@ -410,26 +410,36 @@ export default async function handler(req, res) {
             results.emailProvider = 'resend';
             emailOk = true;
           } else {
-            const bccRes = await fetch('https://api.resend.com/emails', {
-              method: 'POST',
-              headers: {
-                Authorization: `Bearer ${resendKey}`,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({
-                from: fromEmail,
-                to: [fromEmail],
-                bcc: emailRecipients,
-                subject,
-                html
-              })
-            });
-            if (bccRes.ok) {
-              results.emailSent = emailRecipients.length;
-              results.emailProvider = 'resend';
-              emailOk = true;
+            const batchErrTxt = await mailRes.text().catch(() => '');
+            const isQuotaHit =
+              mailRes.status === 429 ||
+              mailRes.status === 402 ||
+              /quota|daily_quota|rate_limit|exceeded/i.test(batchErrTxt);
+            if (isQuotaHit) {
+              results.errors.push(`Resend quota/limit HTTP ${mailRes.status}: ${batchErrTxt.slice(0, 180)}`);
             } else {
-              results.errors.push(`Resend HTTP ${mailRes.status}: ${await mailRes.text().catch(() => '')}`);
+              const bccRes = await fetch('https://api.resend.com/emails', {
+                method: 'POST',
+                headers: {
+                  Authorization: `Bearer ${resendKey}`,
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                  from: fromEmail,
+                  to: [fromEmail],
+                  bcc: emailRecipients,
+                  subject,
+                  html
+                })
+              });
+              if (bccRes.ok) {
+                results.emailSent = emailRecipients.length;
+                results.emailProvider = 'resend';
+                emailOk = true;
+              } else {
+                const bccErrTxt = await bccRes.text().catch(() => '');
+                results.errors.push(`Resend HTTP ${mailRes.status}/${bccRes.status}: ${batchErrTxt.slice(0, 140)} ${bccErrTxt.slice(0, 100)}`.trim());
+              }
             }
           }
         } catch (err) {
@@ -440,27 +450,33 @@ export default async function handler(req, res) {
       // Fallback otomatis ke Brevo bila Resend gagal / kuota habis / belum diset
       if (!emailOk && brevoKey) {
         try {
+          const settled = await Promise.allSettled(
+            emailRecipients.map(async (recipient) => {
+              const brRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+                method: 'POST',
+                headers: {
+                  'api-key': brevoKey,
+                  'Content-Type': 'application/json',
+                  Accept: 'application/json'
+                },
+                body: JSON.stringify({
+                  sender: { name: 'Nesstip UNNES', email: brevoSender },
+                  to: [{ email: recipient }],
+                  subject,
+                  htmlContent: html
+                })
+              });
+              if (!brRes.ok) {
+                const txt = await brRes.text().catch(() => '');
+                throw new Error(`Brevo HTTP ${brRes.status}: ${txt.slice(0, 160)}`);
+              }
+              return true;
+            })
+          );
           let brevoSent = 0;
-          for (const recipient of emailRecipients) {
-            const brRes = await fetch('https://api.brevo.com/v3/smtp/email', {
-              method: 'POST',
-              headers: {
-                'api-key': brevoKey,
-                'Content-Type': 'application/json',
-                Accept: 'application/json'
-              },
-              body: JSON.stringify({
-                sender: { name: 'Nesstip UNNES', email: brevoSender },
-                to: [{ email: recipient }],
-                subject,
-                htmlContent: html
-              })
-            });
-            if (brRes.ok) {
-              brevoSent += 1;
-            } else {
-              results.errors.push(`Brevo HTTP ${brRes.status}: ${await brRes.text().catch(() => '')}`);
-            }
+          for (const item of settled) {
+            if (item.status === 'fulfilled') brevoSent += 1;
+            else results.errors.push(item.reason?.message || 'Brevo error');
           }
           if (brevoSent > 0) {
             results.emailSent = brevoSent;
