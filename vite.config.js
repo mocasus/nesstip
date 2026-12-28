@@ -11,7 +11,8 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
-          if (id.includes('react-dom') || id.includes('/react/')) return 'vendor-react';
+          if (id.includes('@sentry')) return 'vendor-sentry';
+          if (id.includes('react-dom') || id.includes('/node_modules/react/')) return 'vendor-react';
           if (id.includes('@supabase')) return 'vendor-supabase';
           if (id.includes('lucide-react')) return 'vendor-icons';
           if (id.includes('leaflet')) return 'vendor-map';

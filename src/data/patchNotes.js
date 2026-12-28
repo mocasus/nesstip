@@ -7,6 +7,24 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_4_5',
+    version: 'v3.4.5',
+    title: 'Performa Buka Aplikasi & Login Jauh Lebih Ringan',
+    summary: 'Optimasi pemuatan awal agar halaman landing, login, dan beranda tampil lebih cepat di HP maupun Wi-Fi kampus.',
+    items: [
+      {
+        type: 'adjust',
+        text: 'Memangkas beban skrip awal dan menunda modul non-kritis agar halaman pertama terbuka lebih cepat.'
+      },
+      {
+        type: 'fixing',
+        text: 'Menghilangkan permintaan berulang ke server saat awal membuka halaman sehingga proses masuk lebih responsif.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T02:34:00+07:00'
+  },
+  {
     id: 'pn_v3_4_4',
     version: 'v3.4.4',
     title: 'Perbaikan Pemuatan Tab Driver & Modul Halaman',

@@ -303,16 +303,24 @@ export async function fetchCustomerPublicStats(customerId) {
 
 export async function fetchInitialData() {
   requireSupabase();
-  // Bersihkan otomatis order terbuka > 24 jam tanpa driver (best-effort)
-  await expireStaleOpenOrders();
+  // Jalankan pembersihan order kedaluwarsa di background (maks 1× per 10 mnt) agar tidak menahan loading awal
+  try {
+    const lastExp = Number(sessionStorage.getItem('nesstip_last_expire_ms') || 0);
+    if (Date.now() - lastExp > 10 * 60 * 1000) {
+      sessionStorage.setItem('nesstip_last_expire_ms', String(Date.now()));
+      void expireStaleOpenOrders();
+    }
+  } catch {
+    void expireStaleOpenOrders();
+  }
 
   const [zonesRes, ordersRes, profilesRes, annRes, ordersCountRes, profilesCountRes, driverStats] = await Promise.all([
     supabase.from('zones').select('*').order('sort_order', { ascending: true }),
-    supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(200),
-    supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(300),
-    supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(30),
-    supabase.from('orders').select('id', { count: 'exact', head: true }),
-    supabase.from('profiles').select('id', { count: 'exact', head: true }),
+    supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(100),
+    supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(150),
+    supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(20),
+    supabase.from('orders').select('id', { count: 'estimated', head: true }),
+    supabase.from('profiles').select('id', { count: 'estimated', head: true }),
     fetchDriverPublicStats()
   ]);
 
@@ -361,24 +369,43 @@ export async function touchPresence(profileId) {
   }
 }
 
-export async function fetchLobbySnapshot() {
+let _lobbyCache = null;
+let _lobbyCacheAt = 0;
+let _lobbyInFlight = null;
+
+export async function fetchLobbySnapshot(force = false) {
   if (!isSupabaseConfigured || !supabase) {
     return { online_15m: 0, drivers: [], recent_orders: [], announcements: [] };
   }
-  try {
-    const { data, error } = await supabase.rpc('get_lobby_snapshot');
-    if (error || !data) {
-      return { online_15m: 0, drivers: [], recent_orders: [], announcements: [] };
-    }
-    return {
-      online_15m: Number(data.online_15m || 0),
-      drivers: Array.isArray(data.drivers) ? data.drivers : [],
-      recent_orders: Array.isArray(data.recent_orders) ? data.recent_orders : [],
-      announcements: Array.isArray(data.announcements) ? data.announcements : []
-    };
-  } catch {
-    return { online_15m: 0, drivers: [], recent_orders: [], announcements: [] };
+  const now = Date.now();
+  if (!force && _lobbyCache && now - _lobbyCacheAt < 15_000) {
+    return _lobbyCache;
   }
+  if (_lobbyInFlight) return _lobbyInFlight;
+
+  _lobbyInFlight = (async () => {
+    try {
+      const { data, error } = await supabase.rpc('get_lobby_snapshot');
+      if (error || !data) {
+        return _lobbyCache || { online_15m: 0, drivers: [], recent_orders: [], announcements: [] };
+      }
+      const snap = {
+        online_15m: Number(data.online_15m || 0),
+        drivers: Array.isArray(data.drivers) ? data.drivers : [],
+        recent_orders: Array.isArray(data.recent_orders) ? data.recent_orders : [],
+        announcements: Array.isArray(data.announcements) ? data.announcements : []
+      };
+      _lobbyCache = snap;
+      _lobbyCacheAt = Date.now();
+      return snap;
+    } catch {
+      return _lobbyCache || { online_15m: 0, drivers: [], recent_orders: [], announcements: [] };
+    } finally {
+      _lobbyInFlight = null;
+    }
+  })();
+
+  return _lobbyInFlight;
 }
 
 export async function createAnnouncement({

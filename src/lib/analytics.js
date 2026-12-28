@@ -36,14 +36,23 @@ export function initAnalytics() {
   if (typeof window === 'undefined') return;
   const umamiId = String(import.meta.env?.VITE_UMAMI_WEBSITE_ID || '').trim();
   const umamiSrc = String(import.meta.env?.VITE_UMAMI_SCRIPT_URL || 'https://cloud.umami.is/script.js').trim();
+  if (!umamiId || document.querySelector('script[data-nesstip-umami]')) return;
 
-  if (umamiId && !document.querySelector('script[data-nesstip-umami]')) {
+  const inject = () => {
+    if (document.querySelector('script[data-nesstip-umami]')) return;
     const s = document.createElement('script');
     s.defer = true;
     s.src = umamiSrc;
     s.dataset.websiteId = umamiId;
     s.dataset.nesstipUmami = '1';
     document.head.appendChild(s);
+  };
+
+  // Tunda agar analytics eksternal tidak pernah menahan FCP / load halaman awal
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(inject, { timeout: 4000 });
+  } else {
+    setTimeout(inject, 3000);
   }
 }
 

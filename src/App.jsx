@@ -191,10 +191,22 @@ import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { showLocalNotification } from './lib/push';
 
 export function App() {
-  const [authReady, setAuthReady] = useState(false);
+  const [authReady, setAuthReady] = useState(() => {
+    try {
+      const hasToken = Object.keys(localStorage).some(
+        (k) => k.startsWith('sb-') && k.includes('auth-token')
+      );
+      return !hasToken;
+    } catch {
+      return false;
+    }
+  });
   const [minLoadDone, setMinLoadDone] = useState(() => {
     try {
-      return sessionStorage.getItem('nesstip_boot_done') === '1';
+      const hasToken = Object.keys(localStorage).some(
+        (k) => k.startsWith('sb-') && k.includes('auth-token')
+      );
+      return !hasToken || sessionStorage.getItem('nesstip_boot_done') === '1';
     } catch {
       return false;
     }
@@ -440,8 +452,6 @@ export function App() {
       setGoogleEnabled(false);
       return undefined;
     }
-
-    checkGoogleAuthEnabled().then(setGoogleEnabled).catch(() => {});
 
     let mounted = true;
     let initialResolved = false;
