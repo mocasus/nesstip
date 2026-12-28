@@ -174,7 +174,9 @@ function saveCheckedKeys(poolId, setObj) {
 export function OpenPoPanel({
   profile,
   initialPoolId = '',
+  initialSearch = '',
   onConsumeInitialPool,
+  onConsumeInitialSearch,
   onRequireWa,
   onOpenCountChange,
   onToast
@@ -348,6 +350,15 @@ export function OpenPoPanel({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [createOpen, createBusy, joinTarget, joinBusy, managePoolId, zoomMap, zoomProof, payTarget, payUploadBusy, confirmJoinOpen, reportTarget, reportBusy, detailPool, shareModalPool]);
+
+  // Auto-filter pencarian jika diarahkan dari form Jastip (mis. Mie Gacoan)
+  useEffect(() => {
+    const q = String(initialSearch || '').trim();
+    if (!q) return;
+    setTab('all');
+    setSearchPo(q);
+    onConsumeInitialSearch?.();
+  }, [initialSearch, onConsumeInitialSearch]);
 
   // Buka dialog otomatis jika user masuk lewat link share /po/<poolId>
   useEffect(() => {

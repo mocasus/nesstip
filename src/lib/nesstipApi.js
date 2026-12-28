@@ -249,6 +249,54 @@ export async function fetchDriverPublicReviews(driverId, limit = 20) {
   }
 }
 
+export async function fetchOrderCounterpartyContact(orderId, fallbackId = null) {
+  if (!isSupabaseConfigured || !supabase) return null;
+  if (orderId) {
+    try {
+      const { data, error } = await supabase.rpc('get_order_counterparty_contact', {
+        p_order_id: String(orderId)
+      });
+      if (!error && Array.isArray(data) && data[0]) {
+        return data[0];
+      }
+    } catch {
+      // fallback if migrate_v30 belum dijalankan
+    }
+  }
+  if (fallbackId) {
+    try {
+      const { data } = await supabase
+        .from('profiles')
+        .select('id,full_name,phone,vehicle_info,avatar_url')
+        .eq('id', fallbackId)
+        .maybeSingle();
+      return data || null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export async function fetchCustomerPublicStats(customerId) {
+  if (!customerId || !isSupabaseConfigured || !supabase) return null;
+  try {
+    const { data, error } = await supabase.rpc('get_customer_public_stats', {
+      p_customer_id: customerId
+    });
+    if (!error && Array.isArray(data) && data[0]) {
+      return {
+        completed_count: Number(data[0].completed_count || 0),
+        rating_count: Number(data[0].rating_count || 0),
+        rating_avg: Number(data[0].rating_avg || 0)
+      };
+    }
+  } catch {
+    // fallback quietly
+  }
+  return null;
+}
+
 export async function fetchInitialData() {
   requireSupabase();
   // Bersihkan otomatis order terbuka > 24 jam tanpa driver (best-effort)

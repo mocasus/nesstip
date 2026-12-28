@@ -25,13 +25,14 @@ import {
   DEFAULT_ZONES,
   estimateEtaMinutes,
   fmtRp,
+  isGacoanPlace,
   parseGmapsCoords,
   QUICK_ROUTE_TEMPLATES,
   searchUnnesPlaces,
   UNNES_SPOTS
 } from '../data/unnes';
 import { requestCurrentPosition } from '../lib/geo';
-import { savePlace } from '../lib/nesstipApi';
+import { fetchOpenPos, savePlace } from '../lib/nesstipApi';
 import { GeoHelpNotice } from './GeoHelpNotice';
 import { SlidingSegmented } from './SlidingSegmented';
 import { UnnesMapPicker } from './UnnesMapPicker';
@@ -53,6 +54,7 @@ export function CreateOrderModal({
   profile = null,
   savedPlaces = [],
   onSavedPlacesChange,
+  onOpenPo,
   onClose,
   onSubmit,
   onToast
@@ -93,6 +95,8 @@ export function CreateOrderModal({
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState('');
+  const [activeGacoanPools, setActiveGacoanPools] = useState([]);
+  const [checkingGacoan, setCheckingGacoan] = useState(false);
 
   // Escape menutup dialog konfirmasi terlebih dulu, lalu modal utama
   useEffect(() => {
@@ -188,10 +192,56 @@ export function CreateOrderModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, busy, confirmOpen, onClose]);
 
-  if (!open) return null;
-
   const isJastip = serviceType === 'jastip';
   const extraStops = isJastip ? Math.max(0, pickupPlaces.length - 1) : 0;
+  const isGacoanOrder = isJastip && (
+    isGacoanPlace(mode === 'map' ? pickup?.label : pickupPlaces.join(' ')) ||
+    isGacoanPlace(note)
+  );
+
+  useEffect(() => {
+    if (!open || !isGacoanOrder) {
+      setActiveGacoanPools([]);
+      return undefined;
+    }
+    let active = true;
+    setCheckingGacoan(true);
+    fetchOpenPos()
+      .then((res) => {
+        if (!active) return;
+        const nowMs = Date.now();
+        const found = (res?.pools || []).filter(
+          (p) =>
+            p.status === 'open' &&
+            new Date(p.closes_at || 0).getTime() > nowMs &&
+            isGacoanPlace(`${p.place_name || ''} ${p.note || ''}`)
+        );
+        setActiveGacoanPools(found);
+      })
+      .catch(() => {
+        if (active) setActiveGacoanPools([]);
+      })
+      .finally(() => {
+        if (active) setCheckingGacoan(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, isGacoanOrder]);
+
+  if (!open) return null;
+
+  const handleGoGacoanOpenPo = () => {
+    const firstPool = activeGacoanPools[0];
+    onClose?.();
+    onOpenPo?.({ poolId: firstPool?.id || '', search: firstPool ? '' : 'Gacoan' });
+    onToast?.(
+      firstPool
+        ? `Diarahkan ke Open PO ${firstPool.place_name}.`
+        : 'Diarahkan ke Open PO — cek atau tunggu ada yang buka PO Gacoan.',
+      'info'
+    );
+  };
 
   const effectivePickup = mode === 'map' ? pickup : geocodedPickup;
   const effectiveDropoff = mode === 'map' ? dropoff : geocodedDropoff;
@@ -434,6 +484,10 @@ export function CreateOrderModal({
 
   const validateBeforeConfirm = (e) => {
     e.preventDefault();
+    if (isGacoanOrder) {
+      handleGoGacoanOpenPo();
+      return;
+    }
     const cleanedPlaces = pickupPlaces.map((p) => p.trim()).filter(Boolean);
     const finalPickupLabel = mode === 'map'
       ? (isJastip && cleanedPlaces.length > 1 ? cleanedPlaces.join(' · ') : (pickup?.label || '').trim())
@@ -646,7 +700,7 @@ export function CreateOrderModal({
                                 }}
                                 placeholder={
                                   isJastip
-                                    ? 'cth: Mie Gacoan Banyumanik'
+                                    ? 'cth: Warung Makan / Kopi Kenangan / Indomaret'
                                     : 'cth: FMIPA / Kos Gg. Mangga'
                                 }
                                 className="h-7 w-full bg-transparent text-sm font-semibold text-[#022638] outline-none placeholder:font-normal placeholder:text-slate-400"
@@ -905,7 +959,7 @@ export function CreateOrderModal({
                     required
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
-                    placeholder="cth: Mie Gacoan Lv 2 (1), Es Teklek (1)"
+                    placeholder="cth: Ayam Geprek (1), Es Teh (1)"
                     className="w-full rounded-xl border border-amber-200 bg-[#fffdf4] p-2.5 text-sm outline-none placeholder:text-slate-400 focus:border-[#0a3566] focus:bg-white"
                   />
                 ) : (
@@ -1029,6 +1083,40 @@ export function CreateOrderModal({
               </div>
             </div>
 
+            {isGacoanOrder && (
+              <div className="anim-fade space-y-2.5 rounded-2xl border border-[#f7ca14] bg-[#fffdf0] p-3.5 text-xs shadow-xs">
+                <div className="flex items-start gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14]">
+                    <ShoppingBag className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 space-y-1">
+                    <h4 className="font-extrabold text-[#022638]">
+                      Mau beli Mie Gacoan? Lewat Open PO aja!
+                    </h4>
+                    <p className="text-[11px] leading-relaxed text-[#6b5000]">
+                      {checkingGacoan
+                        ? 'Mengecek Open PO Gacoan yang sedang buka...'
+                        : activeGacoanPools.length > 0
+                          ? `Ada ${activeGacoanPools.length} Open PO Gacoan aktif! Gabung sekarang supaya driver bisa sekalian borong & ongkir lebih hemat.`
+                          : 'Antrean Gacoan ramai, jadi pesanan Gacoan diarahkan ke menu Open PO sampai ada driver yang membuka jastip Gacoan.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleGoGacoanOpenPo}
+                  className="anim-press inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638]"
+                >
+                  <span>
+                    {activeGacoanPools.length > 0
+                      ? 'Gabung Open PO Gacoan sekarang'
+                      : 'Buka menu Open PO Gacoan'}
+                  </span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
             {error && (
               <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
                 {error}
@@ -1072,11 +1160,12 @@ export function CreateOrderModal({
                 </p>
               </div>
               <button
-                type="submit"
-                disabled={busy || sameMapPoint}
+                type={isGacoanOrder ? 'button' : 'submit'}
+                onClick={isGacoanOrder ? handleGoGacoanOpenPo : undefined}
+                disabled={busy || (!isGacoanOrder && sameMapPoint)}
                 className="anim-press inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-[#0a3566] px-5 text-sm font-extrabold text-[#f7ca14] shadow-lg shadow-[#0a3566]/15 hover:bg-[#022638] disabled:opacity-50"
               >
-                <span>{busy ? 'Mengirim...' : 'Lanjut'}</span>
+                <span>{isGacoanOrder ? 'Ke Open PO' : busy ? 'Mengirim...' : 'Lanjut'}</span>
                 {!busy && <ArrowRight className="h-4 w-4" />}
               </button>
             </div>

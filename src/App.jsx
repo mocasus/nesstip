@@ -215,6 +215,7 @@ export function App() {
   const [waGate, setWaGate] = useState({ open: false, context: 'general' });
   const [waModalMounted, setWaModalMounted] = useState(false);
   const [openPoCount, setOpenPoCount] = useState(0);
+  const [poSearchSeed, setPoSearchSeed] = useState('');
   const [openArisanCount, setOpenArisanCount] = useState(0);
   const [deepLinkArisanId, setDeepLinkArisanId] = useState(() => {
     try {
@@ -1760,7 +1761,9 @@ export function App() {
           <OpenPoPanel
             profile={profile}
             initialPoolId={deepLinkPoId}
+            initialSearch={poSearchSeed}
             onConsumeInitialPool={handleConsumeDeepLinkPo}
+            onConsumeInitialSearch={() => setPoSearchSeed('')}
             onRequireWa={openWaGate}
             onOpenCountChange={setOpenPoCount}
             onToast={showToast}
@@ -1869,6 +1872,13 @@ export function App() {
             profile={profile}
             savedPlaces={savedPlaces}
             onSavedPlacesChange={setSavedPlaces}
+            onOpenPo={({ poolId = '', search = '' } = {}) => {
+              setCreateOpen(false);
+              setRepeatOrder(null);
+              if (poolId) setDeepLinkPoId(poolId);
+              if (search) setPoSearchSeed(search);
+              setActiveTab('open_po');
+            }}
             onClose={() => { setCreateOpen(false); setRepeatOrder(null); }}
             onSubmit={handleCreateOrder}
             onToast={showToast}

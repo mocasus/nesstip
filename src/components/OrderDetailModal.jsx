@@ -53,6 +53,8 @@ import {
 import { getGeoErrorInfo } from '../lib/geo';
 import {
   createOrderReport,
+  fetchCustomerPublicStats,
+  fetchOrderCounterpartyContact,
   fetchOrderMessages,
   recordCustomerDailyCancelCooldown,
   sendOrderMessage,
@@ -116,6 +118,27 @@ const DRIVER_NO_PENALTY_REASONS = [
   'Pemesan tak merespons / minta batal'
 ];
 
+const RATING_LABELS = {
+  1: 'Perlu evaluasi',
+  2: 'Kurang',
+  3: 'Cukup',
+  4: 'Bagus',
+  5: 'Mantap!'
+};
+
+const CUSTOMER_REVIEW_CHIPS = ['Ramah', 'Cepat', 'Aman', 'Tepat waktu', 'Komunikatif'];
+const DRIVER_REVIEW_CHIPS = ['Ramah', 'Respon cepat', 'Alamat jelas', 'Tepat waktu', 'Bayar lancar'];
+
+function fmtPrettyWa(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  const local = digits.startsWith('62') ? `0${digits.slice(2)}` : digits;
+  if (local.length >= 10) {
+    return `${local.slice(0, 4)}-${local.slice(4, 8)}-${local.slice(8)}`;
+  }
+  return local;
+}
+
 const STEPS = [
   { id: 'open', label: 'Mencari' },
   { id: 'accepted', label: 'Diterima' },
@@ -144,10 +167,16 @@ export function OrderDetailModal({
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [ratingVal, setRatingVal] = useState(order?.rating || 5);
+  const [ratingHover, setRatingHover] = useState(0);
   const [reviewText, setReviewText] = useState(order?.review || '');
+  const [ratingBusy, setRatingBusy] = useState(false);
   const [custRatingVal, setCustRatingVal] = useState(order?.customer_rating || 5);
+  const [custRatingHover, setCustRatingHover] = useState(0);
   const [custReviewText, setCustReviewText] = useState(order?.customer_review || '');
   const [custRatingBusy, setCustRatingBusy] = useState(false);
+  const [counterpartyLive, setCounterpartyLive] = useState(null);
+  const [customerStatsLive, setCustomerStatsLive] = useState(null);
+  const [copiedPhone, setCopiedPhone] = useState(false);
   const [searchNowMs, setSearchNowMs] = useState(() => Date.now());
   const [reminderNotice, setReminderNotice] = useState(Boolean(order?.open_reminder_sent_at));
   const remindedIdsRef = useRef(new Set());
@@ -474,6 +503,41 @@ export function OrderDetailModal({
     }
   }, [order]);
 
+  const counterpartyId = order ? (isCustomer ? order.driver_id : order.customer_id) : null;
+  const canViewCounterpartyWa = Boolean(
+    order?.driver_id &&
+    ['accepted', 'heading', 'in_progress', 'completed'].includes(order?.status) &&
+    (isCustomer || isAssignedDriver || isAdmin)
+  );
+
+  useEffect(() => {
+    if (!order?.id || !canViewCounterpartyWa || !counterpartyId) {
+      setCounterpartyLive(null);
+      return undefined;
+    }
+    let active = true;
+    fetchOrderCounterpartyContact(order.id, counterpartyId).then((res) => {
+      if (active && res) setCounterpartyLive(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [order?.id, canViewCounterpartyWa, counterpartyId]);
+
+  useEffect(() => {
+    if (!order?.customer_id || isCustomer) {
+      setCustomerStatsLive(null);
+      return undefined;
+    }
+    let active = true;
+    fetchCustomerPublicStats(order.customer_id).then((res) => {
+      if (active && res) setCustomerStatsLive(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [order?.customer_id, isCustomer, order?.customer_rating]);
+
   if (!order) return null;
 
   const statusMeta = ORDER_STATUS_META[order.status] || ORDER_STATUS_META.open;
@@ -536,18 +600,38 @@ export function OrderDetailModal({
     setTimeout(() => setQrisPulse(false), 1900);
   };
 
-  const counterpartyId = isCustomer ? order.driver_id : order.customer_id;
-  const counterparty = counterpartyId ? profiles.find((p) => p.id === counterpartyId) : null;
-  const canViewCounterpartyWa =
-    Boolean(order.driver_id) &&
-    ['accepted', 'heading', 'in_progress', 'completed'].includes(order.status) &&
-    (isCustomer || isAssignedDriver || isAdmin);
-  const waUrl = canViewCounterpartyWa && counterparty?.phone
+  const counterpartyFromList = counterpartyId ? profiles.find((p) => p.id === counterpartyId) : null;
+  const counterparty = counterpartyLive?.phone
+    ? { ...counterpartyFromList, ...counterpartyLive }
+    : (counterpartyFromList || counterpartyLive || null);
+  const counterpartyPhone = canViewCounterpartyWa ? String(counterparty?.phone || '').trim() : '';
+  const counterpartyPhonePretty = fmtPrettyWa(counterpartyPhone);
+
+  const waUrl = canViewCounterpartyWa && counterpartyPhone
     ? buildWaUrl(
-        counterparty.phone,
-        `Halo ${counterparty.full_name || ''}, terkait order Nesstip (${order.pickup_detail} → ${order.dropoff_detail}).`
+        counterpartyPhone,
+        `Halo ${counterparty?.full_name || ''}, terkait order Nesstip (${order.pickup_detail} → ${order.dropoff_detail}).`
       )
     : '';
+
+  const isJastipAwaitingTotal =
+    order.service_type === 'jastip' &&
+    order.payment_status !== 'paid' &&
+    order.status !== 'cancelled' &&
+    !(Number(order.item_budget) > 0) &&
+    !order.receipt_url;
+
+  const handleCopyPhone = async () => {
+    if (!counterpartyPhone) return;
+    try {
+      await navigator.clipboard?.writeText(counterpartyPhonePretty || counterpartyPhone);
+      setCopiedPhone(true);
+      onToast?.('Nomor WhatsApp disalin.', 'success');
+      setTimeout(() => setCopiedPhone(false), 1800);
+    } catch {
+      onToast?.('Gagal menyalin nomor WhatsApp.', 'error');
+    }
+  };
 
   const sendChatText = async (rawText) => {
     const clean = String(rawText || '').trim();
@@ -714,7 +798,42 @@ export function OrderDetailModal({
         </span>
       </div>
 
-      {dynamicQris ? (
+      {isJastipAwaitingTotal ? (
+        <div className="space-y-3 rounded-2xl border border-amber-300 bg-[#fffdf2] p-4 text-left">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+              <ReceiptText className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <h4 className="text-xs font-extrabold text-[#022638]">
+                {isActingDriver
+                  ? 'Totalin semua belanjaan dulu sebelum customer bayar'
+                  : 'Menunggu driver totalin semua harga'}
+              </h4>
+              <p className="text-[11px] leading-relaxed text-[#6b5000]">
+                {isActingDriver ? (
+                  <>
+                    QRIS untuk customer <strong>sengaja dikunci</strong> sampai kamu upload foto struk atau mengisi nominal <strong>Belanja struk</strong> lalu klik <strong>Simpan total</strong> di atas.
+                  </>
+                ) : (
+                  <>
+                    QRIS sengaja dikunci dulu agar kamu tidak transfer ongkos jasa saja sebelum semua harga barang + jasa dihitung penuh. QRIS nominal pas akan otomatis muncul setelah driver menyimpan total belanja.
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+          {isCustomer && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('chat')}
+              className="anim-press inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-[#0a3566] px-3 text-xs font-extrabold text-[#f7ca14]"
+            >
+              <MessageCircle className="h-3.5 w-3.5" /> Tanya total belanja lewat Chat
+            </button>
+          )}
+        </div>
+      ) : dynamicQris ? (
         <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-slate-200 bg-[#f5f7fa] p-4 text-center">
           <div className="rounded-2xl bg-white p-3 shadow-sm">
             <img
@@ -778,7 +897,7 @@ export function OrderDetailModal({
       )}
 
       <div className="space-y-2">
-        {isCustomer && order.payment_status !== 'paid' && order.status !== 'cancelled' && (
+        {isCustomer && !isJastipAwaitingTotal && order.payment_status !== 'paid' && order.status !== 'cancelled' && (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <label className="anim-press inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#0a3566] bg-[#e9eff6] px-3 text-xs font-extrabold text-[#0a3566]">
               <Upload className="h-4 w-4 shrink-0" />
@@ -1134,6 +1253,14 @@ export function OrderDetailModal({
 
                 {isActingDriver && order.payment_status !== 'paid' && order.status !== 'cancelled' && (
                   <div className="space-y-2.5 border-t border-slate-100 pt-3 text-xs">
+                    {isJastipAwaitingTotal && (
+                      <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-[#fff9db] px-3 py-2 text-[11px] font-semibold text-[#6b5000]">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                        <span>
+                          <strong>Wajib sebelum customer bayar:</strong> upload struk atau isi nominal <strong>Belanja struk</strong> lalu tekan <strong>Simpan total</strong> agar QRIS nominal pas terbuka.
+                        </span>
+                      </div>
+                    )}
                     {order.service_type === 'jastip' && (
                       <div className="space-y-2 rounded-2xl border border-[#0a3566]/15 bg-[#f4f7fb] p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1529,7 +1656,7 @@ export function OrderDetailModal({
             );
           })()}
 
-          {/* Matched Driver Card (consolidated badges, rating, copyable vehicle plate) */}
+          {/* Matched Driver Card (consolidated badges, rating, copyable vehicle plate & WA phone) */}
           {isCustomer && order.driver_id && order.status !== 'cancelled' && (
             <div className="space-y-2.5 rounded-2xl border border-emerald-200 bg-white p-3.5 shadow-sm">
               <div className="flex items-center justify-between gap-3">
@@ -1597,6 +1724,23 @@ export function OrderDetailModal({
                   </a>
                 )}
               </div>
+              {counterpartyPhonePretty && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-xs">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Phone className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                    <span className="text-[11px] font-semibold text-emerald-900">WA Driver:</span>
+                    <strong className="num truncate font-extrabold text-[#022638]">{counterpartyPhonePretty}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyPhone}
+                    className="anim-press inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2 text-[10px] font-bold text-emerald-800"
+                  >
+                    {copiedPhone ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    {copiedPhone ? 'Disalin' : 'Salin'}
+                  </button>
+                </div>
+              )}
               {(order.driver_is_unnes_verified || order.driver_is_admin_recommended || driverCompletedCnt >= 1) && (
                 <VerificationBadges
                   isUnnesVerified={Boolean(order.driver_is_unnes_verified)}
@@ -1607,8 +1751,84 @@ export function OrderDetailModal({
               )}
               {order.status !== 'completed' && (
                 <div className="rounded-xl bg-[#f5f7fa] px-3 py-2 text-[11px] text-slate-600">
-                  <strong className="text-[#022638]">Pengingat:</strong> tetap siaga di titik jemput &amp; aktifkan WhatsApp. Cek tab <strong>Bayar</strong> untuk {order.payment_method === 'qris' ? 'scan QRIS dinamis' : 'nominal tunai'}.
+                  <strong className="text-[#022638]">Pengingat:</strong> tetap siaga di titik jemput &amp; aktifkan WhatsApp. Cek tab <strong>Bayar</strong> untuk {order.payment_method === 'qris' ? (isJastipAwaitingTotal ? 'menunggu total belanja' : 'scan QRIS dinamis') : 'nominal tunai'}.
                 </div>
+              )}
+            </div>
+          )}
+
+          {/* Matched Customer Card for Assigned Driver / Admin (shows WA phone + customer rating!) */}
+          {!isCustomer && Boolean(order.driver_id) && order.status !== 'cancelled' && (isAssignedDriver || isAdmin) && (
+            <div className="space-y-2.5 rounded-2xl border border-[#0a3566]/20 bg-white p-3.5 shadow-sm">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#eef3f8] text-sm font-extrabold text-[#0a3566]">
+                    {counterparty?.avatar_url ? (
+                      <img
+                        src={counterparty.avatar_url}
+                        alt={order.customer_name}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      (order.customer_name || 'C').charAt(0).toUpperCase()
+                    )}
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <span className="block text-[10px] font-extrabold uppercase tracking-wide text-[#0a3566]">
+                      Pemesan {order.service_type === 'jastip' ? 'Jastip' : 'Anjem'}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-extrabold text-[#022638]">
+                        {order.customer_name}
+                      </span>
+                      {(() => {
+                        const localCr = getCustomerRatingStats(allOrders, order.customer_id);
+                        const avg = customerStatsLive?.rating_count > 0 ? customerStatsLive.rating_avg : localCr.avg;
+                        const cnt = Math.max(Number(customerStatsLive?.rating_count || 0), localCr.count);
+                        if (!cnt) return null;
+                        return (
+                          <span className="num inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#fff9db] px-1.5 py-0.5 text-[10px] font-extrabold text-[#755800]">
+                            <Star className="h-2.5 w-2.5 fill-[#f7ca14] text-[#d4a400]" />
+                            {Number(avg).toFixed(1)} ({cnt})
+                          </span>
+                        );
+                      })()}
+                    </div>
+                  </div>
+                </div>
+                {waUrl && (
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="anim-press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#25D366] px-3.5 text-xs font-extrabold text-[#022638] shadow-sm hover:bg-[#20bd5a]"
+                  >
+                    <WhatsAppIcon className="h-4 w-4" /> WA
+                  </a>
+                )}
+              </div>
+
+              {counterpartyPhonePretty ? (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-xs">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Phone className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                    <span className="text-[11px] font-semibold text-emerald-900">WA Pemesan:</span>
+                    <strong className="num truncate font-extrabold text-[#022638]">{counterpartyPhonePretty}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyPhone}
+                    className="anim-press inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2 text-[10px] font-bold text-emerald-800"
+                  >
+                    {copiedPhone ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    {copiedPhone ? 'Disalin' : 'Salin'}
+                  </button>
+                </div>
+              ) : (
+                <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
+                  Nomor WA pemesan belum tersedia. Gunakan tab <strong>Chat</strong> untuk koordinasi.
+                </p>
               )}
             </div>
           )}
@@ -2230,57 +2450,169 @@ export function OrderDetailModal({
             </button>
           )}
 
-          {/* Customer Rating (Customer → Driver) */}
+          {/* Polished 2-Way Rating: Customer → Driver */}
           {isCustomer && order.status === 'completed' && !order.rating && (
-            <div className="space-y-2.5 rounded-2xl border border-[#f7ca14]/60 bg-[#fff9db] p-4">
-              <div className="text-xs font-extrabold text-[#022638]">Beri rating untuk {order.driver_name}</div>
-              <div className="flex gap-1">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <button key={star} type="button" onClick={() => setRatingVal(star)} className="anim-press p-1">
-                    <Star className={`h-6 w-6 ${star <= ratingVal ? 'fill-[#f7ca14] text-[#d4a400]' : 'text-slate-300'}`} />
-                  </button>
-                ))}
+            <div className="space-y-3 rounded-2xl border border-[#f7ca14]/70 bg-[linear-gradient(180deg,#fffdf0_0%,#ffffff_100%)] p-4 shadow-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-extrabold text-[#022638]">Beri rating untuk {order.driver_name}</div>
+                  <p className="text-[11px] text-slate-500">Bantu mahasiswa lain memilih driver terbaik.</p>
+                </div>
+                <span className="rounded-full bg-[#fff3bf] px-2.5 py-0.5 text-[10px] font-extrabold text-[#755800]">
+                  {RATING_LABELS[ratingHover || ratingVal]}
+                </span>
+              </div>
+              <div className="flex items-center gap-1" onMouseLeave={() => setRatingHover(0)}>
+                {[1, 2, 3, 4, 5].map((star) => {
+                  const active = star <= (ratingHover || ratingVal);
+                  return (
+                    <button
+                      key={star}
+                      type="button"
+                      onMouseEnter={() => setRatingHover(star)}
+                      onClick={() => setRatingVal(star)}
+                      className="anim-press rounded-lg p-1 transition-transform hover:scale-110"
+                    >
+                      <Star className={`h-7 w-7 transition-colors ${active ? 'fill-[#f7ca14] text-[#d4a400]' : 'text-slate-200'}`} />
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {CUSTOMER_REVIEW_CHIPS.map((chip) => {
+                  const active = reviewText.toLowerCase().includes(chip.toLowerCase());
+                  return (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() =>
+                        setReviewText((prev) => {
+                          if (prev.toLowerCase().includes(chip.toLowerCase())) return prev;
+                          return prev.trim() ? `${prev.trim()}, ${chip}` : chip;
+                        })
+                      }
+                      className={`anim-press rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                        active
+                          ? 'bg-[#0a3566] text-[#f7ca14]'
+                          : 'border border-amber-200 bg-white text-[#755800] hover:bg-amber-50'
+                      }`}
+                    >
+                      + {chip}
+                    </button>
+                  );
+                })}
               </div>
               <div className="flex gap-2">
                 <input
                   value={reviewText}
                   onChange={(e) => setReviewText(e.target.value)}
+                  maxLength={240}
                   placeholder="Tulis ulasan singkat..."
-                  className="h-9 flex-1 rounded-xl border border-amber-200 bg-white px-3 text-xs outline-none"
+                  className="h-10 flex-1 rounded-xl border border-amber-200 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
                 />
                 <button
                   type="button"
-                  onClick={() => onUpdateOrder(order.id, { rating: ratingVal, review: reviewText.trim() }).then(() => onToast?.('Terima kasih atas ratingnya!'))}
-                  className="anim-press h-9 rounded-xl bg-[#0a3566] px-3.5 text-xs font-bold text-white"
+                  disabled={ratingBusy}
+                  onClick={async () => {
+                    setRatingBusy(true);
+                    try {
+                      await onUpdateOrder(order.id, { rating: ratingVal, review: reviewText.trim() });
+                      onToast?.('Terima kasih atas ratingnya untuk driver!', 'success');
+                    } catch (err) {
+                      onToast?.(err?.message || 'Gagal menyimpan rating.', 'error');
+                    } finally {
+                      setRatingBusy(false);
+                    }
+                  }}
+                  className="anim-press h-10 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] disabled:opacity-60"
                 >
-                  Kirim
+                  {ratingBusy ? '...' : 'Kirim'}
                 </button>
               </div>
             </div>
           )}
 
-          {/* Two-Way Rating (Driver → Customer) */}
-          {isAssignedDriver && order.status === 'completed' && !order.customer_rating && (
-            <div className="space-y-2.5 rounded-2xl border border-[#0a3566]/20 bg-[#f7f9fc] p-4">
-              <div className="text-xs font-extrabold text-[#022638]">
-                Nilai pemesan: {order.customer_name}
+          {/* Submitted Customer → Driver Rating Summary (visible to BOTH sides!) */}
+          {order.status === 'completed' && Number(order.rating) > 0 && (isCustomer || isAssignedDriver || isAdmin) && (
+            <div className="space-y-1.5 rounded-2xl border border-amber-200/80 bg-[#fffdf2] px-4 py-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-extrabold text-[#022638]">
+                  Rating untuk {order.driver_name || 'driver'}
+                </span>
+                <span className="inline-flex items-center gap-0.5">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <Star key={s} className={`h-3.5 w-3.5 ${s <= Number(order.rating) ? 'fill-[#f7ca14] text-[#d4a400]' : 'text-slate-200'}`} />
+                  ))}
+                  <strong className="num ml-1 text-[11px] font-extrabold text-[#755800]">{Number(order.rating).toFixed(1)}</strong>
+                </span>
               </div>
-              <p className="text-[11px] text-slate-500">
-                Membantu driver lain mengenali pemesan yang kooperatif &amp; tepat waktu.
-              </p>
-              <div className="flex gap-1">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <button key={star} type="button" onClick={() => setCustRatingVal(star)} className="anim-press p-1">
-                    <Star className={`h-6 w-6 ${star <= custRatingVal ? 'fill-[#f7ca14] text-[#d4a400]' : 'text-slate-300'}`} />
-                  </button>
-                ))}
+              {order.review && <p className="text-[11px] leading-relaxed text-slate-600">“{order.review}”</p>}
+            </div>
+          )}
+
+          {/* Polished 2-Way Rating: Driver → Customer */}
+          {isActingDriver && order.status === 'completed' && !order.customer_rating && (
+            <div className="space-y-3 rounded-2xl border border-[#0a3566]/20 bg-[linear-gradient(180deg,#f4f7fb_0%,#ffffff_100%)] p-4 shadow-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-extrabold text-[#022638]">
+                    Nilai pemesan: {order.customer_name}
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Bantu driver lain mengenali pemesan kooperatif.
+                  </p>
+                </div>
+                <span className="rounded-full bg-[#e9eff6] px-2.5 py-0.5 text-[10px] font-extrabold text-[#0a3566]">
+                  {RATING_LABELS[custRatingHover || custRatingVal]}
+                </span>
+              </div>
+              <div className="flex items-center gap-1" onMouseLeave={() => setCustRatingHover(0)}>
+                {[1, 2, 3, 4, 5].map((star) => {
+                  const active = star <= (custRatingHover || custRatingVal);
+                  return (
+                    <button
+                      key={star}
+                      type="button"
+                      onMouseEnter={() => setCustRatingHover(star)}
+                      onClick={() => setCustRatingVal(star)}
+                      className="anim-press rounded-lg p-1 transition-transform hover:scale-110"
+                    >
+                      <Star className={`h-7 w-7 transition-colors ${active ? 'fill-[#f7ca14] text-[#d4a400]' : 'text-slate-200'}`} />
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {DRIVER_REVIEW_CHIPS.map((chip) => {
+                  const active = custReviewText.toLowerCase().includes(chip.toLowerCase());
+                  return (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() =>
+                        setCustReviewText((prev) => {
+                          if (prev.toLowerCase().includes(chip.toLowerCase())) return prev;
+                          return prev.trim() ? `${prev.trim()}, ${chip}` : chip;
+                        })
+                      }
+                      className={`anim-press rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                        active
+                          ? 'bg-[#0a3566] text-[#f7ca14]'
+                          : 'border border-slate-200 bg-white text-[#0a3566] hover:bg-[#e9eff6]'
+                      }`}
+                    >
+                      + {chip}
+                    </button>
+                  );
+                })}
               </div>
               <div className="flex gap-2">
                 <input
                   value={custReviewText}
                   onChange={(e) => setCustReviewText(e.target.value)}
+                  maxLength={240}
                   placeholder="Catatan singkat pemesan (opsional)..."
-                  className="h-9 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
+                  className="h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs outline-none focus:border-[#0a3566]"
                 />
                 <button
                   type="button"
@@ -2294,12 +2626,12 @@ export function OrderDetailModal({
                       });
                       onToast?.('Penilaian pemesan tersimpan. Makasih!', 'success');
                     } catch (err) {
-                      onToast?.(err?.message || 'Gagal menyimpan penilaian.', 'warning');
+                      onToast?.(err?.message || 'Gagal menyimpan penilaian. Jalankan migrate_v30_two_way_rating_and_phone.sql di Supabase.', 'warning');
                     } finally {
                       setCustRatingBusy(false);
                     }
                   }}
-                  className="anim-press h-9 rounded-xl bg-[#0a3566] px-3.5 text-xs font-bold text-white disabled:opacity-60"
+                  className="anim-press h-10 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] disabled:opacity-60"
                 >
                   {custRatingBusy ? '...' : 'Kirim'}
                 </button>
@@ -2307,18 +2639,23 @@ export function OrderDetailModal({
             </div>
           )}
 
+          {/* Submitted Driver → Customer Rating Summary (visible to BOTH sides!) */}
           {order.status === 'completed' && Number(order.customer_rating) > 0 && (isAssignedDriver || isAdmin || isCustomer) && (
-            <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs">
-              <div className="min-w-0">
-                <span className="font-bold text-[#022638]">Rating pemesan:</span>{' '}
-                {order.customer_review && (
-                  <span className="text-slate-600">“{order.customer_review}”</span>
-                )}
+            <div className="space-y-1.5 rounded-2xl border border-[#0a3566]/15 bg-[#f7f9fc] px-4 py-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-extrabold text-[#022638]">
+                  Rating untuk {order.customer_name || 'pemesan'}
+                </span>
+                <span className="inline-flex items-center gap-0.5">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <Star key={s} className={`h-3.5 w-3.5 ${s <= Number(order.customer_rating) ? 'fill-[#f7ca14] text-[#d4a400]' : 'text-slate-200'}`} />
+                  ))}
+                  <strong className="num ml-1 text-[11px] font-extrabold text-[#0a3566]">{Number(order.customer_rating).toFixed(1)}</strong>
+                </span>
               </div>
-              <span className="num inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#fff9db] px-2 py-0.5 text-[11px] font-extrabold text-[#755800]">
-                <Star className="h-3 w-3 fill-[#f7ca14] text-[#d4a400]" />
-                {Number(order.customer_rating).toFixed(1)}
-              </span>
+              {order.customer_review && (
+                <p className="text-[11px] leading-relaxed text-slate-600">“{order.customer_review}”</p>
+              )}
             </div>
           )}
 
@@ -2345,11 +2682,15 @@ export function OrderDetailModal({
               <span className="truncate">
                 {order.payment_status === 'paid'
                   ? 'Lunas · Lihat bukti'
-                  : isActingDriver && order.payment_status === 'pending_verification'
-                    ? 'Cek bukti bayar'
-                    : order.payment_method === 'qris'
-                      ? `Bayar QRIS · ${fmtRp(order.total_price)}`
-                      : `Tunai · ${fmtRp(order.total_price)}`}
+                  : isJastipAwaitingTotal
+                    ? isActingDriver
+                      ? 'Isi total belanja jastip'
+                      : 'Menunggu total belanja'
+                    : isActingDriver && order.payment_status === 'pending_verification'
+                      ? 'Cek bukti bayar'
+                      : order.payment_method === 'qris'
+                        ? `Bayar QRIS · ${fmtRp(order.total_price)}`
+                        : `Tunai · ${fmtRp(order.total_price)}`}
               </span>
             </button>
             <button
