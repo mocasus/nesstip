@@ -4,6 +4,7 @@ import {
   readCachedLoadingSettings,
   writeCachedLoadingSettings
 } from '../data/loadingThemes';
+import { mergePatchNotes } from '../data/patchNotes';
 import {
   containsWaOrPhone,
   DAILY_CANCEL_SUSPEND_MS,
@@ -1873,17 +1874,20 @@ export async function deleteInAppNotification(id) {
 }
 
 export async function fetchPatchNotes(includeDrafts = false) {
-  if (!isSupabaseConfigured || !supabase) return { rows: [], missingTable: false };
+  if (!isSupabaseConfigured || !supabase) {
+    return { rows: mergePatchNotes([], !includeDrafts), missingTable: false };
+  }
   let q = supabase.from('patch_notes').select('*').order('released_at', { ascending: false }).limit(50);
   if (!includeDrafts) q = q.eq('published', true);
   const { data, error } = await q;
   if (error) {
     if (String(error.message || '').includes('does not exist') || error.code === '42P01') {
-      return { rows: [], missingTable: true };
+      return { rows: mergePatchNotes([], !includeDrafts), missingTable: true };
     }
-    return { rows: [], missingTable: false };
+    return { rows: mergePatchNotes([], !includeDrafts), missingTable: false };
   }
-  return { rows: Array.isArray(data) ? data : [], missingTable: false };
+  const dbRows = Array.isArray(data) ? data : [];
+  return { rows: mergePatchNotes(dbRows, !includeDrafts), missingTable: false };
 }
 
 export async function savePatchNote({

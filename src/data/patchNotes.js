@@ -1,0 +1,122 @@
+/**
+ * Built-in user-facing Patch Notes bundled directly into the app build.
+ * Automatically merged with rows from Supabase `public.patch_notes` (DB wins on matching id/version)
+ * so every deploy immediately shows the latest release notes without manual SQL copy-paste.
+ *
+ * Strictly user-facing only — NEVER include internal admin tools, env vars, or DB internals.
+ */
+export const DEFAULT_PATCH_NOTES = [
+  {
+    id: 'pn_v3_3_1',
+    version: 'v3.3.1',
+    title: 'Perbaikan Tampilan Notifikasi & Patch Notes',
+    summary: 'Penyesuaian tata letak agar lebih rapi dan nyaman dibaca di layar HP maupun desktop.',
+    items: [
+      {
+        type: 'fixing',
+        text: 'Panel notifikasi di HP kini tampil sebagai bottom sheet yang menempel rapi di bawah layar (tidak lagi mengambang).'
+      },
+      {
+        type: 'fixing',
+        text: 'Halaman Patch Notes tidak lagi terpotong dan seluruh isi perubahan dapat digulir penuh dengan nyaman.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T00:09:00+07:00'
+  },
+  {
+    id: 'pn_v3_3_0',
+    version: 'v3.3.0',
+    title: 'Privasi Nomor WA, QRIS Fleksibel & Dukungan Nesstip',
+    summary: 'Perlindungan privasi yang lebih ketat, penyesuaian nominal QRIS kesepakatan bersama, dan menu dukungan sukarela untuk perawatan web.',
+    items: [
+      {
+        type: 'security',
+        text: 'Nomor WA & tautan WhatsApp diblokir otomatis di catatan maupun alamat pesanan — nomor hanya tampil setelah order diambil driver.'
+      },
+      {
+        type: 'security',
+        text: 'Nomor WA otomatis disembunyikan kembali setelah pelayanan selesai demi menjaga privasi.'
+      },
+      {
+        type: 'new',
+        text: 'Penyesuaian nominal QRIS dua arah (berdasarkan kesepakatan bersama) langsung tercatat rapi di riwayat chat pesanan.'
+      },
+      {
+        type: 'new',
+        text: 'Menu sukarela Dukung Nesstip lewat QRIS dinamis dengan nominal bebas untuk membantu biaya server & perawatan web.'
+      },
+      {
+        type: 'adjust',
+        text: 'Tampilan Patch Notes dan popup notifikasi lebih rapi, terstruktur, dan nyaman dibaca di HP.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-28T23:55:00+07:00'
+  },
+  {
+    id: 'pn_v3_2_0',
+    version: 'v3.2.0',
+    title: 'Notifikasi In-App, Patch Notes & Pengalaman Lebih Cepat',
+    summary: 'Pembaruan fitur untuk kenyamanan pemesanan, transparansi pembaruan, dan keamanan transaksi di Nesstip.',
+    items: [
+      {
+        type: 'new',
+        text: 'Pusat Notifikasi dalam web (ikon lonceng) sinkron lintas perangkat dengan penanda belum dibaca.'
+      },
+      {
+        type: 'new',
+        text: 'Halaman Patch Notes resmi lengkap dengan kategori New, Fixing, Adjust, Remove, dan Security.'
+      },
+      {
+        type: 'fixing',
+        text: 'Tautan berhenti langganan pengingat email/WA & opsi di Profil kini langsung menonaktifkan reminder.'
+      },
+      {
+        type: 'fixing',
+        text: 'QRIS Jastip dikunci sampai driver mengisi total belanja atau mengunggah struk.'
+      },
+      {
+        type: 'adjust',
+        text: 'Beranda otomatis mengutamakan driver yang sedang online dan menggantikan yang offline.'
+      },
+      {
+        type: 'adjust',
+        text: 'Tampilan memuat aplikasi lebih bersih, ringan, dan tanpa gangguan.'
+      },
+      {
+        type: 'adjust',
+        text: 'Install aplikasi (PWA) kini mendukung tombol Tambahkan 1-klik di browser yang mendukung.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-28T19:00:00+07:00'
+  }
+];
+
+export function mergePatchNotes(dbRows = [], includeBuiltIn = true) {
+  const safeDb = Array.isArray(dbRows) ? dbRows : [];
+  if (!includeBuiltIn) return safeDb;
+
+  const byKey = new Map();
+  for (const row of DEFAULT_PATCH_NOTES) {
+    const key = String(row.id || row.version || '').trim().toLowerCase();
+    if (key) byKey.set(key, row);
+  }
+  for (const row of safeDb) {
+    const idKey = String(row?.id || '').trim().toLowerCase();
+    const verKey = String(row?.version || '').trim().toLowerCase();
+    // Override built-in entry if DB row shares same id OR same version
+    if (idKey && byKey.has(idKey)) byKey.delete(idKey);
+    for (const [k, existing] of byKey.entries()) {
+      if (verKey && String(existing?.version || '').trim().toLowerCase() === verKey) {
+        byKey.delete(k);
+      }
+    }
+    byKey.set(idKey || verKey || Math.random().toString(36).slice(2), row);
+  }
+
+  return Array.from(byKey.values()).sort(
+    (a, b) => new Date(b?.released_at || b?.created_at || 0).getTime() - new Date(a?.released_at || a?.created_at || 0).getTime()
+  );
+}

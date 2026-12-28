@@ -17,6 +17,7 @@ import { LandingView } from './components/LandingView';
 import { LdrsLoader, LoadingScreen } from './components/LoadingScreen';
 import { LobbyFeed } from './components/LobbyFeed';
 import { getInlineSearchTheme, readCachedLoadingSettings } from './data/loadingThemes';
+import { DEFAULT_PATCH_NOTES } from './data/patchNotes';
 import { Navbar } from './components/Navbar';
 import { PatchNotesModal } from './components/PatchNotesModal';
 import { SupportOwnerModal } from './components/SupportOwnerModal';
@@ -156,7 +157,7 @@ export function App() {
   const [announcements, setAnnouncements] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [notificationReadIds, setNotificationReadIds] = useState([]);
-  const [patchNotes, setPatchNotes] = useState([]);
+  const [patchNotes, setPatchNotes] = useState(DEFAULT_PATCH_NOTES);
   const [patchNotesOpen, setPatchNotesOpen] = useState(false);
   const [patchNotesLoading, setPatchNotesLoading] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
