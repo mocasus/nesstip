@@ -1,0 +1,37 @@
+name = "nesstip-agent-trap"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+
+[vars]
+# Origin Nesstip di Vercel (ganti jika memakai custom staging domain)
+AGENT_TRAP_UPSTREAM = "https://nesstip.my.id"
+
+# Mulai dengan "monitor" untuk melihat skor di log, lalu ubah ke "enforce"
+# setelah AGENT_TRAP_CANARY_SECRET diisi via `wrangler secret put`
+AGENT_TRAP_MODE = "monitor"
+AGENT_TRAP_TRUST_FORWARDED_FOR = "true"
+AGENT_TRAP_HASH_IPS_IN_LOGS = "true"
+
+# Threshold & TTL (sama seperti binary Rust)
+AGENT_TRAP_WINDOW_SECS = "600"
+AGENT_TRAP_TARPIT_THRESHOLD = "30"
+AGENT_TRAP_TRAP_THRESHOLD = "60"
+AGENT_TRAP_TRAP_TTL_SECS = "1800"
+AGENT_TRAP_TARPIT_DELAY_MS = "3000"
+
+# Aman untuk Wi-Fi kampus / NAT bersama (tidak langsung memblokir satu gedung)
+AGENT_TRAP_IP_BUCKET_WEIGHT_PERCENT = "30"
+AGENT_TRAP_SUBNET_BUCKET_WEIGHT_PERCENT = "0"
+
+# Bypass monitoring, cron, dan crawler sah
+AGENT_TRAP_ALLOWLIST_USER_AGENTS = "UptimeRobot,cron-job.org,Googlebot,Bingbot,WhatsApp,facebookexternalhit"
+
+# Secrets (isi via `wrangler secret put`, JANGAN commit ke repo):
+#   wrangler secret put AGENT_TRAP_CANARY_SECRET
+#   wrangler secret put AGENT_TRAP_ADMIN_TOKEN
+#   wrangler secret put AGENT_TRAP_WEBHOOK_URL
+
+# Opsional: KV agar trap & blokir 24 jam persisten lintas edge region Cloudflare
+# [[kv_namespaces]]
+# binding = "AGENT_TRAP_KV"
+# id = "YOUR_KV_NAMESPACE_ID"

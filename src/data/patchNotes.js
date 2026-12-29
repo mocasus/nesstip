@@ -7,6 +7,20 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_4_8',
+    version: 'v3.4.8',
+    title: 'Perlindungan Otomatis dari Bot & Pemindai Berbahaya',
+    summary: 'Lapisan keamanan baru di edge server agar layanan tetap stabil dan aman.',
+    items: [
+      {
+        type: 'security',
+        text: 'Menambahkan perlindungan otomatis terhadap bot pemindai dan aktivitas berbahaya tanpa mengganggu pengguna normal.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T09:16:00+07:00'
+  },
+  {
     id: 'pn_v3_4_7',
     version: 'v3.4.7',
     title: 'Auto-Scroll Patch Notes dari Notifikasi',
