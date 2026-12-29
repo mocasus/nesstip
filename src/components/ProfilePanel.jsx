@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Award, BadgeCheck, BellOff, Bike, BookOpen, Camera, CheckCircle2, Coffee, FileCheck2, HelpCircle, QrCode, RotateCcw, ScrollText, ShieldAlert, Upload } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Award, BadgeCheck, BellOff, Bike, BookOpen, Camera, CheckCircle2, Coffee, FileCheck2, HelpCircle, QrCode, RotateCcw, ScrollText, ShieldAlert, Swords, Upload, Users } from 'lucide-react';
+import { getQuestSummary, loadClaimedQuestIds } from '../data/quests';
 import { CS_WA_PHONE, getDriverBadges, validateWaPhone } from '../data/unnes';
 import {
   fetchGoogleAvatarFromSession,
@@ -13,10 +14,11 @@ import { decodeAndValidateQrisFile, validateQrisPayload } from '../lib/qris';
 import { CsSupportButton } from './CsSupportButton';
 import { PushToggleButton } from './PushToggleButton';
 import { QrisGuideDialog } from './QrisGuideDialog';
+import { QuestModal } from './QuestModal';
 import { SavedPlacesCard } from './SavedPlacesCard';
 import { VerificationBadges } from './VerificationBadges';
 
-export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, onUpdateProfile, onOpenQna, onOpenPatchNotes, onOpenSupport, onGoDriver, onToast }) {
+export function ProfilePanel({ profile, savedPlaces = [], orders = [], totalParticipants = 0, onSavedPlacesChange, onUpdateProfile, onOpenQna, onOpenPatchNotes, onOpenSupport, onGoDriver, onToast }) {
   const [fullName, setFullName] = useState(profile.full_name || '');
   const [phone, setPhone] = useState(profile.phone || '');
   const [vehicle, setVehicle] = useState(profile.vehicle_info || '');
@@ -32,6 +34,18 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
   const [saving, setSaving] = useState(false);
   const [qrisError, setQrisError] = useState('');
   const [qrisGuideOpen, setQrisGuideOpen] = useState(false);
+  const [questOpen, setQuestOpen] = useState(false);
+  const [questClaimTick, setQuestClaimTick] = useState(0);
+  const questSummary = useMemo(
+    () =>
+      getQuestSummary({
+        profile,
+        orders,
+        savedPlaces,
+        claimedIds: loadClaimedQuestIds(profile?.id)
+      }),
+    [profile, orders, savedPlaces, questOpen, questClaimTick]
+  );
   const [justActivatedDriver, setJustActivatedDriver] = useState(false);
   const [highlightedStep, setHighlightedStep] = useState(null);
   const waInputRef = useRef(null);
@@ -799,6 +813,46 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
         )}
       </div>
 
+      {/* Compact Solo Leveling Quest Button (non-intrusive!) */}
+      <button
+        type="button"
+        onClick={() => setQuestOpen(true)}
+        className="anim-press group flex w-full items-center justify-between gap-3 rounded-3xl border border-[#0a3566]/15 bg-gradient-to-r from-[#021b2b] via-[#0a3566] to-[#022638] px-5 py-4 text-left text-white shadow-sm transition-transform hover:brightness-105"
+      >
+        <div className="flex min-w-0 items-center gap-3.5">
+          <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 text-base font-black ${questSummary.rankInfo.badgeCls} ${questSummary.rankInfo.ringCls}`}>
+            {questSummary.rankInfo.rank}
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#f7ca14]">
+                <Swords className="h-3 w-3" /> Quest Hunter
+              </span>
+              {questSummary.claimableCount > 0 && (
+                <span className="num rounded-full bg-rose-600 px-1.5 py-0.5 text-[9px] font-extrabold text-white">
+                  {questSummary.claimableCount} siap klaim
+                </span>
+              )}
+            </div>
+            <div className="mt-0.5 truncate text-sm font-extrabold">
+              Lv.{questSummary.rankInfo.level} · {questSummary.rankInfo.title}
+            </div>
+            <div className="mt-1 flex items-center gap-2 text-[10.5px] font-semibold text-blue-100/85">
+              <span className="inline-flex items-center gap-1">
+                <Users className="h-3 w-3 text-[#f7ca14]" />
+                <span className="num">{Math.max(1, Number(totalParticipants || 0)).toLocaleString('id-ID')}</span> peserta tergabung
+              </span>
+              <span>·</span>
+              <span className="num text-[#f7ca14]">{questSummary.rankInfo.xp} XP</span>
+            </div>
+          </div>
+        </div>
+        <span className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-white/12 px-3 text-xs font-extrabold text-[#f7ca14] transition-colors group-hover:bg-[#f7ca14] group-hover:text-[#022638]">
+          Buka
+          <ArrowRight className="h-3.5 w-3.5" />
+        </span>
+      </button>
+
       <PushToggleButton userId={profile.id} onToast={onToast} />
 
       {/* Preferensi Pengingat Email & WA (Stop / Opt-out) */}
@@ -892,6 +946,19 @@ export function ProfilePanel({ profile, savedPlaces = [], onSavedPlacesChange, o
         errorText={qrisError}
         onClose={() => setQrisGuideOpen(false)}
         onPickFile={() => qrisFileInputRef.current?.click()}
+      />
+
+      <QuestModal
+        open={questOpen}
+        profile={profile}
+        orders={orders}
+        savedPlaces={savedPlaces}
+        totalParticipants={totalParticipants}
+        onClose={() => {
+          setQuestOpen(false);
+          setQuestClaimTick((t) => t + 1);
+        }}
+        onToast={onToast}
       />
     </div>
   );

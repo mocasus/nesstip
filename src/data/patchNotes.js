@@ -7,6 +7,33 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_5_0',
+    version: 'v3.5.0',
+    notify: true,
+    title: 'Sistem Quest Hunter, Pop-up Pengumuman & Perbaikan Rute Maps',
+    summary: 'Pembaruan besar untuk pengalaman yang lebih seru, rapi, dan navigasi order yang lebih akurat.',
+    items: [
+      {
+        type: 'new',
+        text: 'Fitur Quest Hunter (E-Rank sampai S-Rank) kini tersedia di tombol khusus di halaman Profil dengan misi berbeda untuk Customer dan Driver serta jumlah peserta yang tergabung.'
+      },
+      {
+        type: 'new',
+        text: 'Pembaruan besar kini otomatis muncul di Pusat Notifikasi agar info fitur penting tidak terlewat.'
+      },
+      {
+        type: 'adjust',
+        text: 'Info Pemberitahuan di Beranda dirapikan menjadi baris ringkas dengan jendela pop-up modern saat dibuka.'
+      },
+      {
+        type: 'fixing',
+        text: 'Memperbaiki deteksi link pendek Google Maps iOS (?g_st=ic) pada pesanan lama maupun baru agar titik B, rute peta, dan tombol arah driver tampil lengkap.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T21:10:00+07:00'
+  },
+  {
     id: 'pn_v3_4_10',
     version: 'v3.4.10',
     title: 'Auto-Deteksi Link & Rute Google Maps Lebih Akurat',

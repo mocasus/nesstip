@@ -52,7 +52,8 @@ import {
   OPEN_ORDER_REMINDER_MS,
   ORDER_STATUS_META,
   parseGmapsCoords,
-  PAYMENT_STATUS_META
+  PAYMENT_STATUS_META,
+  resolveGmapsInput
 } from '../data/unnes';
 import { getGeoErrorInfo } from '../lib/geo';
 import {
@@ -180,6 +181,8 @@ export function OrderDetailModal({
   const [custRatingBusy, setCustRatingBusy] = useState(false);
   const [counterpartyLive, setCounterpartyLive] = useState(null);
   const [customerStatsLive, setCustomerStatsLive] = useState(null);
+  const [resolvedLinkPickup, setResolvedLinkPickup] = useState(null);
+  const [resolvedLinkDropoff, setResolvedLinkDropoff] = useState(null);
   const [copiedPhone, setCopiedPhone] = useState(false);
   const [searchNowMs, setSearchNowMs] = useState(() => Date.now());
   const [reminderNotice, setReminderNotice] = useState(Boolean(order?.open_reminder_sent_at));
@@ -553,6 +556,43 @@ export function OrderDetailModal({
     };
   }, [order?.customer_id, isCustomer, order?.customer_rating]);
 
+  useEffect(() => {
+    if (!order) {
+      setResolvedLinkPickup(null);
+      setResolvedLinkDropoff(null);
+      return undefined;
+    }
+    let active = true;
+    const hasSavedPickup = Number.isFinite(Number(order.pickup_lat)) && Number(order.pickup_lat) !== 0;
+    const hasSavedDropoff = Number.isFinite(Number(order.dropoff_lat)) && Number(order.dropoff_lat) !== 0;
+    const pUrl = !hasSavedPickup ? extractGmapsUrl(order.pickup_detail) : '';
+    const dUrl = !hasSavedDropoff ? extractGmapsUrl(order.dropoff_detail) : '';
+
+    if (pUrl) {
+      resolveGmapsInput(order.pickup_detail).then((res) => {
+        if (active && res?.lat != null && res?.lng != null) {
+          setResolvedLinkPickup({ lat: Number(res.lat), lng: Number(res.lng), label: res.label || order.pickup_detail });
+        }
+      }).catch(() => {});
+    } else {
+      setResolvedLinkPickup(null);
+    }
+
+    if (dUrl) {
+      resolveGmapsInput(order.dropoff_detail).then((res) => {
+        if (active && res?.lat != null && res?.lng != null) {
+          setResolvedLinkDropoff({ lat: Number(res.lat), lng: Number(res.lng), label: res.label || order.dropoff_detail });
+        }
+      }).catch(() => {});
+    } else {
+      setResolvedLinkDropoff(null);
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [order?.id, order?.pickup_detail, order?.dropoff_detail, order?.pickup_lat, order?.dropoff_lat]);
+
   if (!order) return null;
 
   const statusMeta = ORDER_STATUS_META[order.status] || ORDER_STATUS_META.open;
@@ -581,22 +621,38 @@ export function OrderDetailModal({
       : 'Lokasi live tersedia'
     : '';
 
-  const parsedPickupLink = !hasMapCoords ? parseGmapsCoords(order.pickup_detail) : null;
-  const parsedDropoffLink = !hasMapCoords ? parseGmapsCoords(order.dropoff_detail) : null;
+  const parsedPickupLink = !hasMapCoords ? (resolvedLinkPickup || parseGmapsCoords(order.pickup_detail)) : null;
+  const parsedDropoffLink = !hasMapCoords ? (resolvedLinkDropoff || parseGmapsCoords(order.dropoff_detail)) : null;
   const rawPickupUrl = !hasMapCoords ? extractGmapsUrl(order.pickup_detail) : '';
   const rawDropoffUrl = !hasMapCoords ? extractGmapsUrl(order.dropoff_detail) : '';
 
-  const gmapsUrl = hasLiveCustomer && isActingDriver
+  const effectivePickupPoint = hasMapCoords
+    ? { lat: Number(order.pickup_lat), lng: Number(order.pickup_lng), label: order.pickup_detail }
+    : parsedPickupLink
+      ? { lat: Number(parsedPickupLink.lat), lng: Number(parsedPickupLink.lng), label: parsedPickupLink.label || order.pickup_detail }
+      : Number.isFinite(Number(order.pickup_lat)) && Number(order.pickup_lat) !== 0
+        ? { lat: Number(order.pickup_lat), lng: Number(order.pickup_lng), label: order.pickup_detail }
+        : hasLiveCustomer
+          ? { lat: Number(order.customer_live_lat), lng: Number(order.customer_live_lng), label: order.pickup_detail }
+          : null;
+
+  const effectiveDropoffPoint = hasMapCoords
+    ? { lat: Number(order.dropoff_lat), lng: Number(order.dropoff_lng), label: order.dropoff_detail }
+    : parsedDropoffLink
+      ? { lat: Number(parsedDropoffLink.lat), lng: Number(parsedDropoffLink.lng), label: parsedDropoffLink.label || order.dropoff_detail }
+      : Number.isFinite(Number(order.dropoff_lat)) && Number(order.dropoff_lat) !== 0
+        ? { lat: Number(order.dropoff_lat), lng: Number(order.dropoff_lng), label: order.dropoff_detail }
+        : null;
+
+  const hasAnyRouteCoords = Boolean(effectivePickupPoint && effectiveDropoffPoint);
+
+  const gmapsUrl = hasLiveCustomer && isActingDriver && !effectiveDropoffPoint
     ? `https://www.google.com/maps/dir/?api=1&destination=${order.customer_live_lat},${order.customer_live_lng}`
-    : hasMapCoords
-      ? `https://www.google.com/maps/dir/?api=1&origin=${order.pickup_lat},${order.pickup_lng}&destination=${order.dropoff_lat},${order.dropoff_lng}`
-      : parsedPickupLink && parsedDropoffLink
-        ? `https://www.google.com/maps/dir/?api=1&origin=${parsedPickupLink.lat},${parsedPickupLink.lng}&destination=${parsedDropoffLink.lat},${parsedDropoffLink.lng}`
-        : parsedDropoffLink
-          ? `https://www.google.com/maps/dir/?api=1&destination=${parsedDropoffLink.lat},${parsedDropoffLink.lng}`
-          : parsedPickupLink
-            ? `https://www.google.com/maps/search/?api=1&query=${parsedPickupLink.lat},${parsedPickupLink.lng}`
-            : rawDropoffUrl || rawPickupUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${order.pickup_detail}, UNNES Sekaran Semarang`)}`;
+    : hasAnyRouteCoords
+      ? `https://www.google.com/maps/dir/?api=1&origin=${effectivePickupPoint.lat},${effectivePickupPoint.lng}&destination=${effectiveDropoffPoint.lat},${effectiveDropoffPoint.lng}`
+      : effectiveDropoffPoint
+        ? `https://www.google.com/maps/dir/?api=1&destination=${effectiveDropoffPoint.lat},${effectiveDropoffPoint.lng}`
+        : rawDropoffUrl || rawPickupUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${order.pickup_detail}, UNNES Sekaran Semarang`)}`;
 
   const needsQrisPayment =
     order.payment_method === 'qris' &&
@@ -2180,10 +2236,10 @@ export function OrderDetailModal({
 
           {/* Embedded Route Map + Integrated Freshness Strip + Balanced Full-Width Map Actions */}
           <div className="space-y-2 rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-sm">
-            {(hasMapCoords || hasLiveCustomer) && (
+            {(effectivePickupPoint || effectiveDropoffPoint || hasLiveCustomer) && (
               <UnnesMapPicker
-                pickup={hasMapCoords ? { lat: Number(order.pickup_lat), lng: Number(order.pickup_lng), label: order.pickup_detail } : null}
-                dropoff={hasMapCoords ? { lat: Number(order.dropoff_lat), lng: Number(order.dropoff_lng), label: order.dropoff_detail } : null}
+                pickup={effectivePickupPoint}
+                dropoff={effectiveDropoffPoint}
                 liveCustomerPoint={
                   hasLiveCustomer
                     ? {
@@ -2242,11 +2298,13 @@ export function OrderDetailModal({
                   <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                 )}
                 <span className="truncate">
-                  {hasLiveCustomer && isActingDriver
+                  {hasLiveCustomer && isActingDriver && !effectiveDropoffPoint
                     ? 'Navigasi ke live GPS'
-                    : hasMapCoords
+                    : hasAnyRouteCoords
                       ? 'Rute Google Maps'
-                      : 'Cari di Google Maps'}
+                      : effectiveDropoffPoint
+                        ? 'Arahkan ke tujuan'
+                        : 'Cari di Google Maps'}
                 </span>
               </a>
             </div>
@@ -2271,14 +2329,42 @@ export function OrderDetailModal({
                     A
                   </span>
                   <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Jemput / Beli</div>
-                  <div className="text-xs font-bold text-[#022638]">{order.pickup_detail}</div>
+                  <div className="break-words text-xs font-bold text-[#022638]">
+                    {resolvedLinkPickup?.label && extractGmapsUrl(order.pickup_detail)
+                      ? resolvedLinkPickup.label
+                      : order.pickup_detail}
+                  </div>
+                  {rawPickupUrl && (
+                    <a
+                      href={rawPickupUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-[#0a3566] underline underline-offset-2"
+                    >
+                      <ExternalLink className="h-2.5 w-2.5" /> Buka link Maps asal
+                    </a>
+                  )}
                 </div>
                 <div className="relative">
                   <span className="absolute -left-6 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#f7ca14] text-[9px] font-extrabold text-[#022638]">
                     B
                   </span>
                   <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Tujuan</div>
-                  <div className="text-xs font-bold text-[#022638]">{order.dropoff_detail}</div>
+                  <div className="break-words text-xs font-bold text-[#022638]">
+                    {resolvedLinkDropoff?.label && extractGmapsUrl(order.dropoff_detail)
+                      ? resolvedLinkDropoff.label
+                      : order.dropoff_detail}
+                  </div>
+                  {rawDropoffUrl && (
+                    <a
+                      href={rawDropoffUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-[#0a3566] underline underline-offset-2"
+                    >
+                      <ExternalLink className="h-2.5 w-2.5" /> Buka link Maps tujuan
+                    </a>
+                  )}
                 </div>
               </div>
               <button

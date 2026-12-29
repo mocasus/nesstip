@@ -16,6 +16,7 @@ import {
 import { fmtDateRelative, formatDisplayName, ORDER_STATUS_META } from '../data/unnes';
 import { isRecentlyOnline } from '../lib/nesstipApi';
 import { VerificationBadges } from './VerificationBadges';
+import { AnnouncementPopupModal } from './AnnouncementPopupModal';
 
 function formatEventTime(value) {
   if (!value) return '';
@@ -81,6 +82,8 @@ export function LobbyFeed({
 }) {
   const carouselRef = useRef(null);
   const [activeSlide, setActiveSlide] = useState(0);
+  const [popupOpen, setPopupOpen] = useState(false);
+  const [popupIdx, setPopupIdx] = useState(0);
   const [showOfflineDrivers, setShowOfflineDrivers] = useState(false);
   const hasAnnouncements = announcements.length > 0;
   const hasDrivers = drivers.length > 0;
@@ -135,161 +138,54 @@ export function LobbyFeed({
 
   return (
     <div className="min-w-0 max-w-full space-y-8 overflow-x-clip">
-      {/* Polished Sliding Announcements & Campus Events Carousel */}
-      {hasAnnouncements && (
-        <section className="space-y-3" aria-label="Event dan pengumuman kampus">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#fff6cf] text-[#9a7200]">
-                <Megaphone className="h-4 w-4" />
+      {/* Compact Info Pemberitahuan Trigger (opens polished pop-up modal) */}
+      {hasAnnouncements && (() => {
+        const latest = announcements[0];
+        const tone = TONE_META[latest.tone] || TONE_META.info;
+        const ToneIcon = tone.icon;
+        return (
+          <section aria-label="Event dan pengumuman kampus">
+            <button
+              type="button"
+              onClick={() => {
+                setPopupIdx(0);
+                setPopupOpen(true);
+              }}
+              className={`anim-press group flex w-full items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-colors hover:shadow-sm ${tone.card}`}
+            >
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tone.badge}`}>
+                <ToneIcon className="h-4 w-4" />
               </span>
-              <h2 className="text-sm font-extrabold tracking-tight text-[#022638]">
-                Event &amp; info kampus
-              </h2>
-              <span className="num rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                {announcements.length}
-              </span>
-            </div>
-
-            {announcements.length > 1 && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => scrollToSlide(activeSlide - 1)}
-                  disabled={activeSlide === 0}
-                  aria-label="Geser ke info sebelumnya"
-                  className="anim-press flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-[#0a3566] hover:bg-[#eef3f8] disabled:opacity-35"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollToSlide(activeSlide + 1)}
-                  disabled={activeSlide >= announcements.length - 1}
-                  aria-label="Geser ke info berikutnya"
-                  className="anim-press flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-[#0a3566] hover:bg-[#eef3f8] disabled:opacity-35"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div
-            ref={carouselRef}
-            onScroll={handleCarouselScroll}
-            className="flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto pb-2 [scrollbar-width:none]"
-          >
-            {announcements.map((a) => {
-              const tone = TONE_META[a.tone] || TONE_META.info;
-              const ToneIcon = tone.icon;
-              const isEvent = a.tone === 'event';
-              const dateTile = isEvent ? getDateTile(a.event_date) : null;
-              const eventTimeStr = formatEventTime(a.event_date);
-
-              return (
-                <article
-                  key={a.id}
-                  className={`surface-card card-hover flex min-w-0 shrink-0 snap-start flex-col justify-between gap-3 rounded-2xl border border-l-4 p-4 sm:p-5 ${
-                    announcements.length === 1
-                      ? 'w-full'
-                      : 'w-[86vw] max-w-[440px] sm:w-[420px] lg:w-[440px]'
-                  } ${tone.card}`}
-                >
-                  <div className="flex items-start gap-3.5">
-                    {dateTile ? (
-                      <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-[#0a3566] text-white shadow-xs">
-                        <span className="num text-lg font-extrabold leading-none text-[#f7ca14]">
-                          {dateTile.day}
-                        </span>
-                        <span className="mt-1 text-[10px] font-bold tracking-wider text-blue-100">
-                          {dateTile.month}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone.badge}`}>
-                        <ToneIcon className="h-4 w-4" />
-                      </div>
-                    )}
-
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${tone.badge}`}>
-                          {tone.label}
-                        </span>
-                        {a.created_at && (
-                          <span className="text-[11px] font-medium text-slate-400">
-                            {fmtDateRelative(a.created_at)}
-                          </span>
-                        )}
-                      </div>
-
-                      <h3 className="text-[15px] font-extrabold leading-snug text-[#022638]">
-                        {a.title}
-                      </h3>
-
-                      {(eventTimeStr || a.location) && (
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-xs font-semibold text-[#0a3566]">
-                          {eventTimeStr && (
-                            <span className="inline-flex items-center gap-1">
-                              <CalendarDays className="h-3.5 w-3.5 shrink-0 text-[#d4a400]" />
-                              {eventTimeStr}
-                            </span>
-                          )}
-                          {a.location && (
-                            <span className="inline-flex items-center gap-1 text-slate-600">
-                              <MapPin className="h-3.5 w-3.5 shrink-0 text-[#0a3566]" />
-                              {a.location}
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {a.body && (
-                        <p className="whitespace-pre-line text-xs leading-relaxed text-slate-600 sm:text-[13px]">
-                          {a.body}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {a.cta_url && /^https?:\/\//i.test(a.cta_url) && (
-                    <div className="flex justify-end border-t border-slate-100/90 pt-3">
-                      <a
-                        href={a.cta_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="anim-press inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0a3566] px-4 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638]"
-                      >
-                        <span>{a.cta_label || 'Lihat detail'}</span>
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
-                    </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Pemberitahuan · {tone.label}
+                  </span>
+                  {announcements.length > 1 && (
+                    <span className="num rounded-full bg-[#0a3566]/10 px-1.5 py-0.5 text-[9px] font-extrabold text-[#0a3566]">
+                      +{announcements.length - 1}
+                    </span>
                   )}
-                </article>
-              );
-            })}
-          </div>
+                </div>
+                <p className="truncate text-xs font-extrabold text-[#022638] sm:text-[13px]">
+                  {latest.title}
+                </p>
+              </div>
+              <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl bg-[#0a3566]/8 px-2.5 text-[11px] font-extrabold text-[#0a3566] transition-colors group-hover:bg-[#0a3566] group-hover:text-[#f7ca14]">
+                Lihat
+                <ChevronRight className="h-3.5 w-3.5" />
+              </span>
+            </button>
 
-          {announcements.length > 1 && (
-            <div className="flex items-center justify-center gap-1.5 pt-0.5">
-              {announcements.map((a, idx) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => scrollToSlide(idx)}
-                  aria-label={`Lihat info ${idx + 1}`}
-                  className={`h-1.5 rounded-full transition-[width,background-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
-                    idx === activeSlide
-                      ? 'w-6 bg-[#0a3566]'
-                      : 'w-1.5 bg-slate-300 hover:bg-slate-400'
-                  }`}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+            <AnnouncementPopupModal
+              open={popupOpen}
+              announcements={announcements}
+              initialIndex={popupIdx}
+              onClose={() => setPopupOpen(false)}
+            />
+          </section>
+        );
+      })()}
 
       {/* Drivers & Live Order Feed */}
       {(hasDrivers || hasOrders) && (

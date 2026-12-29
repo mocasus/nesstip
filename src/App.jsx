@@ -1423,12 +1423,73 @@ export function App() {
     [profile?.id]
   );
 
+  // Auto-surface MAJOR patch notes (`notify: true`) inside NotificationCenter with ZERO manual SQL!
+  const mergedNotifications = useMemo(() => {
+    const dbNotifs = Array.isArray(notifications) ? notifications : [];
+    const existingText = dbNotifs.map((n) => `${n.title || ''} ${n.body || ''}`.toLowerCase()).join(' ');
+    const autoFromMajor = (Array.isArray(patchNotes) ? patchNotes : [])
+      .filter((pn) => pn && pn.published !== false && pn.notify === true && pn.version)
+      .filter((pn) => !existingText.includes(String(pn.version).toLowerCase()))
+      .slice(0, 4)
+      .map((pn) => ({
+        id: `pn_auto_notif_${pn.version}`,
+        category: 'update',
+        title: `Update Besar ${pn.version} — ${pn.title}`,
+        body: pn.summary || 'Ketuk untuk melihat detail pembaruan terbaru di Patch Notes.',
+        link_tab: 'patch_notes',
+        created_at: pn.released_at || new Date().toISOString()
+      }));
+    return [...autoFromMajor, ...dbNotifs].sort(
+      (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+    );
+  }, [notifications, patchNotes]);
+
+  const effectiveNotificationReadIds = useMemo(() => {
+    let localIds = [];
+    if (profile?.id && typeof localStorage !== 'undefined') {
+      try {
+        localIds = JSON.parse(localStorage.getItem(`nesstip_local_notif_read_${profile.id}`) || '[]');
+      } catch {
+        localIds = [];
+      }
+    }
+    return Array.from(new Set([...notificationReadIds, ...(Array.isArray(localIds) ? localIds : [])]));
+  }, [notificationReadIds, profile?.id]);
+
+  const handleMarkNotificationReadSafe = useCallback(
+    async (id) => {
+      if (!profile?.id || !id) return;
+      setNotificationReadIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      if (String(id).startsWith('pn_auto_notif_')) {
+        try {
+          const localKey = `nesstip_local_notif_read_${profile.id}`;
+          const prevLocal = JSON.parse(localStorage.getItem(localKey) || '[]');
+          localStorage.setItem(localKey, JSON.stringify([...new Set([...prevLocal, id])]));
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      await markNotificationsRead(profile.id, [id]);
+    },
+    [profile?.id]
+  );
+
   const handleMarkAllNotificationsRead = useCallback(async () => {
-    if (!profile?.id || !notifications.length) return;
-    const ids = notifications.map((n) => n.id);
+    if (!profile?.id || !mergedNotifications.length) return;
+    const ids = mergedNotifications.map((n) => n.id);
     setNotificationReadIds((prev) => Array.from(new Set([...prev, ...ids])));
-    await markNotificationsRead(profile.id, ids);
-  }, [profile?.id, notifications]);
+    try {
+      const localKey = `nesstip_local_notif_read_${profile.id}`;
+      const localIds = ids.filter((id) => String(id).startsWith('pn_auto_notif_'));
+      const prevLocal = JSON.parse(localStorage.getItem(localKey) || '[]');
+      localStorage.setItem(localKey, JSON.stringify([...new Set([...prevLocal, ...localIds])]));
+    } catch {
+      // ignore
+    }
+    const dbIds = ids.filter((id) => !String(id).startsWith('pn_auto_notif_'));
+    if (dbIds.length) await markNotificationsRead(profile.id, dbIds);
+  }, [profile?.id, mergedNotifications]);
 
   const activeAnnouncements = useMemo(
     () => announcements.filter((a) => a.active !== false),
@@ -1554,9 +1615,9 @@ export function App() {
         }}
         onOpenSupport={() => setSupportOpen(true)}
         onSignOut={() => setLogoutOpen(true)}
-        notifications={notifications}
-        notificationReadIds={notificationReadIds}
-        onMarkNotificationRead={handleMarkNotificationRead}
+        notifications={mergedNotifications}
+        notificationReadIds={effectiveNotificationReadIds}
+        onMarkNotificationRead={handleMarkNotificationReadSafe}
         onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
         openCount={openOrderCount}
         openPoCount={openPoCount}
@@ -2093,6 +2154,8 @@ export function App() {
           <ProfilePanel
             profile={profile}
             savedPlaces={savedPlaces}
+            orders={orders}
+            totalParticipants={Math.max(totalProfilesCount || 0, profiles.length || 0)}
             onSavedPlacesChange={setSavedPlaces}
             onUpdateProfile={handleUpdateProfile}
             onOpenQna={() => navigatePath('/qna')}
