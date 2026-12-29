@@ -215,21 +215,31 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
       setBody('');
       setImageFile(null);
       setImagePreview('');
-      const until = Date.now() + 30_000;
+      const until = Date.now() + 60_000;
       try {
         localStorage.setItem('nesstip_fess_cooldown_until', String(until));
       } catch {
         // ignore storage errors
       }
-      setCooldownSec(30);
+      setCooldownSec(60);
       onToast?.(
         created?.status === 'pending'
-          ? `Menfess terkirim! Menunggu moderasi admin sebelum tayang.${compressNote}`
-          : `Menfess anonim terkirim!${compressNote}`,
+          ? `Menfess terkirim dan sedang dicek otomatis sebelum tayang.${compressNote}`
+          : `Menfess anonim langsung tayang! Jeda 60 dtk sebelum kirim lagi.${compressNote}`,
         'success'
       );
     } catch (err) {
-      onToast?.(err?.message || 'Gagal mengirim menfess. Jalankan migrate_v7_menfess.sql dulu.', 'error');
+      const waitMatch = String(err?.message || '').match(/tunggu\s+(\d+)\s*detik/i);
+      if (waitMatch) {
+        const secs = Math.min(300, Math.max(1, Number(waitMatch[1]) || 60));
+        setCooldownSec(secs);
+        try {
+          localStorage.setItem('nesstip_fess_cooldown_until', String(Date.now() + secs * 1000));
+        } catch {
+          // ignore
+        }
+      }
+      onToast?.(err?.message || 'Gagal mengirim menfess.', 'error');
     } finally {
       setSending(false);
     }
@@ -389,7 +399,7 @@ export function MenfessPanel({ standalone = false, onBack, onToast }) {
         </div>
 
         <p className="text-[11px] leading-relaxed text-slate-500">
-          Identitas, email, dan akunmu <strong>tidak pernah disimpan</strong>. Hindari mencantumkan nama lengkap, nomor HP, atau alamat pribadi orang lain.
+          Identitas, email, dan akunmu <strong>tidak pernah ditampilkan</strong>. Menfess langsung tayang dengan jeda <strong>60 detik</strong> (maks 2 per 5 menit) agar feed bebas spam.
         </p>
       </form>
 

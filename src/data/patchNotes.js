@@ -7,6 +7,29 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_6_0',
+    version: 'v3.6.0',
+    notify: true,
+    title: 'Menfess Langsung Tayang, Papan Rank & Badge Publik',
+    summary: 'Menfess kini langsung tayang dengan jeda anti-spam, dan Rank kini tampil publik lengkap dengan Papan Peringkat kampus.',
+    items: [
+      {
+        type: 'new',
+        text: 'Papan Rank (Top Rank) kini hadir di menu Quest Hunter lengkap dengan Podium Top 3, posisi peringkatmu, dan jarak XP untuk menyalip Hunter di atasmu.'
+      },
+      {
+        type: 'new',
+        text: 'Rank kini tampil publik di kartu Driver Beranda dan halaman detail Driver, tidak hanya di profil pribadi.'
+      },
+      {
+        type: 'adjust',
+        text: 'Menfess Anonim kini langsung tayang tanpa harus menunggu persetujuan manual, dilengkapi jeda 60 detik (maks 2 kiriman/5 menit) agar feed tetap nyaman dan bebas spam.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T21:55:00+07:00'
+  },
+  {
     id: 'pn_v3_5_2',
     version: 'v3.5.2',
     title: 'Sistem Rank Baru (Warrior – Mythical Glory) & Tampilan Profil HP Lebih Rapi',

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bike, Check, Clock, Copy, Heart, ShoppingBag, Star, X } from 'lucide-react';
+import { getPublicDriverRank } from '../data/quests';
 import { fmtDateRelative, formatDisplayName } from '../data/unnes';
 import { fetchDriverPublicReviews } from '../lib/nesstipApi';
+import { RankEmblem } from './RankEmblem';
 import { VerificationBadges } from './VerificationBadges';
 
 export function DriverDetailModal({
@@ -79,6 +81,7 @@ export function DriverDetailModal({
   const ratingAvg = Number(ratingCount > 0 ? (driver.rating_count ? driver.rating_avg || computedAvg : computedAvg) : 5).toFixed(1);
   const isOnline = Boolean(driver.is_effectively_online ?? driver.is_online !== false);
   const fullName = formatDisplayName(driver.full_name);
+  const rankInfo = getPublicDriverRank(driver, orders);
 
   const handleCopyVehicle = async () => {
     if (!driver.vehicle_info) return;
@@ -158,6 +161,33 @@ export function DriverDetailModal({
 
         {/* Scrollable body */}
         <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
+          {/* Public Ranked Tier Card */}
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#f7ca14]/35 bg-[linear-gradient(125deg,#021523_0%,#0a3566_75%,#022235_100%)] px-3.5 py-3 text-white">
+            <div className="flex min-w-0 items-center gap-3">
+              <RankEmblem tierId={rankInfo.id} size="md" className="h-11 w-11" />
+              <div className="min-w-0">
+                <div className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#f7ca14]">
+                  Ranked Season 1
+                </div>
+                <div className="truncate text-sm font-extrabold">{rankInfo.displayName}</div>
+                <div className="num mt-0.5 text-[10px] font-semibold text-blue-100/80">
+                  {rankInfo.xp.toLocaleString('id-ID')} XP · {rankInfo.starLabel}
+                </div>
+              </div>
+            </div>
+            {rankInfo.next && (
+              <div className="w-20 shrink-0 text-right">
+                <div className="text-[9px] font-bold text-blue-200/80">Ke {rankInfo.next.label}</div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/15">
+                  <div
+                    className={`h-full rounded-full bg-gradient-to-r ${rankInfo.barCls}`}
+                    style={{ width: `${Math.max(8, rankInfo.rankProgress)}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* KPI Strip */}
           <div className="grid grid-cols-3 gap-2.5 text-center">
             <div className="rounded-2xl border border-amber-200/70 bg-[#fffdf2] p-3">

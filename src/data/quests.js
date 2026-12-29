@@ -641,3 +641,133 @@ export function getQuestSummary({ profile, orders = [], savedPlaces = [], claime
     totalQuests: all.length
   };
 }
+
+/**
+ * Compute a driver's public rank strictly from real public profile & order metrics.
+ * No fake XP — lets every user see a driver's rank badge in Lobby & Driver Detail.
+ */
+export function getPublicDriverRank(driver, extraOrders = []) {
+  if (!driver) return getQuestRank(0);
+  const uid = driver.id || '';
+  const allOrders = Array.isArray(extraOrders) ? extraOrders : [];
+  const drvLocalDone = uid
+    ? allOrders.filter((o) => o.driver_id === uid && o.status === 'completed').length
+    : 0;
+  const drvDone = Math.max(drvLocalDone, Number(driver.completed_count || 0));
+  const drvRating = Number(driver.rating_avg || 0);
+  const ratingBonus = drvDone >= 5 && drvRating >= 4.7 ? drvDone * 15 : 0;
+  const setupXp =
+    (String(driver.vehicle_info || '').trim().length >= 3 ? 35 : 0) +
+    (validateQrisPayload(driver.qris_payload || '').ok ? 65 : 0) +
+    (validateWaPhone(driver.phone || '').ok ? 30 : 0);
+
+  // Also include earned milestone quest XP equivalent so public badge aligns closely with personal rank
+  const milestoneXp =
+    (drvDone >= 1 ? 120 : 0) +
+    (drvDone >= 5 ? 260 : 0) +
+    (drvDone >= 15 ? 450 : 0) +
+    (drvDone >= 30 ? 700 : 0) +
+    (drvDone >= 50 ? 950 : 0) +
+    (drvDone >= 100 ? 1300 : 0) +
+    (drvDone >= 3 && drvRating >= 4.7 ? 180 : 0) +
+    (drvDone >= 10 && drvRating >= 4.85 ? 480 : 0);
+
+  const xp = drvDone * 55 + ratingBonus + setupXp + milestoneXp;
+  return getQuestRank(xp);
+}
+
+/**
+ * Build a live, privacy-safe Leaderboard strictly from real profiles & orders in memory.
+ * Exposes ONLY first/display name, role badge, completed count, and rank XP (zero WA/email).
+ */
+export function buildRankLeaderboard({ profiles = [], orders = [], currentUserId = '', limit = 15 }) {
+  const allProfiles = Array.isArray(profiles) ? profiles : [];
+  const allOrders = Array.isArray(orders) ? orders : [];
+
+  const custDoneMap = new Map();
+  const custRateMap = new Map();
+  const drvDoneMap = new Map();
+
+  for (const o of allOrders) {
+    if (o.status === 'completed') {
+      if (o.customer_id) custDoneMap.set(o.customer_id, (custDoneMap.get(o.customer_id) || 0) + 1);
+      if (o.driver_id) drvDoneMap.set(o.driver_id, (drvDoneMap.get(o.driver_id) || 0) + 1);
+    }
+    if (o.customer_id && Number(o.rating) >= 1) {
+      custRateMap.set(o.customer_id, (custRateMap.get(o.customer_id) || 0) + 1);
+    }
+  }
+
+  const rows = allProfiles
+    .filter((p) => p?.id && p.role !== 'admin')
+    .map((p) => {
+      const custDone = custDoneMap.get(p.id) || 0;
+      const custRated = custRateMap.get(p.id) || 0;
+      const drvDone = Math.max(drvDoneMap.get(p.id) || 0, Number(p.completed_count || 0));
+      const drvRating = Number(p.rating_avg || 0);
+      const isDriver = p.driver_status === 'approved' || p.role === 'driver' || drvDone > 0;
+      const activityXp =
+        custDone * 35 +
+        custRated * 10 +
+        drvDone * 55 +
+        (drvDone >= 5 && drvRating >= 4.7 ? drvDone * 15 : 0);
+      const milestoneXp =
+        (custDone >= 1 ? 100 : 0) +
+        (custDone >= 3 ? 180 : 0) +
+        (custDone >= 10 ? 380 : 0) +
+        (custDone >= 25 ? 650 : 0) +
+        (drvDone >= 1 ? 120 : 0) +
+        (drvDone >= 5 ? 260 : 0) +
+        (drvDone >= 15 ? 450 : 0) +
+        (drvDone >= 30 ? 700 : 0) +
+        (drvDone >= 50 ? 950 : 0) +
+        (drvDone >= 100 ? 1300 : 0) +
+        (drvDone >= 3 && drvRating >= 4.7 ? 180 : 0) +
+        (drvDone >= 10 && drvRating >= 4.85 ? 480 : 0);
+      const setupXp =
+        (validateWaPhone(p.phone || '').ok ? 30 : 0) +
+        (String(p.vehicle_info || '').trim().length >= 3 ? 35 : 0) +
+        (validateQrisPayload(p.qris_payload || '').ok ? 65 : 0);
+
+      const xp = activityXp + milestoneXp + setupXp;
+      const rankInfo = getQuestRank(xp);
+      const rawName = String(p.full_name || 'Mahasiswa').trim();
+      const shortName = rawName.split(/\s+/).slice(0, 2).join(' ');
+
+      return {
+        id: p.id,
+        name: shortName,
+        avatarUrl: p.avatar_url || '',
+        isDriver,
+        isOnline: Boolean(p.is_online),
+        completedTotal: drvDone + custDone,
+        ratingAvg: drvRating,
+        xp,
+        rankInfo,
+        isMe: p.id === currentUserId
+      };
+    })
+    .filter((r) => r.xp > 0 || r.isMe)
+    .sort((a, b) => {
+      if (b.xp !== a.xp) return b.xp - a.xp;
+      return b.completedTotal - a.completedTotal;
+    });
+
+  const ranked = rows.map((row, idx) => ({
+    ...row,
+    position: idx + 1
+  }));
+
+  const meIndex = ranked.findIndex((r) => r.isMe);
+  const myEntry = meIndex >= 0 ? ranked[meIndex] : null;
+  const aboveEntry = meIndex > 0 ? ranked[meIndex - 1] : null;
+  const xpToOvertake = aboveEntry && myEntry ? Math.max(1, aboveEntry.xp - myEntry.xp + 1) : 0;
+
+  return {
+    top: ranked.slice(0, limit),
+    totalRanked: ranked.length,
+    myEntry,
+    aboveEntry,
+    xpToOvertake
+  };
+}

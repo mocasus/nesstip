@@ -13,8 +13,10 @@ import {
   Sparkles,
   Star
 } from 'lucide-react';
+import { getPublicDriverRank } from '../data/quests';
 import { fmtDateRelative, formatDisplayName, ORDER_STATUS_META } from '../data/unnes';
 import { isRecentlyOnline } from '../lib/nesstipApi';
+import { RankEmblem } from './RankEmblem';
 import { VerificationBadges } from './VerificationBadges';
 import { AnnouncementPopupModal } from './AnnouncementPopupModal';
 
@@ -216,6 +218,7 @@ export function LobbyFeed({
                   const ratingVal = Number(d.rating_avg || 5).toFixed(1);
                   const ratingCnt = Number(d.rating_count || 0);
                   const doneCnt = Number(d.completed_count || 0);
+                  const rankInfo = getPublicDriverRank(d);
                   return (
                     <div
                       key={d.id}
@@ -262,7 +265,13 @@ export function LobbyFeed({
                           <p className="truncate text-[11px] text-slate-500">
                             {d.vehicle_info || (isOnline ? 'Siap antar area UNNES' : 'Sedang istirahat')}
                           </p>
-                          <VerificationBadges profile={d} compact />
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#0a3566]/15 bg-[#021a2d] px-1.5 py-0.5 text-[9.5px] font-extrabold text-[#f7ca14]">
+                              <RankEmblem tierId={rankInfo.id} size="sm" className="h-3.5 w-3.5" />
+                              <span>{rankInfo.displayName}</span>
+                            </span>
+                            <VerificationBadges profile={d} compact />
+                          </div>
                         </div>
                       </div>
 

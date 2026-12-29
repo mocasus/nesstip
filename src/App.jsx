@@ -2153,6 +2153,7 @@ export function App() {
         {activeTab === 'profile' && (
           <ProfilePanel
             profile={profile}
+            profiles={profiles}
             savedPlaces={savedPlaces}
             orders={orders}
             totalParticipants={Math.max(totalProfilesCount || 0, profiles.length || 0)}

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { isInIndonesiaBounds, parsePlaceNameFromUrl } from '../../api/resolve-maps.js';
-import { buildUserQuests, getQuestRank, getQuestSummary } from '../../src/data/quests.js';
+import {
+  buildRankLeaderboard,
+  buildUserQuests,
+  getPublicDriverRank,
+  getQuestRank,
+  getQuestSummary
+} from '../../src/data/quests.js';
 
 describe('Lucy iOS Google Maps fix (Indonesia bounds + ?q= address)', () => {
   it('rejects Vercel US datacenter staticmap fallback coords and accepts Semarang coords', () => {
@@ -60,5 +66,21 @@ describe('Mobile Legends-style Ranked Quest system', () => {
     expect(getQuestRank(10000).id).toBe('honor');
     expect(getQuestRank(13500).id).toBe('glory');
     expect(getQuestRank(13500).stars).toBeGreaterThanOrEqual(50);
+  });
+
+  it('computes public driver rank and privacy-safe leaderboard ordered by real XP', () => {
+    const profiles = [
+      { id: 'u1', full_name: 'Budi Santoso', phone: '081234567890', vehicle_info: 'Beat', completed_count: 15, rating_avg: 4.9, driver_status: 'approved' },
+      { id: 'u2', full_name: 'Siti Aminah', phone: '081299998888', completed_count: 2, rating_avg: 4.6, driver_status: 'approved' },
+      { id: 'adm', full_name: 'Admin', role: 'admin', completed_count: 99 }
+    ];
+    const lb = buildRankLeaderboard({ profiles, orders: [], currentUserId: 'u2' });
+    expect(lb.totalRanked).toBe(2);
+    expect(lb.top[0].id).toBe('u1');
+    expect(lb.top[0].name).toBe('Budi Santoso');
+    expect(lb.myEntry?.position).toBe(2);
+    expect(lb.aboveEntry?.id).toBe('u1');
+    expect(lb.xpToOvertake).toBeGreaterThan(0);
+    expect(getPublicDriverRank(profiles[0]).xp).toBeGreaterThan(getPublicDriverRank(profiles[1]).xp);
   });
 });

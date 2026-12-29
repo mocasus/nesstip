@@ -45,6 +45,7 @@ import { VerificationBadges } from './VerificationBadges';
 
 export function ProfilePanel({
   profile,
+  profiles = [],
   savedPlaces = [],
   orders = [],
   totalParticipants = 0,
@@ -1193,6 +1194,7 @@ export function ProfilePanel({
       <QuestModal
         open={questOpen}
         profile={profile}
+        profiles={profiles}
         orders={orders}
         savedPlaces={savedPlaces}
         totalParticipants={totalParticipants}

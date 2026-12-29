@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   QUEST_RANKS,
+  buildRankLeaderboard,
   getQuestRank,
   getQuestSummary,
   loadClaimedQuestIds,
@@ -48,6 +49,7 @@ const FILTERS = [
 export function QuestModal({
   open,
   profile,
+  profiles = [],
   orders = [],
   savedPlaces = [],
   totalParticipants = 0,
@@ -94,6 +96,11 @@ export function QuestModal({
   const summary = useMemo(
     () => getQuestSummary({ profile, orders, savedPlaces, claimedIds }),
     [profile, orders, savedPlaces, claimedIds]
+  );
+
+  const leaderboard = useMemo(
+    () => buildRankLeaderboard({ profiles, orders, currentUserId: uid, limit: 15 }),
+    [profiles, orders, uid]
   );
 
   if (!open || typeof document === 'undefined') return null;
@@ -294,47 +301,63 @@ export function QuestModal({
             </div>
 
             {showLadder && (
-              <div className="anim-fade mt-2 grid grid-cols-3 gap-1.5 rounded-xl border border-white/10 bg-black/30 p-2">
-                {QUEST_RANKS.map((r) => {
-                  const unlocked = rankInfo.xp >= r.minXp;
-                  const isCurrent = rankInfo.id === r.id;
-                  return (
-                    <div
-                      key={r.id}
-                      className={`flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 transition-colors ${
-                        isCurrent
-                          ? 'border border-[#f7ca14] bg-[#f7ca14]/15 text-white'
-                          : unlocked
-                            ? 'bg-white/10 text-blue-100'
-                            : 'opacity-45 text-blue-200'
-                      }`}
-                    >
-                      <RankEmblem tierId={r.id} size="sm" className="h-6 w-6" />
-                      <div className="min-w-0 leading-tight">
-                        <div className="truncate text-[10px] font-extrabold">{r.label}</div>
-                        <div className="num text-[8.5px] font-semibold opacity-80">
-                          {r.minXp.toLocaleString('id-ID')} XP
+              <div className="anim-fade mt-2 space-y-2 rounded-xl border border-white/10 bg-black/30 p-2">
+                <div className="grid grid-cols-3 gap-1.5">
+                  {QUEST_RANKS.map((r) => {
+                    const unlocked = rankInfo.xp >= r.minXp;
+                    const isCurrent = rankInfo.id === r.id;
+                    return (
+                      <div
+                        key={r.id}
+                        className={`flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 transition-colors ${
+                          isCurrent
+                            ? 'border border-[#f7ca14] bg-[#f7ca14]/15 text-white'
+                            : unlocked
+                              ? 'bg-white/10 text-blue-100'
+                              : 'opacity-45 text-blue-200'
+                        }`}
+                      >
+                        <RankEmblem tierId={r.id} size="sm" className="h-6 w-6" />
+                        <div className="min-w-0 leading-tight">
+                          <div className="truncate text-[10px] font-extrabold">{r.label}</div>
+                          <div className="num text-[8.5px] font-semibold opacity-80">
+                            {r.minXp.toLocaleString('id-ID')} XP
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 border-t border-white/10 pt-2 text-[9px] text-blue-100/85">
+                  <div className="rounded-lg bg-white/5 px-2 py-1 text-center">
+                    <div className="font-extrabold text-[#f5cfa0]">Warrior–Master</div>
+                    <div>Badge di profil</div>
+                  </div>
+                  <div className="rounded-lg bg-white/5 px-2 py-1 text-center">
+                    <div className="font-extrabold text-emerald-300">GM–Epic</div>
+                    <div>Tampil di kartu Driver</div>
+                  </div>
+                  <div className="rounded-lg bg-white/5 px-2 py-1 text-center">
+                    <div className="font-extrabold text-[#fde047]">Legend–Glory</div>
+                    <div>Sorotan Papan Rank</div>
+                  </div>
+                </div>
               </div>
             )}
           </div>
 
-          {/* Role Switcher */}
-          <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-2xl bg-black/25 p-1">
+          {/* 3-Mode Switcher: Customer | Driver | Papan Rank */}
+          <div className="mt-3 grid grid-cols-3 gap-1 rounded-2xl bg-black/25 p-1">
             <button
               type="button"
               onClick={() => setTab('customer')}
-              className={`anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold transition-colors ${
+              className={`anim-press inline-flex h-9 items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors sm:text-xs ${
                 tab === 'customer'
                   ? 'bg-[#f7ca14] text-[#022638] shadow-sm'
                   : 'text-blue-100 hover:bg-white/10'
               }`}
             >
-              <ShoppingBag className="h-3.5 w-3.5" />
+              <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
               <span>Customer</span>
               {custClaimable.length > 0 && (
                 <span className="num rounded-full bg-rose-600 px-1.5 py-0.5 text-[9px] font-extrabold leading-none text-white">
@@ -345,13 +368,13 @@ export function QuestModal({
             <button
               type="button"
               onClick={() => setTab('driver')}
-              className={`anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold transition-colors ${
+              className={`anim-press inline-flex h-9 items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors sm:text-xs ${
                 tab === 'driver'
                   ? 'bg-[#f7ca14] text-[#022638] shadow-sm'
                   : 'text-blue-100 hover:bg-white/10'
               }`}
             >
-              <Bike className="h-3.5 w-3.5" />
+              <Bike className="h-3.5 w-3.5 shrink-0" />
               <span>Driver</span>
               {drvClaimable.length > 0 && (
                 <span className="num rounded-full bg-rose-600 px-1.5 py-0.5 text-[9px] font-extrabold leading-none text-white">
@@ -359,51 +382,193 @@ export function QuestModal({
                 </span>
               )}
             </button>
-          </div>
-        </div>
-
-        {/* Sub-toolbar: Filter Chips + Claim All */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-4 py-2">
-          <div className="flex items-center gap-1.5">
-            {FILTERS.map((f) => {
-              const active = filter === f.id;
-              const count = f.id === 'ready' ? tabClaimable.length : null;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setFilter(f.id)}
-                  className={`anim-press inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold transition-colors ${
-                    active
-                      ? 'bg-[#0a3566] text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
-                  }`}
-                >
-                  <span>{f.label}</span>
-                  {count !== null && count > 0 && (
-                    <span className={`num rounded-full px-1 text-[9.5px] font-extrabold ${active ? 'bg-[#f7ca14] text-[#022638]' : 'bg-rose-600 text-white'}`}>
-                      {count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {allClaimable.length > 0 && (
             <button
               type="button"
-              onClick={handleClaimAll}
-              className="anim-press inline-flex h-7 items-center gap-1 rounded-full bg-[#f7ca14] px-3 text-[11px] font-extrabold text-[#022638] shadow-xs hover:bg-[#f8ce31]"
+              onClick={() => setTab('leaderboard')}
+              className={`anim-press inline-flex h-9 items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors sm:text-xs ${
+                tab === 'leaderboard'
+                  ? 'bg-[#f7ca14] text-[#022638] shadow-sm'
+                  : 'text-blue-100 hover:bg-white/10'
+              }`}
             >
-              <Gift className="h-3 w-3" />
-              <span className="num">Klaim semua (+{allClaimableXp} XP)</span>
+              <Trophy className="h-3.5 w-3.5 shrink-0" />
+              <span>Top Rank</span>
             </button>
-          )}
+          </div>
         </div>
 
-        {/* Scrollable Quests Body */}
+        {/* Sub-toolbar: Filter Chips + Claim All (hidden on leaderboard) */}
+        {tab !== 'leaderboard' && (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-4 py-2">
+            <div className="flex items-center gap-1.5">
+              {FILTERS.map((f) => {
+                const active = filter === f.id;
+                const count = f.id === 'ready' ? tabClaimable.length : null;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setFilter(f.id)}
+                    className={`anim-press inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold transition-colors ${
+                      active
+                        ? 'bg-[#0a3566] text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                    }`}
+                  >
+                    <span>{f.label}</span>
+                    {count !== null && count > 0 && (
+                      <span className={`num rounded-full px-1 text-[9.5px] font-extrabold ${active ? 'bg-[#f7ca14] text-[#022638]' : 'bg-rose-600 text-white'}`}>
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {allClaimable.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClaimAll}
+                className="anim-press inline-flex h-7 items-center gap-1 rounded-full bg-[#f7ca14] px-3 text-[11px] font-extrabold text-[#022638] shadow-xs hover:bg-[#f8ce31]"
+              >
+                <Gift className="h-3 w-3" />
+                <span className="num">Klaim semua (+{allClaimableXp} XP)</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Scrollable Body */}
         <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-3.5 sm:p-4">
+          {tab === 'leaderboard' ? (
+            <div className="space-y-3">
+              {/* Personal standing motivator */}
+              {leaderboard.myEntry && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#f7ca14]/70 bg-[linear-gradient(120deg,#021523_0%,#0a3566_100%)] px-4 py-3 text-white">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="num flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f7ca14] text-sm font-black text-[#022638]">
+                      #{leaderboard.myEntry.position}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-extrabold text-[#f7ca14]">
+                        Peringkatmu dari {leaderboard.totalRanked} Hunter
+                      </div>
+                      <div className="truncate text-[11px] text-blue-100/90">
+                        {leaderboard.aboveEntry
+                          ? `Kurang ${leaderboard.xpToOvertake.toLocaleString('id-ID')} XP salip ${leaderboard.aboveEntry.name}`
+                          : 'Kamu sedang memimpin puncak klasemen!'}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="num rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-extrabold text-[#fde047]">
+                    {leaderboard.myEntry.xp.toLocaleString('id-ID')} XP
+                  </span>
+                </div>
+              )}
+
+              {/* Top 3 Podium */}
+              {leaderboard.top.length >= 1 && (
+                <div className="grid grid-cols-3 items-end gap-2 pt-2">
+                  {[leaderboard.top[1], leaderboard.top[0], leaderboard.top[2]].map((entry, slot) => {
+                    if (!entry) return <div key={`empty-${slot}`} />;
+                    const isFirst = slot === 1;
+                    const podiumCls = isFirst
+                      ? 'border-[#f7ca14] bg-[#fffdf0] pb-4 pt-3 shadow-sm'
+                      : slot === 0
+                        ? 'border-slate-300 bg-white pb-3 pt-2.5'
+                        : 'border-amber-300/70 bg-[#fffaf4] pb-2.5 pt-2';
+                    const medalCls = isFirst
+                      ? 'bg-[#f7ca14] text-[#022638]'
+                      : slot === 0
+                        ? 'bg-slate-200 text-slate-700'
+                        : 'bg-[#d9935c] text-white';
+                    return (
+                      <div
+                        key={entry.id}
+                        className={`flex flex-col items-center rounded-2xl border px-2 text-center ${podiumCls} ${entry.isMe ? 'ring-2 ring-[#0a3566]/30' : ''}`}
+                      >
+                        <span className={`num mb-1.5 rounded-full px-2 py-0.5 text-[9.5px] font-black ${medalCls}`}>
+                          #{entry.position}
+                        </span>
+                        <RankEmblem tierId={entry.rankInfo.id} size={isFirst ? 'md' : 'sm'} />
+                        <div className="mt-1.5 w-full truncate text-[11px] font-extrabold text-[#022638]">
+                          {entry.name}
+                          {entry.isMe ? ' (Kamu)' : ''}
+                        </div>
+                        <div className="text-[9.5px] font-bold text-slate-500">
+                          {entry.rankInfo.label}
+                        </div>
+                        <div className="num mt-0.5 text-[10px] font-extrabold text-[#0a3566]">
+                          {entry.xp.toLocaleString('id-ID')} XP
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Rest of Leaderboard (#4+) */}
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                {leaderboard.top.length <= 3 ? (
+                  <p className="p-4 text-center text-[11px] text-slate-500">
+                    Selesaikan order untuk masuk &amp; naik di papan peringkat kampus!
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {leaderboard.top.slice(3).map((entry) => (
+                      <div
+                        key={entry.id}
+                        className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 ${
+                          entry.isMe ? 'bg-[#eef4fb]' : ''
+                        }`}
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                          <span className="num w-6 shrink-0 text-center text-xs font-extrabold text-slate-400">
+                            {entry.position}
+                          </span>
+                          <RankEmblem tierId={entry.rankInfo.id} size="sm" className="h-7 w-7" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate text-xs font-extrabold text-[#022638]">
+                                {entry.name}
+                              </span>
+                              {entry.isMe && (
+                                <span className="rounded bg-[#0a3566] px-1 py-px text-[8.5px] font-extrabold text-[#f7ca14]">
+                                  Kamu
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] font-semibold text-slate-500">
+                              {entry.rankInfo.displayName} · <span className="num">{entry.completedTotal} order</span>
+                            </div>
+                          </div>
+                        </div>
+                        <span className="num shrink-0 text-xs font-extrabold text-[#0a3566]">
+                          {entry.xp.toLocaleString('id-ID')} XP
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <p className="text-center text-[10px] leading-relaxed text-slate-400">
+                Peringkat dihitung transparan dari aktivitas order selesai &amp; kesiapan akun (tanpa menampilkan nomor WA atau email).
+              </p>
+            </div>
+          ) : (
+          <>
+          {/* Next Rank Quick Motivator */}
+          {rankInfo.next && (
+            <div className="flex items-center gap-2 rounded-xl border border-[#0a3566]/15 bg-[#eef4fb] px-3 py-2 text-[10.5px] font-semibold text-[#0a3566]">
+              <Trophy className="h-3.5 w-3.5 shrink-0 text-[#c99700]" />
+              <span>
+                Tinggal sekitar <strong>{Math.ceil(rankInfo.xpToNextRank / 55)} order driver</strong> atau <strong>{Math.ceil(rankInfo.xpToNextRank / 35)} order customer</strong> lagi menuju <strong>{rankInfo.next.label}</strong>!
+              </span>
+            </div>
+          )}
+
           {rankUpBanner && (
             <div className="anim-dialog flex items-center gap-3 rounded-2xl border border-[#f7ca14] bg-[#021e31] px-4 py-3 text-white shadow-md">
               <RankEmblem tierId={rankUpBanner.id} size="md" />
@@ -567,6 +732,8 @@ export function QuestModal({
                 </article>
               );
             })
+          )}
+          </>
           )}
         </div>
 
