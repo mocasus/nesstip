@@ -10,6 +10,7 @@ import {
   Gift,
   ShoppingBag,
   Sparkles,
+  Star,
   Swords,
   Trophy,
   Users,
@@ -24,14 +25,18 @@ import {
   saveClaimedQuestIds,
   saveQuestJoined
 } from '../data/quests';
+import { RankEmblem } from './RankEmblem';
 
 const TIER_CLS = {
-  E: 'border-slate-200 bg-slate-100 text-slate-600',
-  D: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  C: 'border-sky-200 bg-sky-50 text-sky-700',
-  B: 'border-indigo-200 bg-indigo-50 text-indigo-700',
-  A: 'border-amber-200 bg-amber-100 text-amber-800',
-  S: 'border-[#e0b400] bg-[#f7ca14] text-[#022638]'
+  warrior: 'border-[#d9935c]/60 bg-[#fdf3ea] text-[#92542b]',
+  elite: 'border-slate-300 bg-slate-100 text-slate-700',
+  master: 'border-amber-300 bg-amber-50 text-amber-800',
+  grandmaster: 'border-sky-300 bg-sky-50 text-sky-800',
+  epic: 'border-emerald-300 bg-emerald-50 text-emerald-800',
+  legend: 'border-orange-300 bg-orange-50 text-orange-800',
+  mythic: 'border-purple-300 bg-purple-50 text-purple-800',
+  honor: 'border-blue-300 bg-blue-50 text-blue-800',
+  glory: 'border-[#e0b400] bg-[#fff9d6] text-[#881337]'
 };
 
 const FILTERS = [
@@ -111,7 +116,6 @@ export function QuestModal({
       return true;
     })
     .sort((a, b) => {
-      // Ready-to-claim first, then in-progress, then already claimed
       const score = (q) => {
         if (claimedSet.has(q.id)) return 2;
         if (q.progress >= q.target) return 0;
@@ -121,10 +125,10 @@ export function QuestModal({
     });
 
   const showRankCelebration = (prevRank, nextRank) => {
-    if (nextRank.rank === prevRank.rank) return;
+    if (nextRank.displayName === prevRank.displayName) return;
     setRankUpBanner(nextRank);
     if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
-    bannerTimerRef.current = setTimeout(() => setRankUpBanner(null), 4200);
+    bannerTimerRef.current = setTimeout(() => setRankUpBanner(null), 4500);
   };
 
   const commitClaim = (questsToClaim, toastText) => {
@@ -151,7 +155,7 @@ export function QuestModal({
   const handleJoin = () => {
     saveQuestJoined(uid);
     setJoined(true);
-    onToast?.('Sistem Quest aktif! Selesaikan misi untuk naik Rank.', 'success');
+    onToast?.('Musim Ranked aktif! Selesaikan misi & order untuk push rank.', 'success');
   };
 
   const handleClaim = (quest) => {
@@ -161,10 +165,7 @@ export function QuestModal({
 
   const handleClaimAll = () => {
     if (!allClaimable.length) return;
-    commitClaim(
-      allClaimable,
-      `+${allClaimableXp} XP diklaim dari ${allClaimable.length} misi!`
-    );
+    commitClaim(allClaimable, `+${allClaimableXp} XP diklaim dari ${allClaimable.length} misi!`);
   };
 
   const handleQuickAction = (actionType) => {
@@ -180,40 +181,57 @@ export function QuestModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
-      className="anim-fade fixed inset-0 z-[155] flex items-end justify-center bg-[#021523]/72 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="anim-fade fixed inset-0 z-[155] flex items-end justify-center bg-[#021523]/75 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
     >
       <div
         role="dialog"
-        aria-label="Sistem Quest Hunter"
-        className="anim-dialog flex h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-[#f7ca14]/20 bg-[#f5f7fa] shadow-2xl sm:h-[85dvh] sm:rounded-3xl"
+        aria-label="Sistem Quest & Rank Nesstip"
+        className="anim-dialog flex h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-[#f7ca14]/25 bg-[#f5f7fa] shadow-2xl sm:h-[86dvh] sm:rounded-3xl"
       >
-        {/* System Window Header (Solo Leveling inspired, Nesstip palette) */}
-        <div className="relative shrink-0 overflow-hidden bg-[linear-gradient(160deg,#021523_0%,#082d57_62%,#021e31_100%)] px-5 pb-3.5 pt-2.5 text-white sm:pt-4">
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[linear-gradient(90deg,transparent_0%,#f7ca14_40%,#38bdf8_75%,transparent_100%)]" aria-hidden="true" />
+        {/* Ranked Header (Mobile Legends inspired) */}
+        <div className="relative shrink-0 overflow-hidden bg-[linear-gradient(160deg,#021523_0%,#082a52_58%,#021b2d_100%)] px-4 pb-3.5 pt-2.5 text-white sm:px-5 sm:pt-4">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-[linear-gradient(90deg,transparent_0%,#f7ca14_45%,#38bdf8_80%,transparent_100%)]" aria-hidden="true" />
           <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-white/25 sm:hidden" aria-hidden="true" />
 
-          {/* Top Identity Row */}
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start justify-between gap-2.5">
             <div className="flex min-w-0 items-center gap-3">
               <div className="relative shrink-0">
-                <div className={`flex h-12 w-12 items-center justify-center rounded-2xl border-2 text-lg font-black shadow-md ${rankInfo.badgeCls} ${rankInfo.ringCls}`}>
-                  {rankInfo.rank}
-                </div>
-                <span className="num absolute -bottom-1 -right-1 rounded-md border border-[#021523] bg-[#f7ca14] px-1 py-px text-[9px] font-black leading-none text-[#022638]">
+                <RankEmblem tierId={rankInfo.id} size="md" />
+                <span className="num absolute -bottom-0.5 -right-0.5 rounded-md border border-[#021523] bg-[#f7ca14] px-1 py-px text-[9px] font-black leading-none text-[#022638]">
                   L{rankInfo.level}
                 </span>
               </div>
               <div className="min-w-0">
-                <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#f7ca14]">
-                  <Swords className="h-3 w-3" />
-                  <span>System · Hunter Quest</span>
+                <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#f7ca14]">
+                  <Swords className="h-3 w-3 shrink-0" />
+                  <span>Season 1 · Ranked</span>
                 </div>
-                <h2 className="truncate text-base font-extrabold leading-tight tracking-tight">
-                  {rankInfo.title}
+                <h2 className="truncate text-base font-extrabold leading-tight tracking-tight sm:text-lg">
+                  {rankInfo.displayName}
                 </h2>
-                <p className="mt-0.5 text-[10.5px] font-semibold text-sky-200/80">
-                  Misi Customer &amp; Driver dihitung otomatis dari akunmu
-                </p>
+                {/* ML-style Stars indicator */}
+                {Array.isArray(rankInfo.divisions) ? (
+                  <div className="mt-1 flex items-center gap-0.5" aria-label={`${rankInfo.stars} dari ${rankInfo.maxStars} bintang`}>
+                    {Array.from({ length: rankInfo.maxStars }).map((_, idx) => (
+                      <Star
+                        key={idx}
+                        className={`h-3 w-3 ${
+                          idx < rankInfo.stars
+                            ? 'fill-[#f7ca14] text-[#f7ca14]'
+                            : 'fill-white/10 text-white/25'
+                        }`}
+                      />
+                    ))}
+                    <span className="num ml-1 text-[10px] font-bold text-blue-100/80">
+                      ({rankInfo.stars}/{rankInfo.maxStars})
+                    </span>
+                  </div>
+                ) : (
+                  <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#f7ca14]/20 px-2 py-0.5 text-[10px] font-extrabold text-[#fde047]">
+                    <Star className="h-3 w-3 fill-[#f7ca14] text-[#f7ca14]" />
+                    <span className="num">{rankInfo.stars} Bintang Mythic</span>
+                  </div>
+                )}
               </div>
             </div>
             <button
@@ -227,18 +245,18 @@ export function QuestModal({
           </div>
 
           {/* 3-Cell Mini Stat Strip */}
-          <div className="mt-3.5 grid grid-cols-3 gap-2">
-            <div className="rounded-xl border border-white/10 bg-white/[0.06] px-2.5 py-2 text-center">
-              <div className="num text-xs font-extrabold text-[#f7ca14]">{rankInfo.xp} XP</div>
+          <div className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2">
+            <div className="rounded-xl border border-white/10 bg-white/[0.06] px-2 py-1.5 text-center">
+              <div className="num text-xs font-extrabold text-[#f7ca14]">{rankInfo.xp.toLocaleString('id-ID')}</div>
               <div className="text-[9.5px] font-semibold text-blue-100/70">Total XP</div>
             </div>
-            <div className="rounded-xl border border-white/10 bg-white/[0.06] px-2.5 py-2 text-center">
+            <div className="rounded-xl border border-white/10 bg-white/[0.06] px-2 py-1.5 text-center">
               <div className="num text-xs font-extrabold text-white">
                 {summary.completedCount}/{summary.totalQuests}
               </div>
               <div className="text-[9.5px] font-semibold text-blue-100/70">Misi Tercapai</div>
             </div>
-            <div className="rounded-xl border border-white/10 bg-white/[0.06] px-2.5 py-2 text-center">
+            <div className="rounded-xl border border-white/10 bg-white/[0.06] px-2 py-1.5 text-center">
               <div className="num inline-flex items-center justify-center gap-1 text-xs font-extrabold text-sky-300">
                 <Users className="h-3 w-3" />
                 {participantsLabel}
@@ -247,48 +265,57 @@ export function QuestModal({
             </div>
           </div>
 
-          {/* XP Progress Bar + Collapsible Rank Ladder Trigger */}
+          {/* XP Progress + Collapsible 9-Tier Rank Ladder */}
           <div className="mt-3 space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold">
-              <span className="text-blue-100/85">
+              <span className="truncate text-blue-100/85">
                 {rankInfo.next
-                  ? `${rankInfo.xpToNextRank} XP ke Rank ${rankInfo.next.rank}`
-                  : 'Rank Maksimum Tercapai'}
+                  ? `${rankInfo.xpToNextRank.toLocaleString('id-ID')} XP ke ${rankInfo.next.label}`
+                  : 'Puncak Mythical Glory!'}
               </span>
               <button
                 type="button"
                 onClick={() => setShowLadder((v) => !v)}
-                className="inline-flex items-center gap-0.5 rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-[#f7ca14] hover:bg-white/15"
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-bold text-[#f7ca14] hover:bg-white/15"
               >
-                <span>Jenjang Rank</span>
+                <span>Semua Rank</span>
                 <ChevronDown className={`h-3 w-3 transition-transform duration-200 ${showLadder ? 'rotate-180' : ''}`} />
               </button>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-white/15">
               <div
-                className="h-full rounded-full bg-[linear-gradient(90deg,#f7ca14_0%,#fde047_65%,#38bdf8_100%)] transition-[width] duration-500 ease-out"
+                className={`h-full rounded-full bg-gradient-to-r transition-[width] duration-500 ease-out ${rankInfo.barCls}`}
                 style={{ width: `${Math.max(4, rankInfo.rankProgress)}%` }}
               />
             </div>
+            <div className="flex items-center justify-between text-[9.5px] font-semibold text-blue-200/70">
+              <span className="num">XP order selesai: +{summary.activityXp.toLocaleString('id-ID')}</span>
+              <span className="num">Klaim misi: +{summary.claimedQuestXp.toLocaleString('id-ID')}</span>
+            </div>
 
             {showLadder && (
-              <div className="anim-fade mt-2 grid grid-cols-6 gap-1 rounded-xl border border-white/10 bg-black/25 p-1.5">
+              <div className="anim-fade mt-2 grid grid-cols-3 gap-1.5 rounded-xl border border-white/10 bg-black/30 p-2">
                 {QUEST_RANKS.map((r) => {
                   const unlocked = rankInfo.xp >= r.minXp;
-                  const isCurrent = rankInfo.rank === r.rank;
+                  const isCurrent = rankInfo.id === r.id;
                   return (
                     <div
-                      key={r.rank}
-                      className={`rounded-lg px-1 py-1.5 text-center transition-colors ${
+                      key={r.id}
+                      className={`flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 transition-colors ${
                         isCurrent
-                          ? 'border border-[#f7ca14] bg-[#f7ca14]/20 text-white'
+                          ? 'border border-[#f7ca14] bg-[#f7ca14]/15 text-white'
                           : unlocked
                             ? 'bg-white/10 text-blue-100'
                             : 'opacity-45 text-blue-200'
                       }`}
                     >
-                      <div className="text-[11px] font-black">{r.rank}</div>
-                      <div className="num text-[8.5px] font-bold opacity-85">{r.minXp}</div>
+                      <RankEmblem tierId={r.id} size="sm" className="h-6 w-6" />
+                      <div className="min-w-0 leading-tight">
+                        <div className="truncate text-[10px] font-extrabold">{r.label}</div>
+                        <div className="num text-[8.5px] font-semibold opacity-80">
+                          {r.minXp.toLocaleString('id-ID')} XP
+                        </div>
+                      </div>
                     </div>
                   );
                 })}
@@ -297,7 +324,7 @@ export function QuestModal({
           </div>
 
           {/* Role Switcher */}
-          <div className="mt-3.5 grid grid-cols-2 gap-1.5 rounded-2xl bg-black/25 p-1">
+          <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-2xl bg-black/25 p-1">
             <button
               type="button"
               onClick={() => setTab('customer')}
@@ -336,7 +363,7 @@ export function QuestModal({
         </div>
 
         {/* Sub-toolbar: Filter Chips + Claim All */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-4 py-2.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-4 py-2">
           <div className="flex items-center gap-1.5">
             {FILTERS.map((f) => {
               const active = filter === f.id;
@@ -376,33 +403,39 @@ export function QuestModal({
         </div>
 
         {/* Scrollable Quests Body */}
-        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-4">
+        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-3.5 sm:p-4">
           {rankUpBanner && (
             <div className="anim-dialog flex items-center gap-3 rounded-2xl border border-[#f7ca14] bg-[#021e31] px-4 py-3 text-white shadow-md">
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 text-base font-black ${rankUpBanner.badgeCls} ${rankUpBanner.ringCls}`}>
-                {rankUpBanner.rank}
-              </span>
+              <RankEmblem tierId={rankUpBanner.id} size="md" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#f7ca14]">
                   <Trophy className="h-3 w-3" />
                   Naik Rank!
                 </div>
                 <p className="text-xs font-extrabold">
-                  Selamat, sekarang Rank {rankUpBanner.rank} · {rankUpBanner.title}
+                  Sekarang kamu {rankUpBanner.displayName}!
                 </p>
               </div>
             </div>
           )}
+
+          {/* Real Match XP Info Bar */}
+          <div className="flex items-center gap-2 rounded-xl border border-[#0a3566]/10 bg-white px-3 py-2 text-[10.5px] text-slate-600">
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#d4a400]" />
+            <span>
+              Push rank dari <strong>order asli</strong>: Customer <strong className="text-[#0a3566]">+35 XP/order</strong> (+10 rating) · Driver <strong className="text-[#0a3566]">+55 XP/order</strong> (+15 bonus rating ≥4.7).
+            </span>
+          </div>
 
           {!joined && (
             <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#f7ca14]/70 bg-[#fffdf2] p-3.5">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#022638]">
                   <Flame className="h-4 w-4 text-amber-500" />
-                  Gabung Musim Perdana
+                  Gabung Season 1 Ranked
                 </div>
                 <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
-                  Aktifkan status Hunter kamu untuk mulai mengklaim XP dari aktivitas asli.
+                  Mulai dari Warrior III dan push rank sampai Mythical Glory.
                 </p>
               </div>
               <button
@@ -410,7 +443,7 @@ export function QuestModal({
                 onClick={handleJoin}
                 className="anim-press h-9 shrink-0 rounded-xl bg-[#0a3566] px-3.5 text-xs font-extrabold text-[#f7ca14] hover:bg-[#022638]"
               >
-                Aktifkan Quest
+                Aktifkan
               </button>
             </div>
           )}
@@ -453,11 +486,11 @@ export function QuestModal({
                         : 'border-slate-200/90 bg-white'
                   } ${isJustClaimed ? 'scale-[1.01]' : ''}`}
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start justify-between gap-2.5">
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className={`rounded-md border px-1.5 py-0.5 text-[9.5px] font-black leading-none ${TIER_CLS[q.tier] || TIER_CLS.E}`}>
-                          {q.tier}
+                        <span className={`rounded-md border px-1.5 py-0.5 text-[9.5px] font-extrabold leading-none ${TIER_CLS[q.tier] || TIER_CLS.warrior}`}>
+                          {q.tierLabel || q.tier}
                         </span>
                         <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
                           {q.kind}
@@ -542,7 +575,7 @@ export function QuestModal({
           <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold">
             <Crown className="h-3.5 w-3.5 shrink-0 text-[#d4a400]" />
             <span className="truncate">
-              <span className="num font-bold text-[#022638]">{summary.claimedCount}</span> misi diklaim · Musim Beta (tersimpan lokal)
+              <span className="num font-bold text-[#022638]">{summary.claimedCount}</span> diklaim · Klaim tersimpan di perangkat
             </span>
           </span>
           <button

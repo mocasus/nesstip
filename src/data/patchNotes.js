@@ -7,6 +7,28 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_5_2',
+    version: 'v3.5.2',
+    title: 'Sistem Rank Baru (Warrior – Mythical Glory) & Tampilan Profil HP Lebih Rapi',
+    summary: 'Progresi Quest kini dibuat lebih menantang dengan jenjang rank bertingkat dan bintang, serta tata letak profil yang lebih nyaman di layar ponsel.',
+    items: [
+      {
+        type: 'adjust',
+        text: 'Sistem Rank Quest diperbarui menjadi 9 jenjang kompetitif: Warrior, Elite, Master, Grandmaster, Epic, Legend, Mythic, Mythical Honor, hingga Mythical Glory lengkap dengan divisi, bintang, dan emblem baru.'
+      },
+      {
+        type: 'new',
+        text: 'XP kini juga bertambah otomatis dari setiap pesanan selesai (+35 XP customer, +55 XP driver, bonus rating) serta misi jangka panjang baru hingga 50–100 order.'
+      },
+      {
+        type: 'adjust',
+        text: 'Merapikan tampilan Profil di layar HP agar tombol avatar, strip Rank, tab navigasi, chip kesiapan driver, dan tombol QRIS selalu sejajar dan nyaman disentuh.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T21:38:00+07:00'
+  },
+  {
     id: 'pn_v3_5_1',
     version: 'v3.5.1',
     title: 'Halaman Profil & Quest Hunter Lebih Rapi',

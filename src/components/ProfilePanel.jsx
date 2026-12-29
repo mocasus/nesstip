@@ -19,7 +19,6 @@ import {
   ScrollText,
   Settings,
   ShieldAlert,
-  Swords,
   Upload,
   User,
   Users
@@ -39,6 +38,7 @@ import { CsSupportButton } from './CsSupportButton';
 import { PushToggleButton } from './PushToggleButton';
 import { QrisGuideDialog } from './QrisGuideDialog';
 import { QuestModal } from './QuestModal';
+import { RankEmblem } from './RankEmblem';
 import { SavedPlacesCard } from './SavedPlacesCard';
 import { SlidingSegmented } from './SlidingSegmented';
 import { VerificationBadges } from './VerificationBadges';
@@ -370,7 +370,7 @@ export function ProfilePanel({
   const driverSteps = [
     { id: 'wa', label: 'WhatsApp', ok: waValid },
     { id: 'vehicle', label: 'Kendaraan', ok: Boolean(vehicle.trim()) },
-    { id: 'qris', label: 'QRIS Dinamis', ok: validDynamic }
+    { id: 'qris', label: 'QRIS', ok: validDynamic }
   ];
   const driverReadyCount = driverSteps.filter((s) => s.ok).length;
   const firstMissingStep = driverSteps.find((s) => !s.ok) || null;
@@ -419,7 +419,7 @@ export function ProfilePanel({
       value: 'akun',
       label: 'Akun',
       icon: User,
-      extra: !waValid ? <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-label="Perlu dilengkapi" /> : null
+      extra: !waValid ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" aria-label="Perlu dilengkapi" /> : null
     },
     {
       value: 'driver',
@@ -427,11 +427,9 @@ export function ProfilePanel({
       icon: Bike,
       extra:
         !isDriverApproved && !allDriverReady ? (
-          <span className="num rounded-full bg-amber-100 px-1.5 py-px text-[9px] font-extrabold text-[#755800]">
-            {driverReadyCount}/3
-          </span>
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" aria-label="Belum lengkap" />
         ) : isDriverApproved ? (
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-label="Driver aktif" />
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-label="Driver aktif" />
         ) : null
     },
     {
@@ -481,7 +479,7 @@ export function ProfilePanel({
               />
             </label>
             <div className="flex items-center gap-1">
-              <label className="cursor-pointer rounded-md bg-[#eef3f8] px-2 py-0.5 text-[10px] font-bold text-[#0a3566] hover:bg-[#dce6f2]">
+              <label className="inline-flex h-7 cursor-pointer items-center rounded-lg bg-[#eef3f8] px-2.5 text-[10.5px] font-bold text-[#0a3566] hover:bg-[#dce6f2]">
                 {avatarUploading ? 'Upload...' : 'Ganti'}
                 <input
                   type="file"
@@ -497,9 +495,9 @@ export function ProfilePanel({
                   disabled={avatarUploading}
                   onClick={handleResetAvatar}
                   title="Kembalikan ke avatar Google"
-                  className="flex h-5 w-5 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-100"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100"
                 >
-                  <RotateCcw className="h-2.5 w-2.5" />
+                  <RotateCcw className="h-3 w-3" />
                 </button>
               )}
             </div>
@@ -530,44 +528,39 @@ export function ProfilePanel({
         </div>
       </section>
 
-      {/* 2. Sleek 1-Line Quest Hunter Button (compact, non-intrusive) */}
+      {/* 2. Sleek 2-Line Mobile-Safe Ranked Quest Strip */}
       <button
         type="button"
         onClick={() => setQuestOpen(true)}
-        className="anim-press group flex w-full items-center justify-between gap-3 rounded-2xl border border-[#0a3566]/15 bg-[linear-gradient(120deg,#021523_0%,#0a3566_70%,#022235_100%)] px-4 py-3 text-left text-white shadow-xs transition-transform hover:brightness-105"
+        className="anim-press group flex w-full items-center justify-between gap-2.5 rounded-2xl border border-[#0a3566]/15 bg-[linear-gradient(120deg,#021523_0%,#0a3566_72%,#022235_100%)] px-3.5 py-2.5 text-left text-white shadow-xs transition-transform hover:brightness-105 sm:px-4 sm:py-3"
       >
-        <div className="flex min-w-0 items-center gap-3">
-          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-sm font-black ${questSummary.rankInfo.badgeCls} ${questSummary.rankInfo.ringCls}`}>
-            {questSummary.rankInfo.rank}
-          </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#f7ca14]">
-                <Swords className="h-3 w-3" /> Quest Hunter
-              </span>
-              <span className="text-xs font-extrabold text-white">
-                · Lv.{questSummary.rankInfo.level}
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+          <RankEmblem tierId={questSummary.rankInfo.id} size="sm" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-[13px] font-extrabold text-white">
+                {questSummary.rankInfo.displayName}
               </span>
               {questSummary.claimableCount > 0 && (
-                <span className="num rounded-full bg-rose-600 px-1.5 py-px text-[9.5px] font-extrabold text-white">
-                  {questSummary.claimableCount} siap klaim
+                <span className="num shrink-0 rounded-full bg-rose-600 px-1.5 py-px text-[9px] font-extrabold leading-tight text-white">
+                  {questSummary.claimableCount} klaim
                 </span>
               )}
             </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] font-semibold text-blue-100/80">
-              <span className="inline-flex items-center gap-1">
+            <div className="mt-0.5 flex items-center gap-1.5 truncate text-[10.5px] font-semibold text-blue-100/80">
+              <span className="num shrink-0 text-[#f7ca14]">{questSummary.rankInfo.xp.toLocaleString('id-ID')} XP</span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex shrink-0 items-center gap-1">
                 <Users className="h-3 w-3 text-[#f7ca14]" />
                 <span className="num">{participantsCount}</span> peserta
               </span>
-              <span>·</span>
-              <span className="num text-[#f7ca14]">{questSummary.rankInfo.xp} XP</span>
-              <span className="hidden sm:inline">·</span>
-              <span className="hidden truncate sm:inline">{questSummary.rankInfo.title}</span>
+              <span className="hidden sm:inline" aria-hidden="true">·</span>
+              <span className="hidden truncate sm:inline">{questSummary.rankInfo.starLabel}</span>
             </div>
           </div>
         </div>
-        <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl bg-white/10 px-3 text-[11px] font-extrabold text-[#f7ca14] transition-colors group-hover:bg-[#f7ca14] group-hover:text-[#022638]">
-          <span>Buka</span>
+        <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl bg-white/10 px-2.5 text-[11px] font-extrabold text-[#f7ca14] transition-colors group-hover:bg-[#f7ca14] group-hover:text-[#022638] sm:px-3">
+          <span>Rank</span>
           <ArrowRight className="h-3.5 w-3.5" />
         </span>
       </button>
@@ -720,23 +713,23 @@ export function ProfilePanel({
       {section === 'driver' && (
         <div className="anim-fade space-y-4">
           {/* Compact Readiness Strip */}
-          <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2">
             {driverSteps.map((step) => (
               <button
                 key={step.id}
                 type="button"
                 onClick={() => focusStep(step.id)}
-                className={`anim-press rounded-2xl border px-3 py-2.5 text-center transition-colors ${
+                className={`anim-press rounded-2xl border px-2 py-2.5 text-center transition-colors sm:px-3 ${
                   step.ok
                     ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:bg-emerald-100/70'
                     : 'border-amber-200 bg-[#fffdf2] text-[#755800] hover:bg-[#fff6cf]'
                 }`}
               >
-                <div className="flex items-center justify-center gap-1.5 text-[11px] font-extrabold">
-                  <span className={`h-1.5 w-1.5 rounded-full ${step.ok ? 'bg-emerald-500' : 'bg-amber-400'}`} />
+                <div className="flex items-center justify-center gap-1 whitespace-nowrap text-[10.5px] font-extrabold sm:gap-1.5 sm:text-[11px]">
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${step.ok ? 'bg-emerald-500' : 'bg-amber-400'}`} />
                   <span>{step.label}</span>
                 </div>
-                <span className="mt-0.5 block text-[10px] font-semibold opacity-75">
+                <span className="mt-0.5 block text-[9.5px] font-semibold opacity-75 sm:text-[10px]">
                   {step.ok ? 'Siap' : 'Lengkapi'}
                 </span>
               </button>
@@ -790,20 +783,20 @@ export function ProfilePanel({
                   : 'border-[#0a3566]/12'
               }`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#022638]">
                   <QrCode className="h-4 w-4 text-[#0a3566]" /> QRIS Dinamis
                 </span>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5 sm:flex sm:items-center">
                   <button
                     type="button"
                     onClick={() => setQrisGuideOpen(true)}
-                    className="anim-press inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50"
+                    className="anim-press inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50 sm:h-8"
                   >
                     <HelpCircle className="h-3.5 w-3.5 text-[#0a3566]" />
                     <span>Panduan</span>
                   </button>
-                  <label className="anim-press inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[#0a3566] px-3 text-[11px] font-extrabold text-white hover:bg-[#022638]">
+                  <label className="anim-press inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#0a3566] px-3 text-[11px] font-extrabold text-white hover:bg-[#022638] sm:h-8">
                     <Upload className="h-3.5 w-3.5" />
                     {uploading ? 'Membaca...' : qrisUrl ? 'Ganti QRIS' : 'Upload QRIS'}
                     <input

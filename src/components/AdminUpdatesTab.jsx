@@ -98,7 +98,7 @@ export function AdminUpdatesTab({ profile, onRefreshGlobal, onToast }) {
       onRefreshGlobal?.();
       onToast?.(`Patch note ${saved.version} dipublikasikan!`, 'success');
     } catch (err) {
-      onToast?.(err?.message || 'Gagal menyimpan patch note. Pastikan migrate_v32 sudah dijalankan.', 'error');
+      onToast?.(err?.message || 'Gagal menyimpan patch note.', 'error');
     } finally {
       setPnBusy(false);
     }

@@ -1,29 +1,195 @@
 import { validateQrisPayload } from '../lib/qris';
 import { validateWaPhone } from './unnes';
 
+/**
+ * Mobile Legends-inspired competitive rank ladder for Nesstip.
+ * Designed to be genuinely rewarding yet challenging to climb:
+ * - Starter quests push you into Warrior/Elite
+ * - Consistent real completed orders (+35 XP customer / +55 XP driver) + rating bonuses
+ *   are required to break out of Epic and push Mythic / Honor / Glory.
+ */
 export const QUEST_RANKS = [
-  { rank: 'E', title: 'Pemula Kampus', minXp: 0, badgeCls: 'bg-slate-600 text-white', ringCls: 'border-slate-500/50' },
-  { rank: 'D', title: 'Penjelajah Sekaran', minXp: 150, badgeCls: 'bg-emerald-600 text-white', ringCls: 'border-emerald-400/60' },
-  { rank: 'C', title: 'Runner Andalan', minXp: 350, badgeCls: 'bg-sky-600 text-white', ringCls: 'border-sky-400/60' },
-  { rank: 'B', title: 'Kapten Rute', minXp: 650, badgeCls: 'bg-indigo-600 text-white', ringCls: 'border-indigo-400/60' },
-  { rank: 'A', title: 'Elit UNNES', minXp: 1050, badgeCls: 'bg-amber-500 text-[#022638]', ringCls: 'border-amber-300/70' },
-  { rank: 'S', title: 'Shadow Monarch', minXp: 1550, badgeCls: 'bg-[#f7ca14] text-[#022638]', ringCls: 'border-[#f7ca14]' }
+  {
+    id: 'warrior',
+    rank: 'W',
+    label: 'Warrior',
+    title: 'Warrior',
+    divisions: ['III', 'II', 'I'],
+    minXp: 0,
+    maxXp: 300,
+    starsPerDiv: 3,
+    badgeCls: 'bg-[#92542b] text-[#fef3c7]',
+    ringCls: 'border-[#d9935c]/70',
+    accentCls: 'text-[#f5cfa0]',
+    barCls: 'from-[#b45309] to-[#f59e0b]'
+  },
+  {
+    id: 'elite',
+    rank: 'E',
+    label: 'Elite',
+    title: 'Elite',
+    divisions: ['III', 'II', 'I'],
+    minXp: 300,
+    maxXp: 750,
+    starsPerDiv: 4,
+    badgeCls: 'bg-slate-600 text-white',
+    ringCls: 'border-slate-300/70',
+    accentCls: 'text-slate-200',
+    barCls: 'from-slate-400 to-sky-300'
+  },
+  {
+    id: 'master',
+    rank: 'M',
+    label: 'Master',
+    title: 'Master',
+    divisions: ['IV', 'III', 'II', 'I'],
+    minXp: 750,
+    maxXp: 1550,
+    starsPerDiv: 4,
+    badgeCls: 'bg-amber-600 text-[#fffbeb]',
+    ringCls: 'border-amber-300/80',
+    accentCls: 'text-amber-300',
+    barCls: 'from-amber-500 to-yellow-300'
+  },
+  {
+    id: 'grandmaster',
+    rank: 'GM',
+    label: 'Grandmaster',
+    title: 'Grandmaster',
+    divisions: ['V', 'IV', 'III', 'II', 'I'],
+    minXp: 1550,
+    maxXp: 2800,
+    starsPerDiv: 5,
+    badgeCls: 'bg-sky-700 text-white',
+    ringCls: 'border-sky-300/80',
+    accentCls: 'text-sky-300',
+    barCls: 'from-sky-500 to-[#f7ca14]'
+  },
+  {
+    id: 'epic',
+    rank: 'EP',
+    label: 'Epic',
+    title: 'Epic',
+    divisions: ['V', 'IV', 'III', 'II', 'I'],
+    minXp: 2800,
+    maxXp: 4550,
+    starsPerDiv: 5,
+    badgeCls: 'bg-emerald-700 text-[#ecfdf5]',
+    ringCls: 'border-emerald-300/80',
+    accentCls: 'text-emerald-300',
+    barCls: 'from-emerald-500 to-[#fde047]'
+  },
+  {
+    id: 'legend',
+    rank: 'LG',
+    label: 'Legend',
+    title: 'Legend',
+    divisions: ['V', 'IV', 'III', 'II', 'I'],
+    minXp: 4550,
+    maxXp: 6800,
+    starsPerDiv: 5,
+    badgeCls: 'bg-orange-700 text-[#fef3c7]',
+    ringCls: 'border-amber-300/90',
+    accentCls: 'text-amber-200',
+    barCls: 'from-orange-500 via-amber-400 to-yellow-200'
+  },
+  {
+    id: 'mythic',
+    rank: 'MY',
+    label: 'Mythic',
+    title: 'Mythic',
+    divisions: null,
+    minXp: 6800,
+    maxXp: 9800,
+    mythicStarXp: 120,
+    badgeCls: 'bg-purple-800 text-[#fef08a]',
+    ringCls: 'border-purple-300/90',
+    accentCls: 'text-purple-200',
+    barCls: 'from-purple-500 via-fuchsia-400 to-[#f7ca14]'
+  },
+  {
+    id: 'honor',
+    rank: 'MH',
+    label: 'Mythical Honor',
+    title: 'Mythical Honor',
+    divisions: null,
+    minXp: 9800,
+    maxXp: 13000,
+    mythicStarXp: 128,
+    badgeCls: 'bg-blue-700 text-[#fef08a]',
+    ringCls: 'border-sky-300',
+    accentCls: 'text-sky-200',
+    barCls: 'from-blue-500 via-sky-300 to-[#f7ca14]'
+  },
+  {
+    id: 'glory',
+    rank: 'MG',
+    label: 'Mythical Glory',
+    title: 'Mythical Glory',
+    divisions: null,
+    minXp: 13000,
+    maxXp: null,
+    mythicStarXp: 200,
+    badgeCls: 'bg-rose-800 text-[#fef08a]',
+    ringCls: 'border-[#f7ca14]',
+    accentCls: 'text-[#fde047]',
+    barCls: 'from-rose-500 via-amber-400 to-[#fef08a]'
+  }
 ];
 
 export function getQuestRank(xp = 0) {
-  const safeXp = Math.max(0, Number(xp) || 0);
+  const safeXp = Math.max(0, Math.floor(Number(xp) || 0));
   let curIdx = 0;
   for (let i = 0; i < QUEST_RANKS.length; i += 1) {
     if (safeXp >= QUEST_RANKS[i].minXp) curIdx = i;
   }
   const current = QUEST_RANKS[curIdx];
   const next = QUEST_RANKS[curIdx + 1] || null;
-  const level = Math.floor(safeXp / 100) + 1;
-  const intoLevel = safeXp % 100;
-  const rankSpan = next ? next.minXp - current.minXp : 100;
-  const rankProgress = next ? Math.min(100, Math.round(((safeXp - current.minXp) / rankSpan) * 100)) : 100;
+  const level = Math.floor(safeXp / 200) + 1;
+  const intoLevel = safeXp % 200;
+
+  let division = '';
+  let stars = 0;
+  let maxStars = 0;
+  let displayName = current.label;
+  let starLabel = '';
+
+  if (Array.isArray(current.divisions) && current.divisions.length > 0 && current.maxXp) {
+    const span = current.maxXp - current.minXp;
+    const divSpan = span / current.divisions.length;
+    const rel = Math.max(0, safeXp - current.minXp);
+    const divIdx = Math.min(current.divisions.length - 1, Math.floor(rel / divSpan));
+    division = current.divisions[divIdx];
+    const inDiv = rel - divIdx * divSpan;
+    maxStars = current.starsPerDiv || 5;
+    stars = Math.min(maxStars - 1, Math.floor((inDiv / divSpan) * maxStars));
+    displayName = `${current.label} ${division}`;
+    starLabel = `${stars}/${maxStars}★`;
+  } else {
+    // Mythic+ uses cumulative Star count (0–24 Mythic, 25–49 Honor, 50+ Glory)
+    const baseStars = current.id === 'mythic' ? 0 : current.id === 'honor' ? 25 : 50;
+    const starXp = current.mythicStarXp || 125;
+    const extraStars = Math.floor((safeXp - current.minXp) / starXp);
+    stars = baseStars + extraStars;
+    maxStars = current.id === 'glory' ? 0 : baseStars + 25;
+    displayName = `${current.label} · ${stars}★`;
+    starLabel = `${stars}★`;
+  }
+
+  const rankSpan = next ? next.minXp - current.minXp : current.mythicStarXp || 200;
+  const rankProgress = next
+    ? Math.min(100, Math.round(((safeXp - current.minXp) / rankSpan) * 100))
+    : Math.min(100, Math.round((((safeXp - current.minXp) % rankSpan) / rankSpan) * 100));
+
   return {
     ...current,
+    rank: current.id, // keep tier identifier readable
+    shortCode: current.rank,
+    division,
+    stars,
+    maxStars,
+    starLabel,
+    displayName,
     next,
     level,
     intoLevel,
@@ -72,8 +238,8 @@ export function saveQuestJoined(userId) {
 }
 
 /**
- * Compute distinct Customer & Driver quests from real account & order state.
- * Never fabricates fake progress or fake completions.
+ * Compute repeatable match XP (like ML stars per match) + distinct Customer & Driver quests.
+ * 100% derived from real database records — zero fabricated progress.
  */
 export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
   const uid = profile?.id || '';
@@ -95,110 +261,182 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
   const hasValidQris = validateQrisPayload(profile?.qris_payload || '').ok;
   const hasVehicle = String(profile?.vehicle_info || '').trim().length >= 3;
   const isOnline = Boolean(profile?.is_online);
+  const savedCount = (savedPlaces || []).length;
+
+  // Repeatable "match XP" from real completed orders & ratings
+  const activityXp =
+    custDone.length * 35 +
+    custRated.length * 10 +
+    drvCompletedTotal * 55 +
+    (drvCompletedTotal >= 5 && drvRating >= 4.7 ? drvCompletedTotal * 15 : 0);
 
   const customerQuests = [
     {
       id: 'cust_profile_wa',
       role: 'customer',
-      tier: 'E',
-      kind: 'Harian',
+      tier: 'warrior',
+      tierLabel: 'Warrior',
+      kind: 'Dasar',
       title: 'Siap Dihubungi',
       desc: 'Lengkapi nomor WhatsApp aktif di profil.',
       progress: hasValidWa ? 1 : 0,
       target: 1,
-      xp: 40,
+      xp: 30,
       actionLabel: 'Isi WA',
       actionType: 'profile_wa'
     },
     {
       id: 'cust_saved_place',
       role: 'customer',
-      tier: 'E',
+      tier: 'warrior',
+      tierLabel: 'Warrior',
       kind: 'Persiapan',
       title: 'Simpan Titik Favorit',
       desc: 'Simpan minimal 1 lokasi (kos/fakultas) di profil.',
-      progress: Math.min(1, (savedPlaces || []).length),
+      progress: Math.min(1, savedCount),
       target: 1,
-      xp: 50,
-      actionLabel: 'Simpan lokasi',
+      xp: 40,
+      actionLabel: 'Simpan',
       actionType: 'profile_places'
     },
     {
-      id: 'cust_first_order',
+      id: 'cust_try_anjem',
       role: 'customer',
-      tier: 'D',
-      kind: 'Utama',
-      title: 'Langkah Pertama',
-      desc: 'Selesaikan 1 pesanan Anjem atau Jastip.',
-      progress: Math.min(1, custDone.length),
+      tier: 'elite',
+      tierLabel: 'Elite',
+      kind: 'Eksplorasi',
+      title: 'Antar Cepat',
+      desc: 'Buat 1 pesanan Anjem area UNNES.',
+      progress: Math.min(1, custAnjem.length),
       target: 1,
-      xp: 120,
-      actionLabel: 'Buat order',
+      xp: 75,
+      actionLabel: 'Pesan',
       actionType: 'create_anjem'
     },
     {
       id: 'cust_try_jastip',
       role: 'customer',
-      tier: 'D',
+      tier: 'elite',
+      tierLabel: 'Elite',
       kind: 'Eksplorasi',
       title: 'Misi Titip Kampus',
       desc: 'Buat 1 pesanan Jastip makanan atau barang.',
       progress: Math.min(1, custJastip.length),
       target: 1,
-      xp: 90,
-      actionLabel: 'Pesan jastip',
+      xp: 75,
+      actionLabel: 'Pesan',
       actionType: 'create_jastip'
     },
     {
-      id: 'cust_try_anjem',
+      id: 'cust_first_order',
       role: 'customer',
-      tier: 'D',
-      kind: 'Eksplorasi',
-      title: 'Antar Cepat',
-      desc: 'Buat 1 pesanan Anjem dari/ke area UNNES.',
-      progress: Math.min(1, custAnjem.length),
+      tier: 'elite',
+      tierLabel: 'Elite',
+      kind: 'Utama',
+      title: 'First Clear',
+      desc: 'Selesaikan 1 pesanan Anjem atau Jastip.',
+      progress: Math.min(1, custDone.length),
       target: 1,
-      xp: 90,
-      actionLabel: 'Pesan anjem',
+      xp: 100,
+      actionLabel: 'Order',
       actionType: 'create_anjem'
+    },
+    {
+      id: 'cust_saved_three',
+      role: 'customer',
+      tier: 'elite',
+      tierLabel: 'Elite',
+      kind: 'Persiapan',
+      title: 'Penjelajah Sekaran',
+      desc: 'Simpan minimal 3 lokasi favorit.',
+      progress: Math.min(3, savedCount),
+      target: 3,
+      xp: 90,
+      actionLabel: 'Tambah',
+      actionType: 'profile_places'
     },
     {
       id: 'cust_map_pin',
       role: 'customer',
-      tier: 'C',
+      tier: 'master',
+      tierLabel: 'Master',
       kind: 'Akurasi',
       title: 'Navigator Presisi',
-      desc: 'Buat 1 pesanan dengan titik peta atau link Google Maps.',
+      desc: 'Buat 1 pesanan dengan titik peta / link Google Maps.',
       progress: Math.min(1, custMapOrders.length),
       target: 1,
-      xp: 80,
-      actionLabel: 'Buka order',
+      xp: 60,
+      actionLabel: 'Order',
       actionType: 'create_anjem'
     },
     {
       id: 'cust_give_rating',
       role: 'customer',
-      tier: 'C',
+      tier: 'master',
+      tierLabel: 'Master',
       kind: 'Komunitas',
       title: 'Apresiasi Driver',
       desc: 'Beri rating ke driver setelah pesanan selesai.',
       progress: Math.min(1, custRated.length),
       target: 1,
-      xp: 70,
-      actionLabel: 'Cek pesanan',
+      xp: 60,
+      actionLabel: 'Cek',
       actionType: 'orders'
     },
     {
       id: 'cust_three_done',
       role: 'customer',
-      tier: 'B',
-      kind: 'Milestone',
-      title: 'Langganan Setia',
+      tier: 'master',
+      tierLabel: 'Master',
+      kind: 'Push Rank',
+      title: 'Langganan Kampus',
       desc: 'Selesaikan total 3 pesanan di Nesstip.',
       progress: Math.min(3, custDone.length),
       target: 3,
-      xp: 220,
-      actionLabel: 'Buat order',
+      xp: 180,
+      actionLabel: 'Order',
+      actionType: 'create_anjem'
+    },
+    {
+      id: 'cust_ten_done',
+      role: 'customer',
+      tier: 'grandmaster',
+      tierLabel: 'GM',
+      kind: 'Hard',
+      title: 'Pejuang Rutin',
+      desc: 'Selesaikan total 10 pesanan di Nesstip.',
+      progress: Math.min(10, custDone.length),
+      target: 10,
+      xp: 380,
+      actionLabel: 'Order',
+      actionType: 'create_anjem'
+    },
+    {
+      id: 'cust_twentyfive_done',
+      role: 'customer',
+      tier: 'epic',
+      tierLabel: 'Epic',
+      kind: 'Hard',
+      title: 'Raja Titip Sekaran',
+      desc: 'Selesaikan total 25 pesanan di Nesstip.',
+      progress: Math.min(25, custDone.length),
+      target: 25,
+      xp: 650,
+      actionLabel: 'Order',
+      actionType: 'create_jastip'
+    },
+    {
+      id: 'cust_fifty_done',
+      role: 'customer',
+      tier: 'legend',
+      tierLabel: 'Legend',
+      kind: 'Endgame',
+      title: 'Mitos Kampus',
+      desc: 'Selesaikan total 50 pesanan di Nesstip.',
+      progress: Math.min(50, custDone.length),
+      target: 50,
+      xp: 900,
+      actionLabel: 'Order',
       actionType: 'create_anjem'
     }
   ];
@@ -207,104 +445,182 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
     {
       id: 'drv_setup_ready',
       role: 'driver',
-      tier: 'E',
+      tier: 'warrior',
+      tierLabel: 'Warrior',
       kind: 'Persiapan',
       title: 'Perlengkapan Tempur',
       desc: 'Isi info kendaraan & nomor WA aktif di profil.',
       progress: (hasVehicle ? 1 : 0) + (hasValidWa ? 1 : 0),
       target: 2,
-      xp: 60,
+      xp: 50,
       actionLabel: 'Lengkapi',
       actionType: hasValidWa ? 'profile_vehicle' : 'profile_wa'
     },
     {
-      id: 'drv_qris_dynamic',
-      role: 'driver',
-      tier: 'D',
-      kind: 'Keamanan',
-      title: 'QRIS Dinamis Tervalidasi',
-      desc: 'Unggah QRIS asli yang lolos validasi dinamis.',
-      progress: hasValidQris ? 1 : 0,
-      target: 1,
-      xp: 120,
-      actionLabel: 'Upload QRIS',
-      actionType: 'profile_qris'
-    },
-    {
       id: 'drv_go_online',
       role: 'driver',
-      tier: 'E',
+      tier: 'warrior',
+      tierLabel: 'Warrior',
       kind: 'Harian',
-      title: 'Masuk Arena',
+      title: 'Masuk Land of Sekaran',
       desc: 'Aktifkan status Online di tab Driver.',
       progress: isOnline ? 1 : 0,
       target: 1,
-      xp: 45,
-      actionLabel: 'Buka Driver',
+      xp: 35,
+      actionLabel: 'Online',
       actionType: 'driver'
+    },
+    {
+      id: 'drv_qris_dynamic',
+      role: 'driver',
+      tier: 'elite',
+      tierLabel: 'Elite',
+      kind: 'Keamanan',
+      title: 'QRIS Dinamis Valid',
+      desc: 'Unggah QRIS asli yang lolos validasi dinamis.',
+      progress: hasValidQris ? 1 : 0,
+      target: 1,
+      xp: 100,
+      actionLabel: 'Upload',
+      actionType: 'profile_qris'
     },
     {
       id: 'drv_first_done',
       role: 'driver',
-      tier: 'D',
+      tier: 'elite',
+      tierLabel: 'Elite',
       kind: 'Utama',
-      title: 'First Clear!',
+      title: 'First Blood!',
       desc: 'Selesaikan 1 order sebagai driver.',
       progress: Math.min(1, drvCompletedTotal),
       target: 1,
-      xp: 140,
+      xp: 120,
       actionLabel: 'Cari order',
       actionType: 'driver'
     },
     {
       id: 'drv_jastip_pro',
       role: 'driver',
-      tier: 'C',
+      tier: 'master',
+      tierLabel: 'Master',
       kind: 'Spesialis',
       title: 'Kurir Jastip Handal',
       desc: 'Selesaikan 2 order Jastip.',
       progress: Math.min(2, drvJastipDone.length),
       target: 2,
-      xp: 160,
-      actionLabel: 'Cari jastip',
+      xp: 150,
+      actionLabel: 'Driver',
       actionType: 'driver'
     },
     {
       id: 'drv_top_rating',
       role: 'driver',
-      tier: 'B',
+      tier: 'master',
+      tierLabel: 'Master',
       kind: 'Reputasi',
       title: 'Rating Emas',
-      desc: 'Pertahankan rating ≥ 4.7 (minimal 1 order selesai).',
-      progress: drvCompletedTotal >= 1 && drvRating >= 4.7 ? 1 : 0,
+      desc: 'Pertahankan rating ≥ 4.7 (min. 3 order selesai).',
+      progress: drvCompletedTotal >= 3 && drvRating >= 4.7 ? 1 : 0,
       target: 1,
-      xp: 200,
-      actionLabel: 'Panel Driver',
+      xp: 180,
+      actionLabel: 'Driver',
       actionType: 'driver'
     },
     {
       id: 'drv_five_done',
       role: 'driver',
-      tier: 'A',
-      kind: 'Milestone',
-      title: 'Veterannya Sekaran',
+      tier: 'grandmaster',
+      tierLabel: 'GM',
+      kind: 'Push Rank',
+      title: 'MVP Mingguan',
       desc: 'Selesaikan total 5 order sebagai driver.',
       progress: Math.min(5, drvCompletedTotal),
       target: 5,
-      xp: 320,
-      actionLabel: 'Panel Driver',
+      xp: 260,
+      actionLabel: 'Driver',
+      actionType: 'driver'
+    },
+    {
+      id: 'drv_fifteen_done',
+      role: 'driver',
+      tier: 'grandmaster',
+      tierLabel: 'GM',
+      kind: 'Hard',
+      title: 'Kapten Rute',
+      desc: 'Selesaikan total 15 order sebagai driver.',
+      progress: Math.min(15, drvCompletedTotal),
+      target: 15,
+      xp: 450,
+      actionLabel: 'Driver',
+      actionType: 'driver'
+    },
+    {
+      id: 'drv_perfect_ten',
+      role: 'driver',
+      tier: 'epic',
+      tierLabel: 'Epic',
+      kind: 'Hard',
+      title: 'Savage Reputasi',
+      desc: 'Rating ≥ 4.85 dengan min. 10 order selesai.',
+      progress: drvCompletedTotal >= 10 && drvRating >= 4.85 ? 1 : 0,
+      target: 1,
+      xp: 480,
+      actionLabel: 'Driver',
+      actionType: 'driver'
+    },
+    {
+      id: 'drv_thirty_done',
+      role: 'driver',
+      tier: 'epic',
+      tierLabel: 'Epic',
+      kind: 'Hard',
+      title: 'Penguasa Sekaran',
+      desc: 'Selesaikan total 30 order sebagai driver.',
+      progress: Math.min(30, drvCompletedTotal),
+      target: 30,
+      xp: 700,
+      actionLabel: 'Driver',
+      actionType: 'driver'
+    },
+    {
+      id: 'drv_fifty_done',
+      role: 'driver',
+      tier: 'legend',
+      tierLabel: 'Legend',
+      kind: 'Endgame',
+      title: 'Legenda UNNES',
+      desc: 'Selesaikan total 50 order sebagai driver.',
+      progress: Math.min(50, drvCompletedTotal),
+      target: 50,
+      xp: 950,
+      actionLabel: 'Driver',
+      actionType: 'driver'
+    },
+    {
+      id: 'drv_hundred_done',
+      role: 'driver',
+      tier: 'mythic',
+      tierLabel: 'Mythic',
+      kind: 'Mythic',
+      title: 'Top Global Sekaran',
+      desc: 'Selesaikan total 100 order sebagai driver.',
+      progress: Math.min(100, drvCompletedTotal),
+      target: 100,
+      xp: 1300,
+      actionLabel: 'Driver',
       actionType: 'driver'
     }
   ];
 
-  return { customerQuests, driverQuests };
+  return { customerQuests, driverQuests, activityXp };
 }
 
 export function getQuestSummary({ profile, orders = [], savedPlaces = [], claimedIds = [] }) {
-  const { customerQuests, driverQuests } = buildUserQuests({ profile, orders, savedPlaces });
+  const { customerQuests, driverQuests, activityXp } = buildUserQuests({ profile, orders, savedPlaces });
   const all = [...customerQuests, ...driverQuests];
   const claimedSet = new Set(claimedIds);
-  const xp = all.reduce((sum, q) => sum + (claimedSet.has(q.id) ? q.xp : 0), 0);
+  const claimedQuestXp = all.reduce((sum, q) => sum + (claimedSet.has(q.id) ? q.xp : 0), 0);
+  const xp = claimedQuestXp + activityXp;
   const claimableCount = all.filter((q) => q.progress >= q.target && !claimedSet.has(q.id)).length;
   const completedCount = all.filter((q) => q.progress >= q.target).length;
   const claimedCount = all.filter((q) => claimedSet.has(q.id)).length;
@@ -315,6 +631,8 @@ export function getQuestSummary({ profile, orders = [], savedPlaces = [], claime
   return {
     customerQuests,
     driverQuests,
+    activityXp,
+    claimedQuestXp,
     rankInfo: getQuestRank(xp),
     claimableCount,
     claimableXp,

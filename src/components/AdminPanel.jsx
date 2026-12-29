@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Copy,
   ExternalLink,
@@ -19,7 +20,6 @@ import {
   Megaphone,
   MessageCircle,
   MessageSquareHeart,
-  Phone,
   Plus,
   QrCode,
   ScrollText,
@@ -138,13 +138,18 @@ export function AdminPanel({
   const [remBusy, setRemBusy] = useState(false);
   const [remConfirmOpen, setRemConfirmOpen] = useState(false);
   const [remResult, setRemResult] = useState(null);
+  const [remOpen, setRemOpen] = useState(false);
   const [orderFilter, setOrderFilter] = useState('all');
+  const [orderQuery, setOrderQuery] = useState('');
+  const [reportFilter, setReportFilter] = useState('all');
+  const [menfessFilter, setMenfessFilter] = useState('all');
   const [driverFilter, setDriverFilter] = useState('all');
   const [driverQuery, setDriverQuery] = useState('');
   const [zoneAreaFilter, setZoneAreaFilter] = useState('all');
   const [savedZoneId, setSavedZoneId] = useState('');
   const [chatFilter, setChatFilter] = useState('with_chat');
   const [selectedChatOrderId, setSelectedChatOrderId] = useState('');
+  const [mobileChatView, setMobileChatView] = useState('list');
 
   // Selaraskan hitungan & daftar driver/review asli langsung dari DB (tanpa terpotong limit 300 profil di App.jsx)
   useEffect(() => {
@@ -297,11 +302,33 @@ export function AdminPanel({
   }
   const chatOrderCount = orders.filter((o) => (messagesByOrder[o.id]?.length || 0) > 0).length;
 
+  const qOrder = orderQuery.trim().toLowerCase();
   const filteredOrders = orders.filter((o) => {
-    if (orderFilter === 'all') return true;
-    if (orderFilter === 'active') return ['accepted', 'heading', 'in_progress'].includes(o.status);
-    return o.status === orderFilter;
+    const matchStatus =
+      orderFilter === 'all'
+        ? true
+        : orderFilter === 'active'
+          ? ['accepted', 'heading', 'in_progress'].includes(o.status)
+          : o.status === orderFilter;
+    if (!matchStatus) return false;
+    if (!qOrder) return true;
+    return [o.id, o.customer_name, o.driver_name, o.pickup_detail, o.dropoff_detail, o.service_type]
+      .filter(Boolean)
+      .some((v) => String(v).toLowerCase().includes(qOrder));
   });
+
+  const filteredReports = reports.filter((r) =>
+    reportFilter === 'all' ? true : r.status === reportFilter
+  );
+
+  const pendingMenfessCount = menfessList.filter((m) => m.status === 'pending').length;
+  const filteredMenfess = menfessList
+    .filter((m) => (menfessFilter === 'all' ? true : m.status === menfessFilter))
+    .slice()
+    .sort((a, b) => {
+      const rank = (s) => (s === 'pending' ? 0 : s === 'approved' ? 1 : 2);
+      return rank(a.status) - rank(b.status);
+    });
 
   const chatOrderList = orders.filter((o) =>
     chatFilter === 'with_chat' ? (messagesByOrder[o.id]?.length || 0) > 0 : true
@@ -419,11 +446,11 @@ export function AdminPanel({
     { id: 'users', label: 'Pengguna', icon: Users, badge: liveSuspendedCount },
     { id: 'zones', label: 'Tarif', icon: MapPin },
     { id: 'orders', label: 'Order', icon: ClipboardList, badge: openOrders },
-    { id: 'chats', label: 'Percakapan', icon: MessageCircle, badge: chatOrderCount },
+    { id: 'chats', label: 'Chat', icon: MessageCircle, badge: chatOrderCount },
     { id: 'reports', label: 'Laporan', icon: Flag, badge: openReportsCount },
-    { id: 'info', label: 'Event & Info', icon: CalendarDays },
-    { id: 'updates', label: 'Update & Notif', icon: ScrollText },
-    { id: 'menfess', label: 'Menfess & Bot WA', icon: MessageSquareHeart },
+    { id: 'info', label: 'Event', icon: CalendarDays },
+    { id: 'updates', label: 'Update', icon: ScrollText },
+    { id: 'menfess', label: 'Menfess', icon: MessageSquareHeart, badge: pendingMenfessCount },
     { id: 'loading', label: 'Loading', icon: Sparkles },
     { id: 'security', label: 'Keamanan', icon: Lock }
   ];
@@ -460,50 +487,77 @@ export function AdminPanel({
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 lg:shrink-0">
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-2 lg:shrink-0">
             {[
-              { label: 'Review', value: realReviewCount, accent: realReviewCount > 0 ? 'text-[#9a7200] bg-[#fffdf2] border-[#f7ca14]/70' : 'text-[#022638] bg-[#f8fafc] border-slate-200/80' },
-              { label: 'Driver', value: realDriverCount, accent: 'text-[#0a3566] bg-[#f8fafc] border-slate-200/80' },
-              { label: 'Order', value: realOrderCount, accent: 'text-[#022638] bg-[#f8fafc] border-slate-200/80' },
-              { label: 'User', value: realUserCount, accent: 'text-emerald-800 bg-[#f8fafc] border-slate-200/80' }
+              {
+                label: 'Review',
+                value: realReviewCount,
+                onClick: () => { setTab('drivers'); setDriverFilter('pending'); },
+                accent: realReviewCount > 0 ? 'text-[#9a7200] bg-[#fffdf2] border-[#f7ca14]/70 hover:bg-[#fff6cf]' : 'text-[#022638] bg-[#f8fafc] border-slate-200/80 hover:bg-slate-100'
+              },
+              {
+                label: 'Driver',
+                value: realDriverCount,
+                onClick: () => { setTab('drivers'); setDriverFilter('approved'); },
+                accent: 'text-[#0a3566] bg-[#f8fafc] border-slate-200/80 hover:bg-[#eef3f8]'
+              },
+              {
+                label: 'Order',
+                value: realOrderCount,
+                onClick: () => { setTab('orders'); setOrderFilter('all'); },
+                accent: 'text-[#022638] bg-[#f8fafc] border-slate-200/80 hover:bg-slate-100'
+              },
+              {
+                label: 'User',
+                value: realUserCount,
+                onClick: () => { setTab('users'); setUserFilter('all'); },
+                accent: 'text-emerald-800 bg-[#f8fafc] border-slate-200/80 hover:bg-emerald-50'
+              }
             ].map((stat) => (
-              <div key={stat.label} className={`rounded-xl border px-2.5 py-1.5 text-center lg:min-w-[74px] ${stat.accent}`}>
+              <button
+                key={stat.label}
+                type="button"
+                onClick={stat.onClick}
+                className={`anim-press rounded-xl border px-2 py-2 text-center transition-colors lg:min-w-[76px] lg:px-2.5 ${stat.accent}`}
+              >
                 <div className="num text-base font-extrabold leading-tight sm:text-lg">{stat.value}</div>
                 <div className="text-[9px] font-bold uppercase tracking-wide text-slate-500">{stat.label}</div>
-              </div>
+              </button>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Sticky Compact Pill Tabs */}
-      <div className="surface-card sticky top-14 z-10 flex gap-1 overflow-x-auto rounded-xl border border-slate-200/80 bg-white/95 p-1 backdrop-blur-md [scrollbar-width:none] lg:top-16" role="tablist" aria-label="Menu panel admin">
-        {tabs.map((t) => {
-          const Icon = t.icon;
-          const active = tab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setTab(t.id)}
-              className={`anim-press inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[11px] font-extrabold transition-colors ${
-                active
-                  ? 'bg-[#0a3566] text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-[#f1f5f9] hover:text-[#0a3566]'
-              }`}
-            >
-              <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#f7ca14]' : 'text-[#0a3566]'}`} />
-              <span>{t.label}</span>
-              {t.badge > 0 && (
-                <span className={`num rounded-full px-1.5 py-0.5 text-[9px] font-extrabold leading-none ${active ? 'bg-[#f7ca14] text-[#022638]' : 'bg-[#eef3f8] text-[#0a3566]'}`}>
-                  {t.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      {/* Sticky Compact Pill Tabs with subtle scroll cue */}
+      <div className="sticky top-14 z-10 lg:top-16">
+        <div className="surface-card flex gap-1 overflow-x-auto rounded-xl border border-slate-200/80 bg-white/95 p-1 backdrop-blur-md [scrollbar-width:none]" role="tablist" aria-label="Menu panel admin">
+          {tabs.map((t) => {
+            const Icon = t.icon;
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTab(t.id)}
+                className={`anim-press inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-extrabold transition-colors sm:px-3 ${
+                  active
+                    ? 'bg-[#0a3566] text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-[#f1f5f9] hover:text-[#0a3566]'
+                }`}
+              >
+                <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#f7ca14]' : 'text-[#0a3566]'}`} />
+                <span>{t.label}</span>
+                {t.badge > 0 && (
+                  <span className={`num rounded-full px-1.5 py-0.5 text-[9px] font-extrabold leading-none ${active ? 'bg-[#f7ca14] text-[#022638]' : 'bg-[#eef3f8] text-[#0a3566]'}`}>
+                    {t.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div key={tab} className="anim-panel min-w-0">
@@ -952,33 +1006,46 @@ export function AdminPanel({
       {/* USERS TAB — Direct Suspend/Ban/Unban + Safe Re-engagement Reminder */}
       {tab === 'users' && (
         <div className="space-y-4">
-          {/* Safe Re-engagement Reminder Card (Email Resend + Anti-Ban DM WA) */}
+          {/* Collapsible Safe Re-engagement Reminder Card (Email Resend → Brevo + Anti-Ban DM WA) */}
           <section className="overflow-hidden rounded-2xl border border-[#0a3566]/20 bg-white shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-[#f4f7fb] px-4 py-3">
-              <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setRemOpen((v) => !v)}
+              className="flex w-full flex-wrap items-center justify-between gap-2 bg-[#f4f7fb] px-4 py-3 text-left transition-colors hover:bg-[#eaf0f7]"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0a3566] text-[#f7ca14]">
                   {remChannel === 'wa' ? <WhatsAppIcon className="h-4 w-4" /> : <Mail className="h-4 w-4" />}
                 </span>
                 <div className="min-w-0">
                   <h3 className="text-xs font-extrabold text-[#022638] sm:text-sm">
-                    Reminder Belum Order Anjem/Jastip ({remDays}+ hari)
+                    Reminder Pengguna Belum Order ({remDays}+ hari)
                   </h3>
-                  <p className="text-[11px] text-slate-600">
-                    Kirim bertahap anti-spam &amp; anti-blokir ke pengguna yang belum order lagi.
+                  <p className="truncate text-[11px] text-slate-600">
+                    {remPreview?.stats
+                      ? `Siap kirim: ${remPreview.stats.eligibleEmail} Email · ${remPreview.stats.eligibleWa} WA`
+                      : 'Kirim bertahap anti-spam via Resend → Brevo atau DM WA.'}
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                disabled={remPreviewLoading}
-                onClick={() => void loadReminderPreview(remDays, remChannel, remCooldownDays)}
-                className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 disabled:opacity-50"
-              >
-                {remPreviewLoading ? 'Menghitung...' : 'Hitung ulang'}
-              </button>
-            </div>
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-[#0a3566]">
+                <span>{remOpen ? 'Tutup' : 'Atur & Kirim'}</span>
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${remOpen ? 'rotate-180' : ''}`} />
+              </span>
+            </button>
 
-            <div className="space-y-3.5 p-4 text-xs">
+            {remOpen && (
+            <div className="anim-fade space-y-3.5 border-t border-slate-100 p-4 text-xs">
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={remPreviewLoading}
+                  onClick={() => void loadReminderPreview(remDays, remChannel, remCooldownDays)}
+                  className="h-7 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-[#0a3566] hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {remPreviewLoading ? 'Menghitung...' : 'Hitung ulang'}
+                </button>
+              </div>
               {/* Channel toggle + live counts */}
               <div className="grid gap-2.5 sm:grid-cols-2">
                 <button
@@ -998,9 +1065,9 @@ export function AdminPanel({
                   <div className="flex items-center gap-2">
                     <Mail className={`h-4 w-4 ${remChannel === 'email' ? 'text-[#f7ca14]' : 'text-[#0a3566]'}`} />
                     <div>
-                      <div className="font-extrabold">Email (Resend)</div>
+                      <div className="font-extrabold">Email (Resend → Brevo)</div>
                       <div className={`text-[10px] ${remChannel === 'email' ? 'text-blue-100' : 'text-slate-500'}`}>
-                        Paling aman · maks 100/hari
+                        Auto-fallback Brevo bila kuota habis
                       </div>
                     </div>
                   </div>
@@ -1196,7 +1263,7 @@ export function AdminPanel({
 
               {remResult && (
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-900">
-                  Selesai ({remResult.channel === 'wa' ? 'DM WA' : 'Email Resend'}):{' '}
+                  Selesai ({remResult.channel === 'wa' ? 'DM WA' : 'Email Resend → Brevo'}):{' '}
                   <strong>{remResult.sent} terkirim</strong>
                   {remResult.failed > 0 ? ` · ${remResult.failed} gagal` : ''}
                   {remResult.stoppedEarly ? ' (berhenti lebih awal karena batas waktu server)' : ''}
@@ -1204,6 +1271,7 @@ export function AdminPanel({
                 </div>
               )}
             </div>
+            )}
           </section>
 
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#0a3566]/15 bg-[#f4f7fb] px-4 py-3 text-xs text-[#022638]">
@@ -1606,28 +1674,39 @@ export function AdminPanel({
 
       {/* ORDERS TAB */}
       {tab === 'orders' && (
-        <div className="min-w-0 space-y-4">
-          <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
-            {[
-              { id: 'all', label: `Semua (${orders.length})` },
-              { id: 'open', label: `Terbuka (${orders.filter((o) => o.status === 'open').length})` },
-              { id: 'active', label: `Diambil/Jalan (${orders.filter((o) => ['accepted', 'heading', 'in_progress'].includes(o.status)).length})` },
-              { id: 'completed', label: `Selesai (${orders.filter((o) => o.status === 'completed').length})` },
-              { id: 'cancelled', label: `Batal (${orders.filter((o) => o.status === 'cancelled').length})` }
-            ].map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setOrderFilter(f.id)}
-                className={`anim-press shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-bold ${
-                  orderFilter === f.id
-                    ? 'border-[#0a3566] bg-[#0a3566] text-white'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-[#e9eff6]'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+        <div className="min-w-0 space-y-3">
+          <div className="flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+            <label className="relative flex min-w-0 flex-1 items-center">
+              <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-slate-400" />
+              <input
+                value={orderQuery}
+                onChange={(e) => setOrderQuery(e.target.value)}
+                placeholder="Cari nama customer, driver, lokasi, atau ID order..."
+                className="h-9 w-full rounded-xl border border-slate-200 bg-[#f8fafc] pl-8 pr-3 text-xs outline-none focus:border-[#0a3566] focus:bg-white"
+              />
+            </label>
+            <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+              {[
+                { id: 'all', label: `Semua (${orders.length})` },
+                { id: 'open', label: `Terbuka (${orders.filter((o) => o.status === 'open').length})` },
+                { id: 'active', label: `Jalan (${orders.filter((o) => ['accepted', 'heading', 'in_progress'].includes(o.status)).length})` },
+                { id: 'completed', label: `Selesai (${orders.filter((o) => o.status === 'completed').length})` },
+                { id: 'cancelled', label: `Batal (${orders.filter((o) => o.status === 'cancelled').length})` }
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setOrderFilter(f.id)}
+                  className={`anim-press h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold ${
+                    orderFilter === f.id
+                      ? 'bg-[#0a3566] text-[#f7ca14]'
+                      : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="grid min-w-0 gap-3 lg:grid-cols-2">
@@ -1752,8 +1831,8 @@ export function AdminPanel({
           </div>
 
           <div className="grid min-w-0 gap-4 lg:grid-cols-[0.88fr_1.12fr]">
-            {/* Order list */}
-            <div className="max-h-[540px] min-w-0 space-y-2 overflow-y-auto pr-1">
+            {/* Order list (hidden on mobile when viewing conversation) */}
+            <div className={`max-h-[540px] min-w-0 space-y-2 overflow-y-auto pr-1 ${mobileChatView === 'chat' ? 'hidden lg:block' : 'block'}`}>
               {chatOrderList.length === 0 ? (
                 <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
                   Belum ada percakapan di order mana pun.
@@ -1768,7 +1847,10 @@ export function AdminPanel({
                     <button
                       key={o.id}
                       type="button"
-                      onClick={() => setSelectedChatOrderId(o.id)}
+                      onClick={() => {
+                        setSelectedChatOrderId(o.id);
+                        setMobileChatView('chat');
+                      }}
                       className={`flex w-full min-w-0 flex-col gap-1.5 overflow-hidden rounded-2xl border p-3.5 text-left transition-colors ${
                         active
                           ? 'border-[#0a3566] bg-[#e9eff6]/65'
@@ -1801,7 +1883,7 @@ export function AdminPanel({
             </div>
 
             {/* Conversation viewer */}
-            <div className="flex max-h-[540px] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
+            <div className={`flex max-h-[540px] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white ${mobileChatView === 'list' ? 'hidden lg:flex' : 'flex'}`}>
               {!activeChatOrder ? (
                 <div className="flex flex-1 items-center justify-center p-10 text-center text-sm text-slate-400">
                   Pilih salah satu order di kiri untuk melihat percakapan.
@@ -1809,6 +1891,13 @@ export function AdminPanel({
               ) : (
                 <>
                   <div className="space-y-2 border-b border-slate-100 bg-[#f8fafc] p-4">
+                    <button
+                      type="button"
+                      onClick={() => setMobileChatView('list')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-[#0a3566] lg:hidden"
+                    >
+                      ← Daftar order
+                    </button>
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         <h3 className="break-words text-sm font-extrabold text-[#022638]">
@@ -1955,24 +2044,44 @@ export function AdminPanel({
 
       {/* REPORTS TAB */}
       {tab === 'reports' && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50/60 px-4 py-3 text-xs text-rose-900">
             <span className="inline-flex items-center gap-2 font-bold">
               <Flag className="h-4 w-4 shrink-0 text-rose-600" />
-              Laporan driver / customer bermasalah — hanya terlihat oleh Admin.
+              Laporan driver / customer — khusus Admin.
             </span>
-            <span className="num rounded-full bg-white px-2.5 py-0.5 font-extrabold text-rose-700">
-              {openReportsCount} terbuka
-            </span>
+            <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+              {[
+                { id: 'all', label: `Semua (${reports.length})` },
+                { id: 'open', label: `Terbuka (${openReportsCount})` },
+                { id: 'resolved', label: `Selesai (${reports.filter((r) => r.status === 'resolved').length})` },
+                { id: 'dismissed', label: `Diabaikan (${reports.filter((r) => r.status === 'dismissed').length})` }
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setReportFilter(f.id)}
+                  className={`anim-press h-7 shrink-0 whitespace-nowrap rounded-full px-2.5 text-[10.5px] font-extrabold ${
+                    reportFilter === f.id
+                      ? 'bg-rose-600 text-white'
+                      : 'border border-rose-200/80 bg-white text-rose-800 hover:bg-rose-100/60'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {reports.length === 0 ? (
+          {filteredReports.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-              Belum ada laporan masuk (atau pastikan migrate_v10_reports.sql sudah dijalankan).
+              {reports.length === 0
+                ? 'Belum ada laporan masuk.'
+                : 'Tidak ada laporan pada filter ini.'}
             </p>
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
-              {reports.map((r) => {
+              {filteredReports.map((r) => {
                 const linkedOrder = r.order_id ? orders.find((o) => o.id === r.order_id) : null;
                 const reportedProf = r.reported_user_id ? profiles.find((p) => p.id === r.reported_user_id) : null;
                 return (
@@ -2545,13 +2654,42 @@ export function AdminPanel({
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white px-3.5 py-2.5">
+            <span className="text-xs font-extrabold text-[#022638]">
+              Moderasi Menfess ({menfessList.length})
+            </span>
+            <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+              {[
+                { id: 'all', label: `Semua (${menfessList.length})` },
+                { id: 'pending', label: `Menunggu (${pendingMenfessCount})` },
+                { id: 'approved', label: `Tayang (${menfessList.filter((m) => m.status === 'approved').length})` },
+                { id: 'hidden', label: `Sembunyi (${menfessList.filter((m) => m.status !== 'approved' && m.status !== 'pending').length})` }
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setMenfessFilter(f.id)}
+                  className={`anim-press h-7 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold ${
+                    menfessFilter === f.id
+                      ? f.id === 'pending' && pendingMenfessCount > 0
+                        ? 'bg-amber-500 text-white'
+                        : 'bg-[#0a3566] text-[#f7ca14]'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="grid gap-3 lg:grid-cols-2">
-            {menfessList.length === 0 ? (
+            {filteredMenfess.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 lg:col-span-2">
-                Belum ada menfess masuk.
+                {menfessList.length === 0 ? 'Belum ada menfess masuk.' : 'Tidak ada menfess pada filter ini.'}
               </p>
             ) : (
-              menfessList.map((m) => (
+              filteredMenfess.map((m) => (
                 <div key={m.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -2696,8 +2834,12 @@ export function AdminPanel({
                 desc: 'Tabel `app_settings` & `announcements` hanya bisa ditulis oleh akun dengan `public.is_admin()`. Jangan pernah menaruh `service_role` key di frontend Vercel.'
               },
               {
-                title: 'Anti-Spam Resend & Status Migrasi DB',
-                desc: 'Migrasi v18–v20 aktif: klaim `notified_at` sekali kirim per order, cooldown batal progresif, security headers Vercel, serta kepemilikan update file Storage.'
+                title: 'Notifikasi & Fallback Email + Monitoring',
+                desc: 'Notif order memakai Resend dengan fallback otomatis ke Brevo (`noreply@nesstip.my.id`), OneSignal cadangan push, Sentry error tracking, dan Upstash Redis rate limiting.'
+              },
+              {
+                title: 'Edge Trap Firewall & Migrasi Terbaru',
+                desc: 'Proteksi honeypot/canary aktif di Vercel Edge Middleware bersama migrasi RLS & moderasi v36–v38 untuk memblokir pemindai otomatis & akses ilegal.'
               }
             ].map((item) => (
               <div key={item.title} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4">
@@ -2784,7 +2926,7 @@ export function AdminPanel({
             setSuspendReportId('');
             setSuspendDisableDriver(false);
           } catch (err) {
-            onToast?.(err?.message || 'Gagal suspend/ban. Pastikan migrate_v14_all_features.sql sudah dijalankan.', 'error');
+            onToast?.(err?.message || 'Gagal menerapkan suspend atau ban akun.', 'error');
           } finally {
             setSuspendBusy(false);
           }
@@ -2842,11 +2984,11 @@ export function AdminPanel({
 
       <ActionConfirmDialog
         open={remConfirmOpen}
-        title={`Kirim reminder ${remChannel === 'wa' ? 'DM WhatsApp' : 'Email Resend'}?`}
+        title={`Kirim reminder ${remChannel === 'wa' ? 'DM WhatsApp' : 'Email (Resend → Brevo)'}?`}
         description={
           remChannel === 'wa'
             ? `Akan mengirim maksimal ${remBatchLimit} DM WA dengan 5 variasi kalimat & jeda acak 0.7–1.4 dtk agar aman dari blokir. Jangan kirim terlalu sering dalam 1 hari.`
-            : `Akan mengirim maksimal ${remBatchLimit} email personal lewat Resend kepada pengguna yang belum order ${remDays}+ hari. Pastikan kuota harian Resend masih cukup.`
+            : `Akan mengirim maksimal ${remBatchLimit} email personal lewat Resend (otomatis fallback ke Brevo jika kuota habis) kepada pengguna yang belum order ${remDays}+ hari.`
         }
         confirmLabel="Ya, kirim batch"
         cancelLabel="Batal"
