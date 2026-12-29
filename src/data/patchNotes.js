@@ -7,6 +7,20 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_4_9',
+    version: 'v3.4.9',
+    title: 'Tampilan Penyesuaian Total Lebih Rapi',
+    summary: 'Kartu penyesuaian total kesepakatan bersama kini lebih jelas, mudah dibaca, dan nyaman dipakai di HP.',
+    items: [
+      {
+        type: 'adjust',
+        text: 'Merapikan tata letak panel Penyesuaian Total dengan tombol cepat sejajar, format Rupiah otomatis, selisih nominal langsung, dan catatan opsional yang lebih lega.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T20:47:00+07:00'
+  },
+  {
     id: 'pn_v3_4_8',
     version: 'v3.4.8',
     title: 'Perlindungan Otomatis dari Bot & Pemindai Berbahaya',
