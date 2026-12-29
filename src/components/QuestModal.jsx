@@ -119,7 +119,7 @@ export function QuestModal({
     .filter((q) => {
       if (q.isRepeatable) return filter === 'all';
       const done = q.progress >= q.target;
-      const claimed = claimedSet.has(q.id);
+      const claimed = done && claimedSet.has(q.id);
       if (filter === 'ready') return done && !claimed;
       if (filter === 'done') return claimed;
       return true;
@@ -127,7 +127,7 @@ export function QuestModal({
     .sort((a, b) => {
       const score = (q) => {
         if (q.isRepeatable) return -1; // Pin forever quest cleanly at top!
-        if (claimedSet.has(q.id)) return 2;
+        if (q.progress >= q.target && claimedSet.has(q.id)) return 2;
         if (q.progress >= q.target) return 0;
         return 1;
       };
@@ -697,7 +697,7 @@ export function QuestModal({
 
               const pct = Math.min(100, Math.round((q.progress / Math.max(1, q.target)) * 100));
               const isDone = q.progress >= q.target;
-              const isClaimed = claimedSet.has(q.id);
+              const isClaimed = isDone && claimedSet.has(q.id);
               const isJustClaimed = recentlyClaimedId === q.id;
 
               return (

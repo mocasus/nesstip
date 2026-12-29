@@ -54,8 +54,8 @@ describe('Mobile Legends-style Ranked Quest system', () => {
       profile: driverProfile,
       orders,
       savedPlaces: [{ id: 'p1' }],
-      // Trying to claim customer quest 'cust_first_order' MUST be ignored for a driver!
-      claimedIds: ['cust_first_order', 'drv_first_done']
+      // Tampered localStorage: trying to claim customer quest 'cust_first_order' AND unearned 'drv_hundred_done' MUST give 0 fake XP!
+      claimedIds: ['cust_first_order', 'drv_first_done', 'drv_hundred_done']
     });
     expect(drvSummary.activeQuests.every((q) => q.role === 'driver')).toBe(true);
     expect(drvSummary.activeQuests.some((q) => q.id === 'drv_endless_order' && q.isRepeatable && q.pointsEarned === 1)).toBe(true);

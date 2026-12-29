@@ -148,6 +148,7 @@ export function AdminPanel({
   const [zoneAreaFilter, setZoneAreaFilter] = useState('all');
   const [savedZoneId, setSavedZoneId] = useState('');
   const [chatFilter, setChatFilter] = useState('with_chat');
+  const [chatQuery, setChatQuery] = useState('');
   const [selectedChatOrderId, setSelectedChatOrderId] = useState('');
   const [mobileChatView, setMobileChatView] = useState('list');
 
@@ -330,9 +331,21 @@ export function AdminPanel({
       return rank(a.status) - rank(b.status);
     });
 
-  const chatOrderList = orders.filter((o) =>
-    chatFilter === 'with_chat' ? (messagesByOrder[o.id]?.length || 0) > 0 : true
-  );
+  const qChat = chatQuery.trim().toLowerCase();
+  const chatOrderList = orders.filter((o) => {
+    const msgs = messagesByOrder[o.id] || [];
+    if (chatFilter === 'with_chat' && msgs.length === 0) return false;
+    if (!qChat) return true;
+    const hitOrder = [o.id, o.customer_name, o.driver_name, o.pickup_detail, o.dropoff_detail]
+      .filter(Boolean)
+      .some((v) => String(v).toLowerCase().includes(qChat));
+    if (hitOrder) return true;
+    return msgs.some((m) => String(m.body || '').toLowerCase().includes(qChat));
+  });
+  const completedOrderGmv = orders
+    .filter((o) => o.status === 'completed')
+    .reduce((sum, o) => sum + (Number(o.total_price) || 0), 0);
+  const activeOrdersCount = orders.filter((o) => ['accepted', 'heading', 'in_progress'].includes(o.status)).length;
   const activeChatOrder =
     orders.find((o) => o.id === selectedChatOrderId) ||
     chatOrderList[0] ||
@@ -1672,9 +1685,25 @@ export function AdminPanel({
         </div>
       )}
 
-      {/* ORDERS TAB */}
+      {/* ORDERS TAB (polished scannable cards + status accent stripe + summary KPI) */}
       {tab === 'orders' && (
         <div className="min-w-0 space-y-3">
+          {/* Mini Summary Strip */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-2xl border border-amber-200/80 bg-[#fffdf4] px-3 py-2">
+              <div className="num text-base font-extrabold text-[#9a7200]">{openOrders}</div>
+              <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Terbuka</div>
+            </div>
+            <div className="rounded-2xl border border-sky-200/80 bg-[#f4f9ff] px-3 py-2">
+              <div className="num text-base font-extrabold text-[#0a3566]">{activeOrdersCount}</div>
+              <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Sedang Jalan</div>
+            </div>
+            <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 px-3 py-2">
+              <div className="num truncate text-sm font-extrabold text-emerald-800 sm:text-base">{fmtRp(completedOrderGmv)}</div>
+              <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Total Selesai</div>
+            </div>
+          </div>
+
           <div className="flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
             <label className="relative flex min-w-0 flex-1 items-center">
               <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-slate-400" />
@@ -1688,8 +1717,8 @@ export function AdminPanel({
             <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
               {[
                 { id: 'all', label: `Semua (${orders.length})` },
-                { id: 'open', label: `Terbuka (${orders.filter((o) => o.status === 'open').length})` },
-                { id: 'active', label: `Jalan (${orders.filter((o) => ['accepted', 'heading', 'in_progress'].includes(o.status)).length})` },
+                { id: 'open', label: `Terbuka (${openOrders})` },
+                { id: 'active', label: `Jalan (${activeOrdersCount})` },
                 { id: 'completed', label: `Selesai (${orders.filter((o) => o.status === 'completed').length})` },
                 { id: 'cancelled', label: `Batal (${orders.filter((o) => o.status === 'cancelled').length})` }
               ].map((f) => (
@@ -1697,7 +1726,7 @@ export function AdminPanel({
                   key={f.id}
                   type="button"
                   onClick={() => setOrderFilter(f.id)}
-                  className={`anim-press h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold ${
+                  className={`anim-press h-8 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold transition-colors ${
                     orderFilter === f.id
                       ? 'bg-[#0a3566] text-[#f7ca14]'
                       : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -1711,92 +1740,154 @@ export function AdminPanel({
 
           <div className="grid min-w-0 gap-3 lg:grid-cols-2">
             {filteredOrders.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 lg:col-span-2">
-                Tidak ada pesanan pada filter ini.
-              </p>
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center lg:col-span-2">
+                <ClipboardList className="mx-auto h-6 w-6 text-slate-300" />
+                <p className="mt-2 text-xs font-bold text-slate-500">Tidak ada pesanan pada filter ini.</p>
+              </div>
             ) : (
               filteredOrders.map((o) => {
                 const st = ORDER_STATUS_META[o.status] || ORDER_STATUS_META.open;
                 const pm = PAYMENT_STATUS_META[o.payment_status] || PAYMENT_STATUS_META.unpaid;
                 const msgCount = messagesByOrder[o.id]?.length || 0;
                 const driverProf = o.driver_id ? profiles.find((p) => p.id === o.driver_id) : null;
+                const customerProf = o.customer_id ? profiles.find((p) => p.id === o.customer_id) : null;
+                const stripeCls =
+                  o.status === 'open'
+                    ? 'border-l-[#f7ca14]'
+                    : ['accepted', 'heading', 'in_progress'].includes(o.status)
+                      ? 'border-l-[#0a3566]'
+                      : o.status === 'completed'
+                        ? 'border-l-emerald-500'
+                        : 'border-l-slate-300';
+                const shortId = String(o.id || '').slice(-6);
+
                 return (
-                  <div
+                  <article
                     key={o.id}
-                    className="flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+                    className={`flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border border-l-4 border-slate-200/90 bg-white p-4 shadow-2xs transition-shadow hover:shadow-sm ${stripeCls}`}
                   >
                     <button
                       type="button"
                       onClick={() => onSelectOrder(o)}
                       className="w-full min-w-0 space-y-2.5 text-left"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-start justify-between gap-2">
                         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#e9eff6] px-2 py-0.5 text-[10px] font-bold text-[#0a3566]">
+                          <span className="num rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-slate-500">
+                            #{shortId}
+                          </span>
+                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                            o.service_type === 'jastip'
+                              ? 'bg-[#fff6cf] text-[#755800]'
+                              : 'bg-[#e9eff6] text-[#0a3566]'
+                          }`}>
                             {o.service_type === 'jastip' ? 'Jastip' : 'Anjem'}
                           </span>
                           <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${st.color}`}>{st.short}</span>
                           <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${pm.color}`}>{pm.label}</span>
                         </div>
-                        <span className="num shrink-0 text-sm font-extrabold text-[#0a3566] sm:text-base">{fmtRp(o.total_price)}</span>
+                        <span className="num shrink-0 text-sm font-extrabold text-[#022638] sm:text-base">{fmtRp(o.total_price)}</span>
                       </div>
 
                       <div className="relative pl-5 text-xs">
                         <span className="absolute bottom-2 left-[5px] top-2.5 border-l border-dashed border-slate-300" aria-hidden="true" />
-                        <div className="relative pb-1">
+                        <div className="relative pb-1.5">
                           <span className="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full bg-[#0a3566] ring-2 ring-white" aria-hidden="true" />
-                          <p className="break-words font-extrabold text-[#022638]">{o.pickup_detail}</p>
+                          <p className="truncate font-extrabold text-[#022638]">{o.pickup_detail}</p>
                         </div>
                         <div className="relative">
                           <span className="absolute -left-5 top-1 h-2.5 w-2.5 rounded-full bg-[#f7ca14] ring-2 ring-white" aria-hidden="true" />
-                          <p className="break-words font-bold text-slate-700">{o.dropoff_detail}</p>
+                          <p className="truncate font-semibold text-slate-600">{o.dropoff_detail}</p>
                         </div>
                       </div>
 
-                      <div className="grid gap-1.5 rounded-xl bg-[#f8fafc] p-2.5 text-xs sm:grid-cols-2">
-                        <div className="min-w-0">
-                          <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">Pemesan</span>
-                          <span className="block break-words font-bold text-[#022638]">{formatDisplayName(o.customer_name)}</span>
+                      <div className="grid gap-2 rounded-xl border border-slate-100 bg-[#f8fafc] p-2.5 text-xs sm:grid-cols-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#e9eff6] text-[10px] font-extrabold text-[#0a3566]">
+                            {formatDisplayName(o.customer_name || 'P').charAt(0).toUpperCase()}
+                          </span>
+                          <div className="min-w-0">
+                            <span className="block text-[9.5px] font-bold uppercase tracking-wide text-slate-400">Pemesan</span>
+                            <span className="block truncate font-bold text-[#022638]">{formatDisplayName(o.customer_name)}</span>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">Diambil oleh</span>
-                          {o.driver_name ? (
-                            <span className="block break-words font-extrabold text-emerald-700">
-                              {formatDisplayName(o.driver_name)}
-                              {driverProf?.phone ? ` · ${driverProf.phone}` : ''}
-                            </span>
-                          ) : (
-                            <span className="block font-semibold text-amber-700">Belum ada yang mengambil</span>
-                          )}
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-extrabold ${
+                            o.driver_name ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                          }`}>
+                            {o.driver_name ? formatDisplayName(o.driver_name).charAt(0).toUpperCase() : '?'}
+                          </span>
+                          <div className="min-w-0">
+                            <span className="block text-[9.5px] font-bold uppercase tracking-wide text-slate-400">Driver</span>
+                            {o.driver_name ? (
+                              <span className="block truncate font-extrabold text-emerald-700">
+                                {formatDisplayName(o.driver_name)}
+                              </span>
+                            ) : (
+                              <span className="block truncate font-semibold text-amber-700">Belum diambil</span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </button>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs">
-                      <span className="text-[11px] text-slate-500">{fmtDateRelative(o.created_at)}</span>
-                      <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-medium text-slate-400">
+                        {fmtDateRelative(o.created_at)}
+                        {o.distance_km > 0 ? ` · ${o.distance_km} km` : ''}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {customerProf?.phone && (
+                          <a
+                            href={buildWaUrl(customerProf.phone, `Halo ${formatDisplayName(o.customer_name)}, ini Admin Nesstip terkait order #${shortId}.`)}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="WA Pemesan"
+                            aria-label="WA Pemesan"
+                            className="anim-press inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                          >
+                            <WhatsAppIcon className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                        {driverProf?.phone && (
+                          <a
+                            href={buildWaUrl(driverProf.phone, `Halo ${formatDisplayName(o.driver_name)}, ini Admin Nesstip terkait order #${shortId}.`)}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="WA Driver"
+                            aria-label="WA Driver"
+                            className="anim-press inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2 text-[10px] font-bold text-white hover:bg-emerald-700"
+                          >
+                            <WhatsAppIcon className="h-3 w-3" /> Drv
+                          </a>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
                             setSelectedChatOrderId(o.id);
                             setChatFilter(msgCount > 0 ? 'with_chat' : 'all');
+                            setMobileChatView('chat');
                             setTab('chats');
                           }}
-                          className="anim-press inline-flex h-8 items-center gap-1 rounded-lg border border-[#0a3566]/20 bg-[#e9eff6] px-2.5 text-[11px] font-bold text-[#0a3566]"
+                          className={`anim-press inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold ${
+                            msgCount > 0
+                              ? 'border border-[#0a3566]/20 bg-[#eef4fb] text-[#0a3566] hover:bg-[#dfe9f6]'
+                              : 'border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'
+                          }`}
                         >
                           <MessageCircle className="h-3.5 w-3.5" />
-                          {msgCount > 0 ? `Chat (${msgCount})` : 'Cek chat'}
+                          <span className="num">{msgCount > 0 ? msgCount : 'Chat'}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => onSelectOrder(o)}
-                          className="anim-press h-8 rounded-lg bg-[#0a3566] px-3 text-[11px] font-bold text-white"
+                          className="anim-press h-8 rounded-lg bg-[#0a3566] px-3 text-[11px] font-extrabold text-[#f7ca14] hover:bg-[#022638]"
                         >
                           Detail
                         </button>
                       </div>
                     </div>
-                  </div>
+                  </article>
                 );
               })
             )}
@@ -1804,123 +1895,166 @@ export function AdminPanel({
         </div>
       )}
 
-      {/* ADMIN-ONLY CONVERSATIONS TAB */}
+      {/* ADMIN-ONLY CONVERSATIONS TAB (polished inbox & clean chatroom) */}
       {tab === 'chats' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#0a3566]/15 bg-[#f4f7fb] px-4 py-3 text-xs text-[#0a3566]">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#0a3566]/15 bg-[#f4f7fb] px-4 py-2.5 text-xs text-[#0a3566]">
             <span className="inline-flex items-center gap-2 font-bold">
-              <Lock className="h-4 w-4 shrink-0" />
-              Pantauan percakapan khusus Admin — menampilkan pemesan, driver yang mengambil pesanan, dan seluruh riwayat chat live.
+              <Lock className="h-3.5 w-3.5 shrink-0" />
+              Pantauan percakapan order live (khusus Admin)
             </span>
-            <div className="inline-flex rounded-xl bg-white p-0.5 text-[11px] font-bold">
+            <div className="inline-flex rounded-xl border border-slate-200/80 bg-white p-0.5 text-[11px] font-bold">
               <button
                 type="button"
                 onClick={() => setChatFilter('with_chat')}
-                className={`rounded-lg px-2.5 py-1 ${chatFilter === 'with_chat' ? 'bg-[#0a3566] text-white' : 'text-slate-600'}`}
+                className={`rounded-lg px-2.5 py-1 transition-colors ${chatFilter === 'with_chat' ? 'bg-[#0a3566] text-[#f7ca14]' : 'text-slate-600 hover:text-[#022638]'}`}
               >
                 Ada chat ({chatOrderCount})
               </button>
               <button
                 type="button"
                 onClick={() => setChatFilter('all')}
-                className={`rounded-lg px-2.5 py-1 ${chatFilter === 'all' ? 'bg-[#0a3566] text-white' : 'text-slate-600'}`}
+                className={`rounded-lg px-2.5 py-1 transition-colors ${chatFilter === 'all' ? 'bg-[#0a3566] text-[#f7ca14]' : 'text-slate-600 hover:text-[#022638]'}`}
               >
-                Semua order ({orders.length})
+                Semua ({orders.length})
               </button>
             </div>
           </div>
 
-          <div className="grid min-w-0 gap-4 lg:grid-cols-[0.88fr_1.12fr]">
-            {/* Order list (hidden on mobile when viewing conversation) */}
-            <div className={`max-h-[540px] min-w-0 space-y-2 overflow-y-auto pr-1 ${mobileChatView === 'chat' ? 'hidden lg:block' : 'block'}`}>
-              {chatOrderList.length === 0 ? (
-                <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
-                  Belum ada percakapan di order mana pun.
-                </p>
-              ) : (
-                chatOrderList.map((o) => {
-                  const msgs = messagesByOrder[o.id] || [];
-                  const lastMsg = msgs[msgs.length - 1];
-                  const active = activeChatOrder?.id === o.id;
-                  const st = ORDER_STATUS_META[o.status] || ORDER_STATUS_META.open;
-                  return (
-                    <button
-                      key={o.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedChatOrderId(o.id);
-                        setMobileChatView('chat');
-                      }}
-                      className={`flex w-full min-w-0 flex-col gap-1.5 overflow-hidden rounded-2xl border p-3.5 text-left transition-colors ${
-                        active
-                          ? 'border-[#0a3566] bg-[#e9eff6]/65'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${st.color}`}>{st.short}</span>
-                        <span className="num text-[10px] font-bold text-[#0a3566]">{msgs.length} pesan</span>
-                      </div>
-                      <div className="truncate text-xs font-extrabold text-[#022638]">{o.pickup_detail} → {o.dropoff_detail}</div>
-                      <div className="truncate text-[11px] text-slate-600">
-                        <strong>{formatDisplayName(o.customer_name)}</strong>
-                        {' → '}
-                        {o.driver_name ? (
-                          <strong className="text-emerald-700">{formatDisplayName(o.driver_name)}</strong>
-                        ) : (
-                          <span className="text-amber-700">Belum diambil</span>
-                        )}
-                      </div>
-                      {lastMsg && (
-                        <p className="truncate rounded-lg bg-white/80 px-2 py-1 text-[11px] text-slate-500">
-                          <strong>{formatDisplayName(lastMsg.sender_name)}:</strong> {lastMsg.body}
-                        </p>
-                      )}
-                    </button>
-                  );
-                })
-              )}
+          <div className="grid min-w-0 gap-3 lg:grid-cols-[320px_1fr]">
+            {/* Inbox Order List */}
+            <div className={`flex max-h-[600px] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white ${mobileChatView === 'chat' ? 'hidden lg:flex' : 'flex'}`}>
+              <div className="shrink-0 border-b border-slate-100 p-2.5">
+                <label className="relative flex items-center">
+                  <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
+                  <input
+                    value={chatQuery}
+                    onChange={(e) => setChatQuery(e.target.value)}
+                    placeholder="Cari nama, rute, atau isi pesan..."
+                    className="h-8 w-full rounded-xl border border-slate-200 bg-[#f8fafc] pl-8 pr-3 text-[11px] outline-none focus:border-[#0a3566] focus:bg-white"
+                  />
+                </label>
+              </div>
+
+              <div className="flex-1 divide-y divide-slate-100 overflow-y-auto overscroll-contain">
+                {chatOrderList.length === 0 ? (
+                  <div className="p-8 text-center">
+                    <MessageCircle className="mx-auto h-6 w-6 text-slate-300" />
+                    <p className="mt-2 text-xs font-semibold text-slate-500">
+                      {qChat ? 'Tidak ada percakapan yang cocok.' : 'Belum ada percakapan di order mana pun.'}
+                    </p>
+                  </div>
+                ) : (
+                  chatOrderList.map((o) => {
+                    const msgs = messagesByOrder[o.id] || [];
+                    const lastMsg = msgs[msgs.length - 1];
+                    const active = activeChatOrder?.id === o.id;
+                    const st = ORDER_STATUS_META[o.status] || ORDER_STATUS_META.open;
+                    return (
+                      <button
+                        key={o.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedChatOrderId(o.id);
+                          setMobileChatView('chat');
+                        }}
+                        className={`flex w-full min-w-0 flex-col gap-1 border-l-3 px-3.5 py-3 text-left transition-colors ${
+                          active
+                            ? 'border-l-[#0a3566] bg-[#eef4fb]/80'
+                            : 'border-l-transparent bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className={`shrink-0 rounded-full border px-1.5 py-px text-[9px] font-bold ${st.color}`}>
+                              {st.short}
+                            </span>
+                            <span className="truncate text-[11px] font-extrabold text-[#022638]">
+                              {formatDisplayName(o.customer_name)}
+                            </span>
+                          </div>
+                          {msgs.length > 0 && (
+                            <span className="num shrink-0 rounded-full bg-[#0a3566] px-1.5 py-px text-[9px] font-extrabold text-[#f7ca14]">
+                              {msgs.length}
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate text-[11px] font-medium text-slate-500">
+                          {o.pickup_detail} → {o.dropoff_detail}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                          {lastMsg ? (
+                            <p className="min-w-0 flex-1 truncate text-slate-600">
+                              <strong className="text-[#022638]">{formatDisplayName(lastMsg.sender_name).split(/\s+/)[0]}:</strong>{' '}
+                              {lastMsg.body}
+                            </p>
+                          ) : (
+                            <span className="italic text-slate-400">Belum ada pesan</span>
+                          )}
+                          {lastMsg?.created_at && (
+                            <span className="shrink-0 text-[9.5px] font-medium text-slate-400">
+                              {fmtTime(lastMsg.created_at)}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
             </div>
 
-            {/* Conversation viewer */}
-            <div className={`flex max-h-[540px] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white ${mobileChatView === 'list' ? 'hidden lg:flex' : 'flex'}`}>
+            {/* Clean Chatroom Viewer */}
+            <div className={`flex max-h-[600px] min-h-[420px] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white ${mobileChatView === 'list' ? 'hidden lg:flex' : 'flex'}`}>
               {!activeChatOrder ? (
-                <div className="flex flex-1 items-center justify-center p-10 text-center text-sm text-slate-400">
-                  Pilih salah satu order di kiri untuk melihat percakapan.
+                <div className="flex flex-1 flex-col items-center justify-center gap-2 p-10 text-center text-slate-400">
+                  <MessageCircle className="h-8 w-8 text-slate-200" />
+                  <p className="text-xs font-semibold">Pilih salah satu order di sebelah kiri untuk membaca chat.</p>
                 </div>
               ) : (
                 <>
-                  <div className="space-y-2 border-b border-slate-100 bg-[#f8fafc] p-4">
-                    <button
-                      type="button"
-                      onClick={() => setMobileChatView('list')}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-[#0a3566] lg:hidden"
-                    >
-                      ← Daftar order
-                    </button>
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <h3 className="break-words text-sm font-extrabold text-[#022638]">
-                          {activeChatOrder.pickup_detail} → {activeChatOrder.dropoff_detail}
-                        </h3>
-                        <p className="break-all text-[11px] text-slate-500">
-                          ID: <code>{activeChatOrder.id}</code> · {fmtRp(activeChatOrder.total_price)}
-                        </p>
+                  <div className="shrink-0 space-y-2.5 border-b border-slate-200/80 bg-white px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setMobileChatView('list')}
+                          className="inline-flex h-8 shrink-0 items-center rounded-lg border border-slate-200 bg-[#f8fafc] px-2.5 text-[11px] font-bold text-[#0a3566] lg:hidden"
+                        >
+                          ← Inbox
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="truncate text-sm font-extrabold text-[#022638]">
+                            {activeChatOrder.pickup_detail} → {activeChatOrder.dropoff_detail}
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-500">
+                            <span className="num font-mono text-[10px]">#{String(activeChatOrder.id || '').slice(-6)}</span>
+                            <span>·</span>
+                            <span className="num font-bold text-[#0a3566]">{fmtRp(activeChatOrder.total_price)}</span>
+                            <span>·</span>
+                            <span>{ORDER_STATUS_META[activeChatOrder.status]?.short || activeChatOrder.status}</span>
+                          </div>
+                        </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => onSelectOrder(activeChatOrder)}
-                        className="anim-press h-8 shrink-0 rounded-lg bg-[#0a3566] px-3 text-[11px] font-bold text-[#f7ca14]"
+                        className="anim-press h-8 shrink-0 rounded-xl bg-[#0a3566] px-3 text-[11px] font-extrabold text-[#f7ca14] hover:bg-[#022638]"
                       >
-                        Buka detail order
+                        Buka order
                       </button>
                     </div>
 
+                    {/* Compact Participants Row */}
                     <div className="grid gap-2 text-xs sm:grid-cols-2">
-                      <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
-                        <div className="min-w-0">
-                          <span className="block text-[10px] font-bold uppercase text-slate-400">Pemesan</span>
-                          <span className="block truncate font-bold text-[#022638]">{formatDisplayName(activeChatOrder.customer_name)}</span>
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-[#f8fafc] px-2.5 py-1.5">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#e9eff6] text-[10px] font-extrabold text-[#0a3566]">
+                            C
+                          </span>
+                          <span className="truncate text-[11.5px] font-bold text-[#022638]">
+                            {formatDisplayName(activeChatOrder.customer_name)}
+                          </span>
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
                           {activeCustomerProfile?.phone && (
@@ -1928,9 +2062,10 @@ export function AdminPanel({
                               href={buildWaUrl(activeCustomerProfile.phone, `Halo ${activeCustomerProfile.full_name}, ini Admin Nesstip.`)}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-50 px-2 text-[10px] font-bold text-emerald-700"
+                              title="WA Pemesan"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
                             >
-                              <WhatsAppIcon className="h-3 w-3" /> WA
+                              <WhatsAppIcon className="h-3.5 w-3.5" />
                             </a>
                           )}
                           {activeCustomerProfile && activeCustomerProfile.role !== 'admin' && (
@@ -1952,11 +2087,13 @@ export function AdminPanel({
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/40 px-3 py-2">
-                        <div className="min-w-0">
-                          <span className="block text-[10px] font-bold uppercase text-emerald-700">Diambil oleh</span>
-                          <span className="block truncate font-extrabold text-[#022638]">
-                            {activeChatOrder.driver_name ? formatDisplayName(activeChatOrder.driver_name) : 'Belum diambil driver'}
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/50 px-2.5 py-1.5">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-[10px] font-extrabold text-white">
+                            D
+                          </span>
+                          <span className="truncate text-[11.5px] font-bold text-[#022638]">
+                            {activeChatOrder.driver_name ? formatDisplayName(activeChatOrder.driver_name) : 'Belum diambil'}
                           </span>
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
@@ -1965,9 +2102,10 @@ export function AdminPanel({
                               href={buildWaUrl(activeDriverProfile.phone, `Halo ${activeDriverProfile.full_name}, ini Admin Nesstip.`)}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-600 px-2 text-[10px] font-bold text-white"
+                              title="WA Driver"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
                             >
-                              <WhatsAppIcon className="h-3 w-3" /> WA
+                              <WhatsAppIcon className="h-3.5 w-3.5" />
                             </a>
                           )}
                           {activeDriverProfile && activeDriverProfile.role !== 'admin' && (
@@ -1991,44 +2129,75 @@ export function AdminPanel({
                     </div>
                   </div>
 
-                  <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
+                  {/* Message Canvas with Date Dividers */}
+                  <div className="flex-1 space-y-2 overflow-y-auto overscroll-contain bg-[#f3f6fa] p-4">
                     {activeChatMessages.length === 0 ? (
-                      <p className="py-10 text-center text-xs text-slate-400">
-                        Belum ada pesan chat pada pesanan ini.
-                      </p>
+                      <div className="flex h-full flex-col items-center justify-center gap-1.5 py-12 text-center text-slate-400">
+                        <MessageCircle className="h-7 w-7 text-slate-300" />
+                        <p className="text-xs font-semibold">Belum ada pesan chat pada pesanan ini.</p>
+                      </div>
                     ) : (
-                      activeChatMessages.map((m) => {
+                      activeChatMessages.map((m, idx) => {
                         const isDriverMsg =
                           m.sender_role === 'driver' ||
                           (activeChatOrder.driver_id && m.sender_id === activeChatOrder.driver_id);
                         const isAdminMsg = m.sender_role === 'admin';
+                        const curDay = m.created_at ? new Date(m.created_at).toDateString() : '';
+                        const prevDay =
+                          idx > 0 && activeChatMessages[idx - 1]?.created_at
+                            ? new Date(activeChatMessages[idx - 1].created_at).toDateString()
+                            : '';
+                        const showDatePill = curDay && curDay !== prevDay;
+                        const dayLabel = showDatePill
+                          ? new Date(m.created_at).toLocaleDateString('id-ID', {
+                              weekday: 'short',
+                              day: 'numeric',
+                              month: 'short'
+                            })
+                          : '';
+
                         return (
-                          <div key={m.id} className={`flex flex-col ${isDriverMsg ? 'items-end' : 'items-start'}`}>
-                            <div className="mb-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
-                              <span className="font-bold text-[#022638]">{formatDisplayName(m.sender_name)}</span>
-                              <span
-                                className={`rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase ${
+                          <div key={m.id} className="space-y-1.5">
+                            {showDatePill && (
+                              <div className="my-2 flex justify-center">
+                                <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10px] font-bold text-slate-500 shadow-2xs">
+                                  {dayLabel}
+                                </span>
+                              </div>
+                            )}
+                            <div className={`flex flex-col ${isDriverMsg ? 'items-end' : 'items-start'}`}>
+                              <div className="mb-0.5 flex items-center gap-1.5 px-1 text-[10px] text-slate-500">
+                                <span className="font-bold text-[#022638]">{formatDisplayName(m.sender_name)}</span>
+                                <span
+                                  className={`rounded px-1.5 py-px text-[8.5px] font-extrabold uppercase ${
+                                    isAdminMsg
+                                      ? 'bg-[#0a3566] text-[#f7ca14]'
+                                      : isDriverMsg
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : 'bg-slate-200/80 text-slate-600'
+                                  }`}
+                                >
+                                  {isAdminMsg ? 'Admin' : isDriverMsg ? 'Driver' : 'Pemesan'}
+                                </span>
+                              </div>
+                              <div
+                                className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed shadow-2xs ${
                                   isAdminMsg
-                                    ? 'bg-[#0a3566] text-[#f7ca14]'
+                                    ? 'bg-[#0a3566] text-white'
                                     : isDriverMsg
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : 'bg-slate-100 text-slate-600'
+                                      ? 'rounded-tr-sm bg-emerald-600 text-white'
+                                      : 'rounded-tl-sm border border-slate-200/70 bg-white text-[#022638]'
                                 }`}
                               >
-                                {isAdminMsg ? 'Admin' : isDriverMsg ? 'Driver' : 'Pemesan'}
-                              </span>
-                              <span>{fmtTime(m.created_at)}</span>
-                            </div>
-                            <div
-                              className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed ${
-                                isAdminMsg
-                                  ? 'bg-[#0a3566] text-white'
-                                  : isDriverMsg
-                                    ? 'rounded-tr-sm bg-emerald-600 text-white'
-                                    : 'rounded-tl-sm bg-[#eef2f6] text-[#022638]'
-                              }`}
-                            >
-                              {m.body}
+                                <p className="whitespace-pre-line break-words">{m.body}</p>
+                                <span
+                                  className={`num mt-1 block text-right text-[9.5px] ${
+                                    isAdminMsg || isDriverMsg ? 'text-white/75' : 'text-slate-400'
+                                  }`}
+                                >
+                                  {fmtTime(m.created_at)}
+                                </span>
+                              </div>
                             </div>
                           </div>
                         );

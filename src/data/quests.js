@@ -666,11 +666,13 @@ export function getQuestSummary({ profile, orders = [], savedPlaces = [], claime
   const activeQuests = roleTrack === 'driver' ? driverQuests : customerQuests;
   const finiteQuests = activeQuests.filter((q) => !q.isRepeatable);
   const claimedSet = new Set(claimedIds);
-  const claimedQuestXp = finiteQuests.reduce((sum, q) => sum + (claimedSet.has(q.id) ? q.xp : 0), 0);
+  // Anti-tamper guard: a quest ID in localStorage ONLY counts if the real progress actually meets target
+  const isLegitClaimed = (q) => q.progress >= q.target && claimedSet.has(q.id);
+  const claimedQuestXp = finiteQuests.reduce((sum, q) => sum + (isLegitClaimed(q) ? q.xp : 0), 0);
   const xp = claimedQuestXp + activityXp;
   const claimableCount = finiteQuests.filter((q) => q.progress >= q.target && !claimedSet.has(q.id)).length;
   const completedCount = finiteQuests.filter((q) => q.progress >= q.target).length;
-  const claimedCount = finiteQuests.filter((q) => claimedSet.has(q.id)).length;
+  const claimedCount = finiteQuests.filter(isLegitClaimed).length;
   const claimableXp = finiteQuests.reduce(
     (sum, q) => sum + (q.progress >= q.target && !claimedSet.has(q.id) ? q.xp : 0),
     0
