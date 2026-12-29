@@ -848,27 +848,177 @@ export const LOCAL_PLACE_SUGGESTIONS = [
   { id: 'print-mangga', label: 'Fotokopi / Print Gg. Mangga', area: 'Sekaran', lat: -7.0455, lng: 110.3922 }
 ];
 
+export function extractGmapsUrl(text) {
+  const s = String(text || '').trim();
+  if (!s) return '';
+  const m = s.match(/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/(?:kgs|maps)|(?:www\.)?google\.(?:com|co\.id)\/maps|maps\.google\.(?:com|co\.id))[^\s"'<>]*/i);
+  return m ? m[0].replace(/[),.;]+$/, '') : '';
+}
+
+export function isShortGmapsUrl(url) {
+  return /^https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/(?:kgs|maps))/i.test(String(url || '').trim());
+}
+
+function cleanGmapsLabel(raw) {
+  if (!raw) return '';
+  let s = String(raw);
+  try {
+    s = decodeURIComponent(s.replace(/\+/g, ' '));
+  } catch {
+    s = s.replace(/\+/g, ' ');
+  }
+  s = s
+    .replace(/\s*[-–|]\s*Google Maps.*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s || /^google maps$/i.test(s) || /^https?:\/\//i.test(s)) return '';
+  if (/^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(s)) return '';
+  return s.slice(0, 120);
+}
+
+export function parseGmapsRoute(text) {
+  const urlStr = extractGmapsUrl(text);
+  if (!urlStr) return null;
+  try {
+    const u = new URL(urlStr);
+    const sp = u.searchParams;
+    const parseEndpoint = (val) => {
+      const s = String(val || '').trim();
+      if (!s) return null;
+      const cm = s.match(/^(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})$/);
+      if (cm) {
+        const lat = Number(cm[1]);
+        const lng = Number(cm[2]);
+        if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+          return { lat, lng, label: 'Titik dari link Maps', area: 'Area UNNES' };
+        }
+      }
+      const label = cleanGmapsLabel(s);
+      return label ? { lat: null, lng: null, label, area: 'Area UNNES' } : null;
+    };
+
+    const qOrigin = sp.get('origin') || sp.get('saddr') || '';
+    const qDest = sp.get('destination') || sp.get('daddr') || '';
+    if (qOrigin && qDest) {
+      const origin = parseEndpoint(qOrigin);
+      const destination = parseEndpoint(qDest);
+      if (origin && destination) {
+        return { isRoute: true, origin, destination, url: urlStr };
+      }
+    }
+
+    const dm = u.pathname.match(/\/maps\/dir\/([^@]+?)(?:\/@|\/data=|$)/i);
+    if (dm) {
+      const segs = dm[1]
+        .split('/')
+        .map((seg) => seg.trim())
+        .filter((seg) => seg && !/^data=/i.test(seg) && !/^am=/i.test(seg));
+      if (segs.length >= 2) {
+        const origin = parseEndpoint(cleanGmapsLabel(segs[0]) || segs[0]);
+        const destination = parseEndpoint(cleanGmapsLabel(segs[1]) || segs[1]);
+        if (origin && destination) {
+          return { isRoute: true, origin, destination, url: urlStr };
+        }
+      }
+    }
+  } catch {
+    // ignore malformed URL
+  }
+  return null;
+}
+
 export function parseGmapsCoords(text) {
   const s = String(text || '').trim();
   if (!s) return null;
-  // Formats: @-7.0505,110.3924 | q=-7.0505,110.3924 | ll=-7.0505,110.3924 | !3d-7.0505!4d110.3924 | raw "-7.0505, 110.3924"
+
+  let decoded = s;
+  try {
+    decoded = decodeURIComponent(s);
+  } catch {
+    // keep raw string
+  }
+
+  // Extract optional place name from /maps/place/Nama+Tempat/
+  const placeMatch = s.match(/\/maps\/place\/([^/@?#]+)/i);
+  const placeLabel = placeMatch ? cleanGmapsLabel(placeMatch[1]) : '';
+
+  // Also capture friendly prefix text if user pasted "Kos Melati https://..."
+  const urlInText = extractGmapsUrl(s);
+  const prefixLabel = urlInText
+    ? cleanGmapsLabel(s.replace(urlInText, '').replace(/[,·|-]+\s*$/, ''))
+    : '';
+
+  // Prefer exact pin coords (!3d/!4d) before viewport center (@lat,lng)
   const patterns = [
-    /@(-?\d{1,2}\.\d{3,}),\s*(-?\d{1,3}\.\d{3,})/,
-    /!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{1,3}\.\d{3,})/,
-    /[?&](?:q|ll|query)=(-?\d{1,2}\.\d{3,}),\s*(-?\d{1,3}\.\d{3,})/,
-    /^\s*(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})\s*$/
+    { re: /!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{1,3}\.\d{3,})/, swap: false },
+    { re: /!2d(-?\d{1,2}\.\d{3,})!1d(-?\d{1,3}\.\d{3,})/, swap: false },
+    { re: /!1d(-?\d{1,3}\.\d{3,})!2d(-?\d{1,2}\.\d{3,})/, swap: true },
+    { re: /[?&](?:q|ll|query|destination|daddr|saddr|center|viewpoint)=(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/i, swap: false },
+    { re: /@(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/, swap: false },
+    { re: /^\s*(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})\s*$/, swap: false }
   ];
-  for (const re of patterns) {
-    const m = s.match(re);
+
+  for (const { re, swap } of patterns) {
+    const m = decoded.match(re);
     if (m) {
-      const lat = Number(m[1]);
-      const lng = Number(m[2]);
+      const lat = Number(swap ? m[2] : m[1]);
+      const lng = Number(swap ? m[1] : m[2]);
       if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
-        return { lat, lng, label: 'Titik dari link Maps', area: 'Area UNNES' };
+        return {
+          lat,
+          lng,
+          label: prefixLabel || placeLabel || 'Titik dari link Maps',
+          area: 'Area UNNES'
+        };
       }
     }
   }
   return null;
+}
+
+export async function resolveGmapsInput(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return null;
+
+  // 1. Instant local check for route links (/dir/)
+  const localRoute = parseGmapsRoute(raw);
+  if (localRoute) {
+    // If origin/destination lack numeric coords, still return route so caller can geocode text names!
+    return { ok: true, ...localRoute, lat: localRoute.destination?.lat ?? null, lng: localRoute.destination?.lng ?? null };
+  }
+
+  // 2. Instant local check for full Google Maps URLs or raw coords
+  const localCoords = parseGmapsCoords(raw);
+  if (localCoords) {
+    return { ok: true, isRoute: false, ...localCoords };
+  }
+
+  // 3. Short links (maps.app.goo.gl, goo.gl/maps, g.co/kgs) or /place/ without coords -> server resolver
+  const url = extractGmapsUrl(raw);
+  if (!url) return null;
+
+  try {
+    const res = await fetch(`/api/resolve-maps?url=${encodeURIComponent(url)}`, {
+      headers: { Accept: 'application/json' }
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data?.ok) return null;
+    const prefixLabel = cleanGmapsLabel(raw.replace(url, '').replace(/[,·|-]+\s*$/, ''));
+    return {
+      ok: true,
+      isRoute: Boolean(data.isRoute),
+      lat: data.lat != null ? Number(data.lat) : null,
+      lng: data.lng != null ? Number(data.lng) : null,
+      label: prefixLabel || data.label || 'Titik dari link Maps',
+      area: data.area || 'Area UNNES',
+      origin: data.origin || null,
+      destination: data.destination || null,
+      resolvedUrl: data.resolvedUrl || url
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function searchUnnesPlaces(query) {

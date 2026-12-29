@@ -7,6 +7,24 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_4_10',
+    version: 'v3.4.10',
+    title: 'Auto-Deteksi Link & Rute Google Maps Lebih Akurat',
+    summary: 'Tempel link pendek atau link rute Google Maps langsung terbaca titik jemput, tujuan, dan estimasi jaraknya.',
+    items: [
+      {
+        type: 'fixing',
+        text: 'Mendukung link pendek Google Maps (maps.app.goo.gl / goo.gl/maps) dan link rute lengkap (origin → destination) langsung saat membuat pesanan.'
+      },
+      {
+        type: 'fixing',
+        text: 'Nama tempat otomatis terisi rapi dan tombol rute untuk driver selalu mengarah ke titik akurat meski customer menempel link langsung di kolom alamat.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T20:55:00+07:00'
+  },
+  {
     id: 'pn_v3_4_9',
     version: 'v3.4.9',
     title: 'Tampilan Penyesuaian Total Lebih Rapi',

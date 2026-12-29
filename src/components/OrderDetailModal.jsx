@@ -37,6 +37,7 @@ import {
   buildCsWaUrl,
   buildWaUrl,
   estimateEtaMinutes,
+  extractGmapsUrl,
   fmtDateRelative,
   fmtRp,
   fmtSchedule,
@@ -50,6 +51,7 @@ import {
   MIN_CUSTOMER_CANCEL_MS,
   OPEN_ORDER_REMINDER_MS,
   ORDER_STATUS_META,
+  parseGmapsCoords,
   PAYMENT_STATUS_META
 } from '../data/unnes';
 import { getGeoErrorInfo } from '../lib/geo';
@@ -579,11 +581,22 @@ export function OrderDetailModal({
       : 'Lokasi live tersedia'
     : '';
 
+  const parsedPickupLink = !hasMapCoords ? parseGmapsCoords(order.pickup_detail) : null;
+  const parsedDropoffLink = !hasMapCoords ? parseGmapsCoords(order.dropoff_detail) : null;
+  const rawPickupUrl = !hasMapCoords ? extractGmapsUrl(order.pickup_detail) : '';
+  const rawDropoffUrl = !hasMapCoords ? extractGmapsUrl(order.dropoff_detail) : '';
+
   const gmapsUrl = hasLiveCustomer && isActingDriver
     ? `https://www.google.com/maps/dir/?api=1&destination=${order.customer_live_lat},${order.customer_live_lng}`
     : hasMapCoords
       ? `https://www.google.com/maps/dir/?api=1&origin=${order.pickup_lat},${order.pickup_lng}&destination=${order.dropoff_lat},${order.dropoff_lng}`
-      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${order.pickup_detail}, UNNES Sekaran Semarang`)}`;
+      : parsedPickupLink && parsedDropoffLink
+        ? `https://www.google.com/maps/dir/?api=1&origin=${parsedPickupLink.lat},${parsedPickupLink.lng}&destination=${parsedDropoffLink.lat},${parsedDropoffLink.lng}`
+        : parsedDropoffLink
+          ? `https://www.google.com/maps/dir/?api=1&destination=${parsedDropoffLink.lat},${parsedDropoffLink.lng}`
+          : parsedPickupLink
+            ? `https://www.google.com/maps/search/?api=1&query=${parsedPickupLink.lat},${parsedPickupLink.lng}`
+            : rawDropoffUrl || rawPickupUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${order.pickup_detail}, UNNES Sekaran Semarang`)}`;
 
   const needsQrisPayment =
     order.payment_method === 'qris' &&

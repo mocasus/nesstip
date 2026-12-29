@@ -26,10 +26,14 @@ import {
   containsWaOrPhone,
   DEFAULT_ZONES,
   estimateEtaMinutes,
+  extractGmapsUrl,
   fmtRp,
   isGacoanPlace,
+  isShortGmapsUrl,
   parseGmapsCoords,
+  parseGmapsRoute,
   QUICK_ROUTE_TEMPLATES,
+  resolveGmapsInput,
   searchUnnesPlaces,
   UNNES_SPOTS,
   WA_IN_NOTES_ERROR
@@ -76,7 +80,9 @@ export function CreateOrderModal({
   const [suggestTarget, setSuggestTarget] = useState(null);
   const [suggestions, setSuggestions] = useState([]);
   const [searchingSuggest, setSearchingSuggest] = useState(false);
+  const [mapsResolving, setMapsResolving] = useState(null);
   const debounceRef = useRef(null);
+  const mapsReqRef = useRef(0);
 
   const [activeTarget, setActiveTarget] = useState('pickup');
   const [pickup, setPickup] = useState(UNNES_SPOTS[1]);
@@ -272,24 +278,132 @@ export function CreateOrderModal({
   const selectedZone = zoneList.find((z) => z.id === resolvedZoneId) || zoneList[0];
   const zoneLabel = ZONE_FRIENDLY_NAME[selectedZone?.area_group] || selectedZone?.area_group || 'Sekitar UNNES';
 
+  const applyDetectedPoint = (targetKey, point) => {
+    const cleanPoint = {
+      lat: Number(point.lat),
+      lng: Number(point.lng),
+      label: point.label || 'Titik dari link Maps',
+      area: point.area || 'Area UNNES'
+    };
+    if (targetKey === 'dropoff') {
+      setGeocodedDropoff(cleanPoint);
+      setDropoff(cleanPoint);
+      if (cleanPoint.label && cleanPoint.label !== 'Titik dari link Maps') {
+        setDropoffText(cleanPoint.label);
+      }
+    } else {
+      const idx = Number(String(targetKey).split('_')[1] || 0);
+      setGeocodedPickup(cleanPoint);
+      setPickup(cleanPoint);
+      if (cleanPoint.label && cleanPoint.label !== 'Titik dari link Maps') {
+        setPickupPlaces((prev) => prev.map((p, i) => (i === idx ? cleanPoint.label : p)));
+      }
+    }
+  };
+
   const triggerAutoSuggest = (targetKey, value) => {
     clearTimeout(debounceRef.current);
-    const parsed = parseGmapsCoords(value);
-    if (parsed) {
-      if (targetKey === 'dropoff') {
-        setGeocodedDropoff(parsed);
-        setDropoff(parsed);
-      } else {
-        setGeocodedPickup(parsed);
-        setPickup(parsed);
-      }
+    const raw = String(value || '').trim();
+    const detectedUrl = extractGmapsUrl(raw);
+    const isDrop = targetKey === 'dropoff';
+
+    // 1. Instant local route detection (/maps/dir/...)
+    const localRoute = parseGmapsRoute(raw);
+    if (localRoute) {
       setSuggestTarget(null);
       setSuggestions([]);
-      onToast?.('Koordinat dari link Google Maps terdeteksi.', 'success');
+      setSearchingSuggest(false);
+      if (localRoute.origin?.lat != null && localRoute.origin?.lng != null) {
+        applyDetectedPoint('pickup_0', localRoute.origin);
+      } else if (localRoute.origin?.label) {
+        setPickupPlaces((prev) => prev.map((p, i) => (i === 0 ? localRoute.origin.label : p)));
+      }
+      if (localRoute.destination?.lat != null && localRoute.destination?.lng != null) {
+        applyDetectedPoint('dropoff', localRoute.destination);
+      } else if (localRoute.destination?.label) {
+        setDropoffText(localRoute.destination.label);
+      }
+      onToast?.('Rute dari link Google Maps terdeteksi.', 'success');
       return;
     }
 
-    if (String(value || '').trim().length < 2) {
+    // 2. Instant local coordinate detection (full URL or raw "lat, lng")
+    const parsed = parseGmapsCoords(raw);
+    if (parsed) {
+      applyDetectedPoint(targetKey, parsed);
+      setSuggestTarget(null);
+      setSuggestions([]);
+      setSearchingSuggest(false);
+      setMapsResolving(null);
+      onToast?.(
+        parsed.label && parsed.label !== 'Titik dari link Maps'
+          ? `Lokasi terdeteksi: ${parsed.label}`
+          : 'Koordinat dari link Google Maps terdeteksi.',
+        'success'
+      );
+      return;
+    }
+
+    // 3. Short link (maps.app.goo.gl, goo.gl/maps) or /maps/place/ without inline coords -> resolve via API
+    if (detectedUrl && (isShortGmapsUrl(detectedUrl) || /\/maps\//i.test(detectedUrl))) {
+      const reqId = ++mapsReqRef.current;
+      setSuggestTarget(null);
+      setSuggestions([]);
+      setSearchingSuggest(false);
+      setMapsResolving(isDrop ? 'dropoff' : 'pickup');
+      resolveGmapsInput(raw)
+        .then(async (res) => {
+          if (mapsReqRef.current !== reqId) return;
+          if (!res?.ok) {
+            onToast?.('Link Google Maps belum terbaca otomatis. Coba pilih dari pencarian atau peta.', 'warning');
+            return;
+          }
+          if (res.isRoute && res.origin && res.destination) {
+            let resolvedOrigin = res.origin;
+            let resolvedDest = res.destination;
+            if (resolvedOrigin.lat == null && resolvedOrigin.label) {
+              const hits = await searchUnnesPlaces(resolvedOrigin.label);
+              if (hits[0]) resolvedOrigin = { ...hits[0], label: resolvedOrigin.label };
+            }
+            if (resolvedDest.lat == null && resolvedDest.label) {
+              const hits = await searchUnnesPlaces(resolvedDest.label);
+              if (hits[0]) resolvedDest = { ...hits[0], label: resolvedDest.label };
+            }
+            if (resolvedOrigin.lat != null) applyDetectedPoint('pickup_0', resolvedOrigin);
+            else if (resolvedOrigin.label) setPickupPlaces((prev) => prev.map((p, i) => (i === 0 ? resolvedOrigin.label : p)));
+            if (resolvedDest.lat != null) applyDetectedPoint('dropoff', resolvedDest);
+            else if (resolvedDest.label) setDropoffText(resolvedDest.label);
+            onToast?.('Rute lengkap (jemput → tujuan) dari Google Maps terdeteksi.', 'success');
+            return;
+          }
+          if (res.lat != null && res.lng != null) {
+            applyDetectedPoint(targetKey, res);
+            onToast?.(
+              res.label && res.label !== 'Titik dari link Maps'
+                ? `Lokasi terdeteksi: ${res.label}`
+                : 'Koordinat dari link Google Maps terdeteksi.',
+              'success'
+            );
+            return;
+          }
+          if (res.label) {
+            const hits = await searchUnnesPlaces(res.label);
+            if (hits[0]) {
+              applyDetectedPoint(targetKey, { ...hits[0], label: res.label });
+              onToast?.(`Lokasi terdeteksi: ${res.label}`, 'success');
+              return;
+            }
+          }
+          onToast?.('Koordinat tidak ditemukan di link Maps tersebut.', 'warning');
+        })
+        .finally(() => {
+          if (mapsReqRef.current === reqId) setMapsResolving(null);
+        });
+      return;
+    }
+
+    setMapsResolving(null);
+    if (raw.length < 2) {
       setSuggestions([]);
       setSearchingSuggest(false);
       return;
@@ -298,7 +412,7 @@ export function CreateOrderModal({
     setSuggestTarget(targetKey);
     setSearchingSuggest(true);
     debounceRef.current = setTimeout(async () => {
-      const results = await searchUnnesPlaces(value);
+      const results = await searchUnnesPlaces(raw);
       setSuggestions(results);
       setSearchingSuggest(false);
     }, 280);
@@ -755,6 +869,13 @@ export function CreateOrderModal({
                             )}
                           </div>
 
+                          {mapsResolving === 'pickup' && idx === 0 && (
+                            <p className="mt-1.5 flex items-center gap-1.5 pl-9 text-[10.5px] font-bold text-[#0a3566]">
+                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#0a3566]" />
+                              Mendeteksi lokasi dari link Google Maps...
+                            </p>
+                          )}
+
                           {showDrop && (
                             <div className="anim-fade absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
                               {searchingSuggest && suggestions.length === 0 ? (
@@ -831,6 +952,13 @@ export function CreateOrderModal({
                         <LocateFixed className="h-3.5 w-3.5" />
                       </button>
                     </div>
+
+                    {mapsResolving === 'dropoff' && (
+                      <p className="mt-1.5 flex items-center gap-1.5 pl-9 text-[10.5px] font-bold text-[#0a3566]">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#0a3566]" />
+                        Mendeteksi lokasi dari link Google Maps...
+                      </p>
+                    )}
 
                     {suggestTarget === 'dropoff' && (searchingSuggest || suggestions.length > 0) && (
                       <div className="anim-fade absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
