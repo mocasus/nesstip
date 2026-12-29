@@ -58,6 +58,8 @@ describe('Mobile Legends-style Ranked Quest system', () => {
       claimedIds: ['cust_first_order', 'drv_first_done']
     });
     expect(drvSummary.activeQuests.every((q) => q.role === 'driver')).toBe(true);
+    expect(drvSummary.activeQuests.some((q) => q.id === 'drv_endless_order' && q.isRepeatable && q.pointsEarned === 1)).toBe(true);
+    expect(drvSummary.endlessPoints).toBe(1);
     expect(drvSummary.rankInfo.xp).toBe(55 + 120);
 
     const custSummary = getQuestSummary({
@@ -68,6 +70,8 @@ describe('Mobile Legends-style Ranked Quest system', () => {
     });
     expect(custSummary.roleTrack).toBe('customer');
     expect(custSummary.activeQuests.every((q) => q.role === 'customer')).toBe(true);
+    expect(custSummary.activeQuests.some((q) => q.id === 'cust_endless_order' && q.isRepeatable && q.pointsEarned === 1)).toBe(true);
+    expect(custSummary.endlessPoints).toBe(1);
     // 1 cust done (35) + 1 rating (10) + cust_first_order (100) = 145 (drv_first_done ignored!)
     expect(custSummary.rankInfo.xp).toBe(145);
 

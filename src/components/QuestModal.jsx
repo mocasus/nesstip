@@ -111,12 +111,13 @@ export function QuestModal({
   const claimedSet = new Set(claimedIds);
   const activeList = summary.activeQuests;
   const { rankInfo } = summary;
-  const tabClaimable = activeList.filter((q) => q.progress >= q.target && !claimedSet.has(q.id));
+  const tabClaimable = activeList.filter((q) => !q.isRepeatable && q.progress >= q.target && !claimedSet.has(q.id));
   const allClaimable = tabClaimable;
   const allClaimableXp = allClaimable.reduce((s, q) => s + q.xp, 0);
 
   const filteredList = activeList
     .filter((q) => {
+      if (q.isRepeatable) return filter === 'all';
       const done = q.progress >= q.target;
       const claimed = claimedSet.has(q.id);
       if (filter === 'ready') return done && !claimed;
@@ -125,6 +126,7 @@ export function QuestModal({
     })
     .sort((a, b) => {
       const score = (q) => {
+        if (q.isRepeatable) return -1; // Pin forever quest cleanly at top!
         if (claimedSet.has(q.id)) return 2;
         if (q.progress >= q.target) return 0;
         return 1;
@@ -260,9 +262,9 @@ export function QuestModal({
             </div>
             <div className="rounded-xl border border-white/10 bg-white/[0.06] px-2 py-1.5 text-center">
               <div className="num text-xs font-extrabold text-white">
-                {summary.completedCount}/{summary.totalQuests}
+                {summary.endlessPoints} Poin
               </div>
-              <div className="text-[9.5px] font-semibold text-blue-100/70">Misi Tercapai</div>
+              <div className="text-[9.5px] font-semibold text-blue-100/70">Poin Abadi</div>
             </div>
             <div className="rounded-xl border border-white/10 bg-white/[0.06] px-2 py-1.5 text-center">
               <div className="num inline-flex items-center justify-center gap-1 text-xs font-extrabold text-sky-300">
@@ -630,6 +632,69 @@ export function QuestModal({
             </div>
           ) : (
             filteredList.map((q) => {
+              if (q.isRepeatable) {
+                const cycleProgress = q.progress % 5;
+                const cyclePct = Math.round((cycleProgress / 5) * 100);
+                return (
+                  <article
+                    key={q.id}
+                    className="rounded-2xl border border-[#f7ca14]/70 bg-[linear-gradient(135deg,#021523_0%,#0a3566_100%)] p-3.5 text-white shadow-sm"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-md border border-[#f7ca14]/60 bg-[#f7ca14]/20 px-1.5 py-0.5 text-[9.5px] font-black leading-none text-[#fde047]">
+                            ∞ Selamanya
+                          </span>
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-sky-200/80">
+                            Otomatis tiap selesai
+                          </span>
+                        </div>
+                        <h3 className="text-[13px] font-extrabold leading-snug text-white">
+                          {q.title}
+                        </h3>
+                        <p className="text-[11px] leading-snug text-blue-100/85">{q.desc}</p>
+                      </div>
+
+                      <span className="num inline-flex shrink-0 flex-col items-end rounded-xl bg-white/10 px-2.5 py-1.5 text-right">
+                        <span className="text-sm font-black leading-none text-[#f7ca14]">
+                          {q.pointsEarned} Poin
+                        </span>
+                        <span className="mt-0.5 text-[9px] font-bold text-blue-100/80">
+                          +1 / selesai
+                        </span>
+                      </span>
+                    </div>
+
+                    <div className="mt-3 flex items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="mb-1 flex items-center justify-between text-[10px] font-bold text-blue-100/85">
+                          <span>Tonggak berikutnya</span>
+                          <span className="num">{q.progress}/{q.target} order</span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                          <div
+                            className="h-full rounded-full bg-[linear-gradient(90deg,#f7ca14_0%,#fde047_60%,#38bdf8_100%)] transition-[width] duration-300"
+                            style={{ width: `${Math.max(cyclePct, q.progress > 0 ? 12 : 4)}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {q.actionLabel && onNavigateAction && (
+                        <button
+                          type="button"
+                          onClick={() => handleQuickAction(q.actionType)}
+                          className="anim-press inline-flex h-8 shrink-0 items-center gap-1 rounded-xl bg-[#f7ca14] px-3 text-[11px] font-extrabold text-[#022638] hover:bg-[#f8ce31]"
+                        >
+                          <span>{q.actionLabel}</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              }
+
               const pct = Math.min(100, Math.round((q.progress / Math.max(1, q.target)) * 100));
               const isDone = q.progress >= q.target;
               const isClaimed = claimedSet.has(q.id);

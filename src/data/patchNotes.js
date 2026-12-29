@@ -7,6 +7,24 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_6_2',
+    version: 'v3.6.2',
+    title: 'Emblem Rank Baru & Misi Abadi (+1 Poin/Selesai)',
+    summary: 'Ikon rank tampil lebih tajam dengan efek metalik berlapis, ditambah misi permanen tanpa batas untuk tiap order selesai.',
+    items: [
+      {
+        type: 'new',
+        text: 'Menambahkan Misi Abadi (Selamanya) khusus Customer dan Driver yang otomatis memberi +1 Poin setiap 1 order selesai tanpa batas.'
+      },
+      {
+        type: 'adjust',
+        text: 'Ikon emblem Rank (Warrior hingga Mythical Glory) diperbarui dengan detail sayap, mahkota, halo, dan gradasi metalik yang lebih tajam.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T22:06:00+07:00'
+  },
+  {
     id: 'pn_v3_6_1',
     version: 'v3.6.1',
     title: 'Penyeimbangan Quest & Rank per Peran',

@@ -1,24 +1,134 @@
+import { useId } from 'react';
+
 /**
- * Crisp geometric rank crest inspired by Mobile Legends tiers.
- * Clean inline SVG (zero blurry images, scales razor-sharp from 28px to 64px).
+ * Polished metallic geometric rank emblems inspired by Mobile Legends tiers.
+ * Uses unique gradient IDs via useId() so multiple emblems coexist cleanly on one page.
  */
-const TIER_PALETTE = {
-  warrior: { outer: '#92542b', inner: '#d9935c', edge: '#f5cfa0', core: '#5c2d12', gem: '#fbbf24' },
-  elite: { outer: '#475569', inner: '#94a3b8', edge: '#e2e8f0', core: '#1e293b', gem: '#38bdf8' },
-  master: { outer: '#9a6b00', inner: '#f59e0b', edge: '#fef08a', core: '#451a03', gem: '#fde047' },
-  grandmaster: { outer: '#0e4f78', inner: '#0ea5e9', edge: '#bae6fd', core: '#082f49', gem: '#f7ca14' },
-  epic: { outer: '#065f46', inner: '#10b981', edge: '#a7f3d0', core: '#022c22', gem: '#fde047' },
-  legend: { outer: '#9a3412', inner: '#f59e0b', edge: '#fef3c7', core: '#431407', gem: '#ef4444' },
-  mythic: { outer: '#581c87', inner: '#a855f7', edge: '#fde047', core: '#2e1065', gem: '#f7ca14' },
-  honor: { outer: '#1d4ed8', inner: '#38bdf8', edge: '#fef08a', core: '#0c2461', gem: '#fde047' },
-  glory: { outer: '#881337', inner: '#f43f5e', edge: '#fde047', core: '#3b0718', gem: '#fde047' }
+const TIER_META = {
+  warrior: {
+    frameA: '#c98856',
+    frameB: '#6e3819',
+    plateA: '#8b4e27',
+    plateB: '#44200c',
+    edge: '#f6d5aa',
+    gemA: '#fde68a',
+    gemB: '#b45309',
+    wingA: '#b87643',
+    wingB: '#6e3819',
+    glow: 'rgba(217,147,92,0.35)'
+  },
+  elite: {
+    frameA: '#e2e8f0',
+    frameB: '#475569',
+    plateA: '#64748b',
+    plateB: '#1e293b',
+    edge: '#f8fafc',
+    gemA: '#7dd3fc',
+    gemB: '#0284c7',
+    wingA: '#cbd5e1',
+    wingB: '#475569',
+    glow: 'rgba(148,163,184,0.4)'
+  },
+  master: {
+    frameA: '#fde68a',
+    frameB: '#92400e',
+    plateA: '#d97706',
+    plateB: '#582803',
+    edge: '#fef3c7',
+    gemA: '#fef08a',
+    gemB: '#d97706',
+    wingA: '#fbbf24',
+    wingB: '#92400e',
+    glow: 'rgba(245,158,11,0.45)'
+  },
+  grandmaster: {
+    frameA: '#bae6fd',
+    frameB: '#0369a1',
+    plateA: '#0284c7',
+    plateB: '#082f49',
+    edge: '#e0f2fe',
+    gemA: '#fde047',
+    gemB: '#ca8a04',
+    wingA: '#38bdf8',
+    wingB: '#0369a1',
+    glow: 'rgba(14,165,233,0.48)'
+  },
+  epic: {
+    frameA: '#a7f3d0',
+    frameB: '#047857',
+    plateA: '#059669',
+    plateB: '#022c22',
+    edge: '#ecfdf5',
+    gemA: '#fef08a',
+    gemB: '#10b981',
+    wingA: '#34d399',
+    wingB: '#065f46',
+    glow: 'rgba(16,185,129,0.5)'
+  },
+  legend: {
+    frameA: '#fef08a',
+    frameB: '#b45309',
+    plateA: '#ea580c',
+    plateB: '#431407',
+    edge: '#fffbeb',
+    gemA: '#fca5a5',
+    gemB: '#dc2626',
+    wingA: '#fbbf24',
+    wingB: '#9a3412',
+    glow: 'rgba(245,158,11,0.55)'
+  },
+  mythic: {
+    frameA: '#fef08a',
+    frameB: '#7e22ce',
+    plateA: '#9333ea',
+    plateB: '#2e1065',
+    edge: '#fae8ff',
+    gemA: '#fef08a',
+    gemB: '#c026d3',
+    wingA: '#d8b4fe',
+    wingB: '#6b21a8',
+    glow: 'rgba(168,85,247,0.55)'
+  },
+  honor: {
+    frameA: '#fef08a',
+    frameB: '#1d4ed8',
+    plateA: '#0ea5e9',
+    plateB: '#0c2461',
+    edge: '#e0f2fe',
+    gemA: '#fef9c3',
+    gemB: '#2563eb',
+    wingA: '#7dd3fc',
+    wingB: '#1e40af',
+    glow: 'rgba(56,189,248,0.6)'
+  },
+  glory: {
+    frameA: '#fef08a',
+    frameB: '#be123c',
+    plateA: '#f43f5e',
+    plateB: '#3b0718',
+    edge: '#fef9c3',
+    gemA: '#fef08a',
+    gemB: '#e11d48',
+    wingA: '#fde047',
+    wingB: '#9f1239',
+    glow: 'rgba(244,63,94,0.65)'
+  }
 };
 
 export function RankEmblem({ tierId = 'warrior', size = 'md', className = '' }) {
-  const p = TIER_PALETTE[tierId] || TIER_PALETTE.warrior;
-  const px = size === 'sm' ? 36 : size === 'lg' ? 60 : 48;
-  const isHigh = tierId === 'mythic' || tierId === 'honor' || tierId === 'glory' || tierId === 'legend';
-  const isSupreme = tierId === 'glory' || tierId === 'honor' || tierId === 'mythic';
+  const uid = useId().replace(/:/g, '');
+  const m = TIER_META[tierId] || TIER_META.warrior;
+  const px = size === 'sm' ? 36 : size === 'lg' ? 62 : 48;
+
+  const hasSideWings = tierId !== 'warrior' && tierId !== 'elite';
+  const hasFullWings = tierId === 'epic' || tierId === 'legend' || tierId === 'mythic' || tierId === 'honor' || tierId === 'glory';
+  const hasCrown = tierId === 'legend' || tierId === 'mythic' || tierId === 'honor' || tierId === 'glory';
+  const hasHalo = tierId === 'honor' || tierId === 'glory';
+
+  const gFrame = `re-fr-${uid}`;
+  const gPlate = `re-pl-${uid}`;
+  const gGem = `re-gm-${uid}`;
+  const gWing = `re-wg-${uid}`;
 
   return (
     <svg
@@ -28,61 +138,148 @@ export function RankEmblem({ tierId = 'warrior', size = 'md', className = '' }) 
       fill="none"
       aria-hidden="true"
       className={`shrink-0 ${className}`}
+      style={{ filter: size === 'sm' ? undefined : `drop-shadow(0 3px 6px ${m.glow})` }}
     >
-      {/* Outer wings for Epic+ */}
-      {(tierId === 'epic' || isHigh) && (
-        <path
-          d={
-            isSupreme
-              ? 'M8 22L2 14L14 17L19 10L23 20H41L45 10L50 17L62 14L56 22L59 35L47 41L32 58L17 41L5 35L8 22Z'
-              : 'M10 24L4 17L16 20L20 26H44L48 20L60 17L54 24L56 35L46 41L32 56L18 41L8 35L10 24Z'
-          }
-          fill={p.edge}
-          fillOpacity="0.9"
+      <defs>
+        <linearGradient id={gFrame} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor={m.frameA} />
+          <stop offset="55%" stopColor={m.edge} />
+          <stop offset="100%" stopColor={m.frameB} />
+        </linearGradient>
+        <linearGradient id={gPlate} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={m.plateA} />
+          <stop offset="100%" stopColor={m.plateB} />
+        </linearGradient>
+        <radialGradient id={gGem} cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="35%" stopColor={m.gemA} />
+          <stop offset="100%" stopColor={m.gemB} />
+        </radialGradient>
+        <linearGradient id={gWing} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={m.wingA} />
+          <stop offset="100%" stopColor={m.wingB} />
+        </linearGradient>
+      </defs>
+
+      {/* Halo ring for Mythical Honor & Glory */}
+      {hasHalo && (
+        <circle
+          cx="32"
+          cy="31"
+          r="25"
+          stroke={m.frameA}
+          strokeWidth="1.6"
+          strokeOpacity="0.65"
+          strokeDasharray={tierId === 'glory' ? 'none' : '4 3'}
         />
       )}
 
-      {/* Main Shield Base */}
-      <path
-        d="M32 7L51 15L48 39L32 56L16 39L13 15L32 7Z"
-        fill={p.outer}
-        stroke={p.edge}
-        strokeWidth="2.5"
-        strokeLinejoin="round"
-      />
+      {/* Sculpted Side Wings (Master+) */}
+      {hasSideWings && (
+        <>
+          <path
+            d={
+              hasFullWings
+                ? 'M18 22L2 14L8 25L3 30L14 33L7 40L21 41L23 26L18 22Z'
+                : 'M19 25L7 20L12 29L9 34L20 38L22 28L19 25Z'
+            }
+            fill={`url(#${gWing})`}
+            stroke={m.edge}
+            strokeWidth="0.9"
+            strokeLinejoin="round"
+          />
+          <path
+            d={
+              hasFullWings
+                ? 'M46 22L62 14L56 25L61 30L50 33L57 40L43 41L41 26L46 22Z'
+                : 'M45 25L57 20L52 29L55 34L44 38L42 28L45 25Z'
+            }
+            fill={`url(#${gWing})`}
+            stroke={m.edge}
+            strokeWidth="0.9"
+            strokeLinejoin="round"
+          />
+        </>
+      )}
 
-      {/* Inner Bevel */}
-      <path
-        d="M32 13L45 18.5L43 36.5L32 49L21 36.5L19 18.5L32 13Z"
-        fill={p.inner}
-      />
-
-      {/* Center Dark Plate */}
-      <path
-        d="M32 19L40 23L38.5 34.5L32 42L25.5 34.5L24 23L32 19Z"
-        fill={p.core}
-      />
-
-      {/* Diamond Core Gem */}
-      <path
-        d="M32 23L37.5 30L32 37L26.5 30L32 23Z"
-        fill={p.gem}
-        stroke={p.edge}
-        strokeWidth="1"
-      />
-      {/* Highlight */}
-      <path d="M32 25L35 29.5L32 30.5L29 29.5L32 25Z" fill="#ffffff" fillOpacity="0.55" />
-
-      {/* Top Crown Peak for Mythic+ */}
-      {isSupreme && (
+      {/* Upper Crown / Horns (Legend+) */}
+      {hasCrown && (
         <path
-          d="M24 11L28 4L32 9L36 4L40 11L32 13L24 11Z"
-          fill="#f7ca14"
-          stroke="#fef9c3"
+          d={
+            tierId === 'glory'
+              ? 'M19 16L16 6L26 12L32 2L38 12L48 6L45 16L32 13L19 16Z'
+              : 'M21 16L20 8L27 12L32 4L37 12L44 8L43 16L32 13L21 16Z'
+          }
+          fill={`url(#${gFrame})`}
+          stroke={m.plateB}
           strokeWidth="1"
           strokeLinejoin="round"
         />
       )}
+
+      {/* Outer Metallic Shield Frame */}
+      <path
+        d="M32 9L50 17L47.5 39.5L32 56L16.5 39.5L14 17L32 9Z"
+        fill={`url(#${gFrame})`}
+        stroke={m.plateB}
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+
+      {/* Inner Bevel Split (left bright / right deep facet for 3D chisel look) */}
+      <path d="M32 13L46 19.5L44 37.5L32 51L20 37.5L18 19.5L32 13Z" fill={`url(#${gPlate})`} />
+      <path d="M32 13L46 19.5L44 37.5L32 51V13Z" fill="#000000" fillOpacity="0.16" />
+      <path d="M32 13L18 19.5L20 37.5L32 51V13Z" fill="#ffffff" fillOpacity="0.1" />
+
+      {/* Center Facet Frame */}
+      <path
+        d="M32 19L41 24L39.5 35L32 43L24.5 35L23 24L32 19Z"
+        fill={m.plateB}
+        stroke={m.edge}
+        strokeWidth="1.1"
+        strokeOpacity="0.85"
+      />
+
+      {/* Tier-specific Center Mark */}
+      {tierId === 'warrior' ? (
+        <path
+          d="M26 29L32 35L38 29M26 24L32 30L38 24"
+          stroke={m.gemA}
+          strokeWidth="2.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ) : tierId === 'elite' ? (
+        <>
+          <path d="M27 25L32 22L37 25L35 34L32 37L29 34L27 25Z" fill={`url(#${gGem})`} />
+          <path d="M26 37L32 41L38 37" stroke={m.edge} strokeWidth="2" strokeLinecap="round" />
+        </>
+      ) : (
+        <>
+          <path
+            d="M32 22L38.2 30.5L32 39L25.8 30.5L32 22Z"
+            fill={`url(#${gGem})`}
+            stroke={m.edge}
+            strokeWidth="0.9"
+          />
+          <path d="M32 22L35.2 30.5L32 32L28.8 30.5L32 22Z" fill="#ffffff" fillOpacity="0.5" />
+          <path d="M32 39L35.2 30.5L32 32L28.8 30.5L32 39Z" fill="#000000" fillOpacity="0.18" />
+        </>
+      )}
+
+      {/* Lower Ribbon Accent for Legend+ */}
+      {tierId === 'glory' || tierId === 'honor' || tierId === 'mythic' ? (
+        <path
+          d="M22 52L32 58L42 52L39 48L32 53L25 48L22 52Z"
+          fill={`url(#${gFrame})`}
+          stroke={m.plateB}
+          strokeWidth="0.8"
+          strokeLinejoin="round"
+        />
+      ) : null}
+
+      {/* Top Specular Glint */}
+      <circle cx="32" cy="14" r="1.4" fill="#ffffff" fillOpacity="0.9" />
     </svg>
   );
 }

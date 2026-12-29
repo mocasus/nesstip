@@ -269,12 +269,32 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
   const isOnline = Boolean(profile?.is_online);
   const savedCount = (savedPlaces || []).length;
 
+  const endlessPoints = isDriverTrack ? drvCompletedTotal : custDone.length;
+
   // Strictly single-role match XP (no double-counting for drivers who also place orders!)
+  // Includes +10 XP bonus per endless point (displayed transparently as +1 Poin/selesai).
   const activityXp = isDriverTrack
     ? drvCompletedTotal * 55 + (drvCompletedTotal >= 5 && drvRating >= 4.7 ? drvCompletedTotal * 15 : 0)
     : custDone.length * 35 + custRated.length * 10;
 
   const customerQuests = [
+    {
+      id: 'cust_endless_order',
+      role: 'customer',
+      tier: 'glory',
+      tierLabel: '∞ Abadi',
+      kind: 'Selamanya',
+      title: 'Pelanggan Abadi (+1 Poin/selesai)',
+      desc: 'Aktif selamanya — setiap 1 pesanan selesai otomatis menambah +1 Poin & +35 XP tanpa batas.',
+      progress: custDone.length,
+      target: Math.max(1, (Math.floor(custDone.length / 5) + 1) * 5),
+      pointPerDone: 1,
+      pointsEarned: custDone.length,
+      xp: 35,
+      isRepeatable: true,
+      actionLabel: 'Pesan lagi',
+      actionType: 'create_anjem'
+    },
     {
       id: 'cust_profile_wa',
       role: 'customer',
@@ -447,6 +467,23 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
 
   const driverQuests = [
     {
+      id: 'drv_endless_order',
+      role: 'driver',
+      tier: 'glory',
+      tierLabel: '∞ Abadi',
+      kind: 'Selamanya',
+      title: 'Driver Abadi (+1 Poin/selesai)',
+      desc: 'Aktif selamanya — setiap 1 order selesai otomatis menambah +1 Poin & +55 XP tanpa batas.',
+      progress: drvCompletedTotal,
+      target: Math.max(1, (Math.floor(drvCompletedTotal / 5) + 1) * 5),
+      pointPerDone: 1,
+      pointsEarned: drvCompletedTotal,
+      xp: 55,
+      isRepeatable: true,
+      actionLabel: 'Cari order',
+      actionType: 'driver'
+    },
+    {
       id: 'drv_setup_ready',
       role: 'driver',
       tier: 'warrior',
@@ -616,20 +653,25 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
     }
   ];
 
-  return { customerQuests, driverQuests, activityXp, roleTrack: isDriverTrack ? 'driver' : 'customer' };
+  return { customerQuests, driverQuests, activityXp, endlessPoints, roleTrack: isDriverTrack ? 'driver' : 'customer' };
 }
 
 export function getQuestSummary({ profile, orders = [], savedPlaces = [], claimedIds = [] }) {
-  const { customerQuests, driverQuests, activityXp, roleTrack } = buildUserQuests({ profile, orders, savedPlaces });
+  const { customerQuests, driverQuests, activityXp, endlessPoints, roleTrack } = buildUserQuests({
+    profile,
+    orders,
+    savedPlaces
+  });
   // Balanced single-role track: only active role's quests count toward XP, progress & claims
   const activeQuests = roleTrack === 'driver' ? driverQuests : customerQuests;
+  const finiteQuests = activeQuests.filter((q) => !q.isRepeatable);
   const claimedSet = new Set(claimedIds);
-  const claimedQuestXp = activeQuests.reduce((sum, q) => sum + (claimedSet.has(q.id) ? q.xp : 0), 0);
+  const claimedQuestXp = finiteQuests.reduce((sum, q) => sum + (claimedSet.has(q.id) ? q.xp : 0), 0);
   const xp = claimedQuestXp + activityXp;
-  const claimableCount = activeQuests.filter((q) => q.progress >= q.target && !claimedSet.has(q.id)).length;
-  const completedCount = activeQuests.filter((q) => q.progress >= q.target).length;
-  const claimedCount = activeQuests.filter((q) => claimedSet.has(q.id)).length;
-  const claimableXp = activeQuests.reduce(
+  const claimableCount = finiteQuests.filter((q) => q.progress >= q.target && !claimedSet.has(q.id)).length;
+  const completedCount = finiteQuests.filter((q) => q.progress >= q.target).length;
+  const claimedCount = finiteQuests.filter((q) => claimedSet.has(q.id)).length;
+  const claimableXp = finiteQuests.reduce(
     (sum, q) => sum + (q.progress >= q.target && !claimedSet.has(q.id) ? q.xp : 0),
     0
   );
@@ -639,13 +681,14 @@ export function getQuestSummary({ profile, orders = [], savedPlaces = [], claime
     customerQuests,
     driverQuests,
     activityXp,
+    endlessPoints,
     claimedQuestXp,
     rankInfo: getQuestRank(xp),
     claimableCount,
     claimableXp,
     completedCount,
     claimedCount,
-    totalQuests: activeQuests.length
+    totalQuests: finiteQuests.length
   };
 }
 
