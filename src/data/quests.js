@@ -237,13 +237,19 @@ export function saveQuestJoined(userId) {
   }
 }
 
+export function isDriverQuestProfile(profile) {
+  return Boolean(profile?.driver_status === 'approved' || profile?.role === 'driver');
+}
+
 /**
  * Compute repeatable match XP (like ML stars per match) + distinct Customer & Driver quests.
- * 100% derived from real database records — zero fabricated progress.
+ * STRICT SINGLE-ROLE TRACK: Driver only earns Driver XP/quests, Customer only earns Customer XP/quests
+ * so drivers never double-dip and rank climbing stays fair & balanced.
  */
 export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
   const uid = profile?.id || '';
   const allOrders = Array.isArray(orders) ? orders : [];
+  const isDriverTrack = isDriverQuestProfile(profile);
 
   const custOrders = allOrders.filter((o) => o.customer_id === uid);
   const custDone = custOrders.filter((o) => o.status === 'completed');
@@ -263,12 +269,10 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
   const isOnline = Boolean(profile?.is_online);
   const savedCount = (savedPlaces || []).length;
 
-  // Repeatable "match XP" from real completed orders & ratings
-  const activityXp =
-    custDone.length * 35 +
-    custRated.length * 10 +
-    drvCompletedTotal * 55 +
-    (drvCompletedTotal >= 5 && drvRating >= 4.7 ? drvCompletedTotal * 15 : 0);
+  // Strictly single-role match XP (no double-counting for drivers who also place orders!)
+  const activityXp = isDriverTrack
+    ? drvCompletedTotal * 55 + (drvCompletedTotal >= 5 && drvRating >= 4.7 ? drvCompletedTotal * 15 : 0)
+    : custDone.length * 35 + custRated.length * 10;
 
   const customerQuests = [
     {
@@ -612,23 +616,26 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
     }
   ];
 
-  return { customerQuests, driverQuests, activityXp };
+  return { customerQuests, driverQuests, activityXp, roleTrack: isDriverTrack ? 'driver' : 'customer' };
 }
 
 export function getQuestSummary({ profile, orders = [], savedPlaces = [], claimedIds = [] }) {
-  const { customerQuests, driverQuests, activityXp } = buildUserQuests({ profile, orders, savedPlaces });
-  const all = [...customerQuests, ...driverQuests];
+  const { customerQuests, driverQuests, activityXp, roleTrack } = buildUserQuests({ profile, orders, savedPlaces });
+  // Balanced single-role track: only active role's quests count toward XP, progress & claims
+  const activeQuests = roleTrack === 'driver' ? driverQuests : customerQuests;
   const claimedSet = new Set(claimedIds);
-  const claimedQuestXp = all.reduce((sum, q) => sum + (claimedSet.has(q.id) ? q.xp : 0), 0);
+  const claimedQuestXp = activeQuests.reduce((sum, q) => sum + (claimedSet.has(q.id) ? q.xp : 0), 0);
   const xp = claimedQuestXp + activityXp;
-  const claimableCount = all.filter((q) => q.progress >= q.target && !claimedSet.has(q.id)).length;
-  const completedCount = all.filter((q) => q.progress >= q.target).length;
-  const claimedCount = all.filter((q) => claimedSet.has(q.id)).length;
-  const claimableXp = all.reduce(
+  const claimableCount = activeQuests.filter((q) => q.progress >= q.target && !claimedSet.has(q.id)).length;
+  const completedCount = activeQuests.filter((q) => q.progress >= q.target).length;
+  const claimedCount = activeQuests.filter((q) => claimedSet.has(q.id)).length;
+  const claimableXp = activeQuests.reduce(
     (sum, q) => sum + (q.progress >= q.target && !claimedSet.has(q.id) ? q.xp : 0),
     0
   );
   return {
+    roleTrack,
+    activeQuests,
     customerQuests,
     driverQuests,
     activityXp,
@@ -638,7 +645,7 @@ export function getQuestSummary({ profile, orders = [], savedPlaces = [], claime
     claimableXp,
     completedCount,
     claimedCount,
-    totalQuests: all.length
+    totalQuests: activeQuests.length
   };
 }
 
@@ -705,29 +712,29 @@ export function buildRankLeaderboard({ profiles = [], orders = [], currentUserId
       const custRated = custRateMap.get(p.id) || 0;
       const drvDone = Math.max(drvDoneMap.get(p.id) || 0, Number(p.completed_count || 0));
       const drvRating = Number(p.rating_avg || 0);
-      const isDriver = p.driver_status === 'approved' || p.role === 'driver' || drvDone > 0;
-      const activityXp =
-        custDone * 35 +
-        custRated * 10 +
-        drvDone * 55 +
-        (drvDone >= 5 && drvRating >= 4.7 ? drvDone * 15 : 0);
-      const milestoneXp =
-        (custDone >= 1 ? 100 : 0) +
-        (custDone >= 3 ? 180 : 0) +
-        (custDone >= 10 ? 380 : 0) +
-        (custDone >= 25 ? 650 : 0) +
-        (drvDone >= 1 ? 120 : 0) +
-        (drvDone >= 5 ? 260 : 0) +
-        (drvDone >= 15 ? 450 : 0) +
-        (drvDone >= 30 ? 700 : 0) +
-        (drvDone >= 50 ? 950 : 0) +
-        (drvDone >= 100 ? 1300 : 0) +
-        (drvDone >= 3 && drvRating >= 4.7 ? 180 : 0) +
-        (drvDone >= 10 && drvRating >= 4.85 ? 480 : 0);
-      const setupXp =
-        (validateWaPhone(p.phone || '').ok ? 30 : 0) +
-        (String(p.vehicle_info || '').trim().length >= 3 ? 35 : 0) +
-        (validateQrisPayload(p.qris_payload || '').ok ? 65 : 0);
+      const isDriver = isDriverQuestProfile(p);
+      // Single-role track XP so drivers do NOT double-dip customer XP on the leaderboard
+      const activityXp = isDriver
+        ? drvDone * 55 + (drvDone >= 5 && drvRating >= 4.7 ? drvDone * 15 : 0)
+        : custDone * 35 + custRated * 10;
+      const milestoneXp = isDriver
+        ? (drvDone >= 1 ? 120 : 0) +
+          (drvDone >= 5 ? 260 : 0) +
+          (drvDone >= 15 ? 450 : 0) +
+          (drvDone >= 30 ? 700 : 0) +
+          (drvDone >= 50 ? 950 : 0) +
+          (drvDone >= 100 ? 1300 : 0) +
+          (drvDone >= 3 && drvRating >= 4.7 ? 180 : 0) +
+          (drvDone >= 10 && drvRating >= 4.85 ? 480 : 0)
+        : (custDone >= 1 ? 100 : 0) +
+          (custDone >= 3 ? 180 : 0) +
+          (custDone >= 10 ? 380 : 0) +
+          (custDone >= 25 ? 650 : 0) +
+          (custDone >= 50 ? 900 : 0);
+      const setupXp = isDriver
+        ? (validateWaPhone(p.phone || '').ok && String(p.vehicle_info || '').trim().length >= 3 ? 50 : 0) +
+          (validateQrisPayload(p.qris_payload || '').ok ? 100 : 0)
+        : (validateWaPhone(p.phone || '').ok ? 30 : 0);
 
       const xp = activityXp + milestoneXp + setupXp;
       const rankInfo = getQuestRank(xp);
@@ -740,7 +747,7 @@ export function buildRankLeaderboard({ profiles = [], orders = [], currentUserId
         avatarUrl: p.avatar_url || '',
         isDriver,
         isOnline: Boolean(p.is_online),
-        completedTotal: drvDone + custDone,
+        completedTotal: isDriver ? drvDone : custDone,
         ratingAvg: drvRating,
         xp,
         rankInfo,

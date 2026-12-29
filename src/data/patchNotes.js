@@ -7,6 +7,20 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_6_1',
+    version: 'v3.6.1',
+    title: 'Penyeimbangan Quest & Rank per Peran',
+    summary: 'Quest dan perolehan XP kini dipisahkan tegas antara Customer dan Driver agar persaingan Rank tetap adil.',
+    items: [
+      {
+        type: 'adjust',
+        text: 'Customer kini hanya menerima Misi & XP Customer, sementara Driver hanya menerima Misi & XP Driver (tidak dobel klaim di Papan Rank).'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T21:58:00+07:00'
+  },
+  {
     id: 'pn_v3_6_0',
     version: 'v3.6.0',
     notify: true,

@@ -21,6 +21,7 @@ import {
   buildRankLeaderboard,
   getQuestRank,
   getQuestSummary,
+  isDriverQuestProfile,
   loadClaimedQuestIds,
   loadQuestJoined,
   saveClaimedQuestIds,
@@ -58,11 +59,13 @@ export function QuestModal({
   onToast
 }) {
   const uid = profile?.id || '';
-  const isDriverCapable = Boolean(
-    profile?.role === 'driver' || profile?.driver_status === 'approved' || profile?.vehicle_info
-  );
-  const [tab, setTab] = useState(isDriverCapable ? 'driver' : 'customer');
+  const isDriverTrack = isDriverQuestProfile(profile);
+  const [tab, setTab] = useState(isDriverTrack ? 'driver' : 'customer');
   const [filter, setFilter] = useState('all');
+
+  useEffect(() => {
+    setTab((cur) => (cur === 'leaderboard' ? 'leaderboard' : isDriverTrack ? 'driver' : 'customer'));
+  }, [isDriverTrack]);
   const [showLadder, setShowLadder] = useState(false);
   const [claimedIds, setClaimedIds] = useState(() => loadClaimedQuestIds(uid));
   const [joined, setJoined] = useState(() => loadQuestJoined(uid));
@@ -106,12 +109,10 @@ export function QuestModal({
   if (!open || typeof document === 'undefined') return null;
 
   const claimedSet = new Set(claimedIds);
-  const activeList = tab === 'driver' ? summary.driverQuests : summary.customerQuests;
+  const activeList = summary.activeQuests;
   const { rankInfo } = summary;
-  const custClaimable = summary.customerQuests.filter((q) => q.progress >= q.target && !claimedSet.has(q.id));
-  const drvClaimable = summary.driverQuests.filter((q) => q.progress >= q.target && !claimedSet.has(q.id));
-  const tabClaimable = tab === 'driver' ? drvClaimable : custClaimable;
-  const allClaimable = [...custClaimable, ...drvClaimable];
+  const tabClaimable = activeList.filter((q) => q.progress >= q.target && !claimedSet.has(q.id));
+  const allClaimable = tabClaimable;
   const allClaimableXp = allClaimable.reduce((s, q) => s + q.xp, 0);
 
   const filteredList = activeList
@@ -346,46 +347,29 @@ export function QuestModal({
             )}
           </div>
 
-          {/* 3-Mode Switcher: Customer | Driver | Papan Rank */}
-          <div className="mt-3 grid grid-cols-3 gap-1 rounded-2xl bg-black/25 p-1">
+          {/* Balanced 2-Mode Switcher: Role Quests (strictly 1 role!) | Top Rank */}
+          <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-2xl bg-black/25 p-1">
             <button
               type="button"
-              onClick={() => setTab('customer')}
-              className={`anim-press inline-flex h-9 items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors sm:text-xs ${
-                tab === 'customer'
+              onClick={() => setTab(isDriverTrack ? 'driver' : 'customer')}
+              className={`anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold transition-colors ${
+                tab !== 'leaderboard'
                   ? 'bg-[#f7ca14] text-[#022638] shadow-sm'
                   : 'text-blue-100 hover:bg-white/10'
               }`}
             >
-              <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
-              <span>Customer</span>
-              {custClaimable.length > 0 && (
+              {isDriverTrack ? <Bike className="h-3.5 w-3.5 shrink-0" /> : <ShoppingBag className="h-3.5 w-3.5 shrink-0" />}
+              <span>{isDriverTrack ? 'Misi Driver' : 'Misi Customer'}</span>
+              {tabClaimable.length > 0 && (
                 <span className="num rounded-full bg-rose-600 px-1.5 py-0.5 text-[9px] font-extrabold leading-none text-white">
-                  {custClaimable.length}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('driver')}
-              className={`anim-press inline-flex h-9 items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors sm:text-xs ${
-                tab === 'driver'
-                  ? 'bg-[#f7ca14] text-[#022638] shadow-sm'
-                  : 'text-blue-100 hover:bg-white/10'
-              }`}
-            >
-              <Bike className="h-3.5 w-3.5 shrink-0" />
-              <span>Driver</span>
-              {drvClaimable.length > 0 && (
-                <span className="num rounded-full bg-rose-600 px-1.5 py-0.5 text-[9px] font-extrabold leading-none text-white">
-                  {drvClaimable.length}
+                  {tabClaimable.length}
                 </span>
               )}
             </button>
             <button
               type="button"
               onClick={() => setTab('leaderboard')}
-              className={`anim-press inline-flex h-9 items-center justify-center gap-1 rounded-xl text-[11px] font-extrabold transition-colors sm:text-xs ${
+              className={`anim-press inline-flex h-9 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold transition-colors ${
                 tab === 'leaderboard'
                   ? 'bg-[#f7ca14] text-[#022638] shadow-sm'
                   : 'text-blue-100 hover:bg-white/10'
@@ -533,6 +517,9 @@ export function QuestModal({
                               <span className="truncate text-xs font-extrabold text-[#022638]">
                                 {entry.name}
                               </span>
+                              <span className={`shrink-0 rounded px-1 py-px text-[8.5px] font-bold ${entry.isDriver ? 'bg-[#e9eff6] text-[#0a3566]' : 'bg-slate-100 text-slate-500'}`}>
+                                {entry.isDriver ? 'Driver' : 'Cust'}
+                              </span>
                               {entry.isMe && (
                                 <span className="rounded bg-[#0a3566] px-1 py-px text-[8.5px] font-extrabold text-[#f7ca14]">
                                   Kamu
@@ -564,7 +551,11 @@ export function QuestModal({
             <div className="flex items-center gap-2 rounded-xl border border-[#0a3566]/15 bg-[#eef4fb] px-3 py-2 text-[10.5px] font-semibold text-[#0a3566]">
               <Trophy className="h-3.5 w-3.5 shrink-0 text-[#c99700]" />
               <span>
-                Tinggal sekitar <strong>{Math.ceil(rankInfo.xpToNextRank / 55)} order driver</strong> atau <strong>{Math.ceil(rankInfo.xpToNextRank / 35)} order customer</strong> lagi menuju <strong>{rankInfo.next.label}</strong>!
+                {isDriverTrack ? (
+                  <>Tinggal sekitar <strong>{Math.ceil(rankInfo.xpToNextRank / 55)} order driver</strong> lagi menuju <strong>{rankInfo.next.label}</strong>!</>
+                ) : (
+                  <>Tinggal sekitar <strong>{Math.ceil(rankInfo.xpToNextRank / 35)} order customer</strong> lagi menuju <strong>{rankInfo.next.label}</strong>!</>
+                )}
               </span>
             </div>
           )}
@@ -588,7 +579,11 @@ export function QuestModal({
           <div className="flex items-center gap-2 rounded-xl border border-[#0a3566]/10 bg-white px-3 py-2 text-[10.5px] text-slate-600">
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#d4a400]" />
             <span>
-              Push rank dari <strong>order asli</strong>: Customer <strong className="text-[#0a3566]">+35 XP/order</strong> (+10 rating) · Driver <strong className="text-[#0a3566]">+55 XP/order</strong> (+15 bonus rating ≥4.7).
+              {isDriverTrack ? (
+                <>Jalur <strong>Driver</strong>: dapat <strong className="text-[#0a3566]">+55 XP/order</strong> selesai (+15 bonus rating ≥4.7). Tidak dobel dengan misi Customer agar adil.</>
+              ) : (
+                <>Jalur <strong>Customer</strong>: dapat <strong className="text-[#0a3566]">+35 XP/order</strong> selesai (+10 XP rating driver). Khusus misi Customer.</>
+              )}
             </span>
           </div>
 

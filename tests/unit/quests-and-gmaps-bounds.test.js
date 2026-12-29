@@ -22,9 +22,11 @@ describe('Lucy iOS Google Maps fix (Indonesia bounds + ?q= address)', () => {
 });
 
 describe('Mobile Legends-style Ranked Quest system', () => {
-  it('returns distinct Customer & Driver quests with harder ML tier progression and real order XP', () => {
-    const profile = {
-      id: 'u1',
+  it('separates Customer and Driver tracks so drivers never double-dip XP', () => {
+    const driverProfile = {
+      id: 'd1',
+      role: 'driver',
+      driver_status: 'approved',
       phone: '081234567890',
       vehicle_info: 'Beat Hitam',
       is_online: true,
@@ -32,32 +34,42 @@ describe('Mobile Legends-style Ranked Quest system', () => {
       rating_avg: 4.9,
       qris_payload: ''
     };
+    const customerProfile = {
+      id: 'c1',
+      role: 'customer',
+      phone: '081234567890'
+    };
     const orders = [
-      { id: 'o1', customer_id: 'u1', service_type: 'jastip', status: 'completed', pickup_lat: -7.05, rating: 5 },
-      { id: 'o2', driver_id: 'u1', service_type: 'anjem', status: 'completed' }
+      { id: 'o1', customer_id: 'd1', service_type: 'jastip', status: 'completed', pickup_lat: -7.05, rating: 5 },
+      { id: 'o2', driver_id: 'd1', service_type: 'anjem', status: 'completed' },
+      { id: 'o3', customer_id: 'c1', service_type: 'anjem', status: 'completed', rating: 5 }
     ];
-    const { customerQuests, driverQuests, activityXp } = buildUserQuests({
-      profile,
-      orders,
-      savedPlaces: [{ id: 'p1' }]
-    });
-    expect(customerQuests.some((q) => q.id === 'cust_first_order' && q.progress === 1)).toBe(true);
-    expect(driverQuests.some((q) => q.id === 'drv_first_done' && q.progress === 1)).toBe(true);
-    expect(driverQuests.some((q) => q.id === 'drv_go_online' && q.progress === 1)).toBe(true);
-    expect(customerQuests.map((q) => q.id)).not.toEqual(driverQuests.map((q) => q.id));
-    // 1 cust done (35) + 1 cust rating (10) + 1 drv done (55) = 100
-    expect(activityXp).toBe(100);
 
-    const summary = getQuestSummary({
-      profile,
+    const drvBuild = buildUserQuests({ profile: driverProfile, orders, savedPlaces: [{ id: 'p1' }] });
+    expect(drvBuild.roleTrack).toBe('driver');
+    // Driver only gets 1 drv done (55), NOT o1 customer order (35) or rating (10)!
+    expect(drvBuild.activityXp).toBe(55);
+
+    const drvSummary = getQuestSummary({
+      profile: driverProfile,
+      orders,
+      savedPlaces: [{ id: 'p1' }],
+      // Trying to claim customer quest 'cust_first_order' MUST be ignored for a driver!
+      claimedIds: ['cust_first_order', 'drv_first_done']
+    });
+    expect(drvSummary.activeQuests.every((q) => q.role === 'driver')).toBe(true);
+    expect(drvSummary.rankInfo.xp).toBe(55 + 120);
+
+    const custSummary = getQuestSummary({
+      profile: customerProfile,
       orders,
       savedPlaces: [{ id: 'p1' }],
       claimedIds: ['cust_first_order', 'drv_first_done']
     });
-    // activityXp (100) + cust_first_order (100) + drv_first_done (120) = 320 -> Elite III
-    expect(summary.rankInfo.xp).toBe(320);
-    expect(summary.rankInfo.id).toBe('elite');
-    expect(summary.rankInfo.division).toBe('III');
+    expect(custSummary.roleTrack).toBe('customer');
+    expect(custSummary.activeQuests.every((q) => q.role === 'customer')).toBe(true);
+    // 1 cust done (35) + 1 rating (10) + cust_first_order (100) = 145 (drv_first_done ignored!)
+    expect(custSummary.rankInfo.xp).toBe(145);
 
     expect(getQuestRank(0).id).toBe('warrior');
     expect(getQuestRank(800).id).toBe('master');
