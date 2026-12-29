@@ -2185,3 +2185,26 @@ export async function recordArisanDraw({ groupId, roundNumber, winnerMember, pot
 
   return { draw, updatedGroup };
 }
+
+export async function sendConfirmDoneWaReminder(orderId) {
+  requireSupabase();
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData?.session?.access_token || '';
+  if (!token) throw new Error('Silakan login terlebih dahulu.');
+  const res = await fetch('/api/remind-confirm-done', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({ orderId })
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(json?.error || 'Gagal mengirim pengingat WA.');
+  }
+  if (json?.skipped) {
+    throw new Error(json?.reason || 'Pengingat WA dilewati.');
+  }
+  return json;
+}

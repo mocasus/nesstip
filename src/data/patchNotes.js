@@ -7,6 +7,24 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_6_3',
+    version: 'v3.6.3',
+    title: 'Pengingat WA Konfirmasi Selesai',
+    summary: 'Pesanan yang baru dikonfirmasi sepihak kini bisa diingatkan langsung lewat WhatsApp secara otomatis maupun manual.',
+    items: [
+      {
+        type: 'new',
+        text: 'Menambahkan tombol Ingatkan Customer / Driver via WA di halaman detail pesanan saat salah satu pihak sudah menandai selesai namun pihak lain belum mengonfirmasi (jeda 10 menit anti-spam).'
+      },
+      {
+        type: 'new',
+        text: 'Pengingat otomatis WA kini berjalan bagi pesanan yang menunggu konfirmasi selesai lebih dari 15 menit.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T23:08:00+07:00'
+  },
+  {
     id: 'pn_v3_6_2',
     version: 'v3.6.2',
     title: 'Emblem Rank Baru & Misi Abadi (+1 Poin/Selesai)',

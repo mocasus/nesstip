@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { logEvent } from './_lib/logger.js';
 import { captureApiException } from './_lib/sentry.js';
+import { runConfirmDoneRemindersBatch } from './remind-confirm-done.js';
 
 /**
  * Scheduled maintenance endpoint for cron-job.org (gratis).
@@ -49,6 +50,7 @@ export default async function handler(req, res) {
     ts: new Date().toISOString(),
     expiredOrders: 0,
     deletedNotifications: 0,
+    confirmRemindersSent: 0,
     remindersTriggered: false
   };
 
@@ -93,6 +95,17 @@ export default async function handler(req, res) {
       const removed = await delRes.json().catch(() => []);
       summary.deletedNotifications = Array.isArray(removed) ? removed.length : 0;
     }
+
+    // 2b. Remind counterparty via WA when one party clicked Selesai > 15 min ago
+    const siteUrlForConfirm = String(process.env.SITE_URL || 'https://nesstip.my.id').replace(/\/+$/, '');
+    const confirmBatch = await runConfirmDoneRemindersBatch({
+      supabaseUrl,
+      serviceKey,
+      siteUrl: siteUrlForConfirm,
+      minAgeMinutes: 15,
+      limit: 10
+    }).catch(() => ({ sent: 0 }));
+    summary.confirmRemindersSent = Number(confirmBatch?.sent || 0);
 
     // 3. Optional re-engagement reminder trigger (guarded by explicit env flag)
     if (process.env.CRON_RUN_REMINDERS === 'true' && process.env.SITE_URL) {

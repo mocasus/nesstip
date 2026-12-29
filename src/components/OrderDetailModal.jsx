@@ -62,6 +62,7 @@ import {
   fetchOrderCounterpartyContact,
   fetchOrderMessages,
   recordCustomerDailyCancelCooldown,
+  sendConfirmDoneWaReminder,
   sendOrderMessage,
   triggerOpenOrderReminder,
   uploadImage
@@ -215,6 +216,7 @@ export function OrderDetailModal({
   const [priceCancelBusy, setPriceCancelBusy] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const [confirmRemindBusy, setConfirmRemindBusy] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
   const [avatarErr, setAvatarErr] = useState(false);
   const [copiedPlate, setCopiedPlate] = useState(false);
@@ -2620,6 +2622,27 @@ export function OrderDetailModal({
                   </button>
                 )}
               </div>
+              {drvConfirmed && !custConfirmed && (
+                <button
+                  type="button"
+                  disabled={confirmRemindBusy}
+                  onClick={async () => {
+                    setConfirmRemindBusy(true);
+                    try {
+                      await sendConfirmDoneWaReminder(order.id);
+                      onToast?.('Pengingat konfirmasi selesai terkirim ke WA customer!', 'success');
+                    } catch (err) {
+                      onToast?.(err?.message || 'Gagal mengirim pengingat WA.', 'warning');
+                    } finally {
+                      setConfirmRemindBusy(false);
+                    }
+                  }}
+                  className="anim-press inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
+                >
+                  <WhatsAppIcon className="h-3.5 w-3.5" />
+                  <span>{confirmRemindBusy ? 'Mengirim pengingat WA...' : 'Ingatkan Customer via WA'}</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -2656,6 +2679,27 @@ export function OrderDetailModal({
                     {custConfirmed ? 'Menunggu konfirmasi driver...' : 'Tandai pesanan selesai'}
                   </button>
                 )}
+              {isCustomer && custConfirmed && !drvConfirmed && ['heading', 'in_progress'].includes(order.status) && (
+                <button
+                  type="button"
+                  disabled={confirmRemindBusy}
+                  onClick={async () => {
+                    setConfirmRemindBusy(true);
+                    try {
+                      await sendConfirmDoneWaReminder(order.id);
+                      onToast?.('Pengingat konfirmasi selesai terkirim ke WA driver!', 'success');
+                    } catch (err) {
+                      onToast?.(err?.message || 'Gagal mengirim pengingat WA.', 'warning');
+                    } finally {
+                      setConfirmRemindBusy(false);
+                    }
+                  }}
+                  className="anim-press inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60"
+                >
+                  <WhatsAppIcon className="h-3.5 w-3.5" />
+                  <span>{confirmRemindBusy ? 'Mengirim pengingat WA...' : 'Ingatkan Driver via WA'}</span>
+                </button>
+              )}
 
               {isCustomer && order.status === 'open' && (
                 <div className="space-y-2">
