@@ -106,7 +106,9 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
       desc: 'Lengkapi nomor WhatsApp aktif di profil.',
       progress: hasValidWa ? 1 : 0,
       target: 1,
-      xp: 40
+      xp: 40,
+      actionLabel: 'Isi WA',
+      actionType: 'profile_wa'
     },
     {
       id: 'cust_saved_place',
@@ -117,7 +119,9 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
       desc: 'Simpan minimal 1 lokasi (kos/fakultas) di profil.',
       progress: Math.min(1, (savedPlaces || []).length),
       target: 1,
-      xp: 50
+      xp: 50,
+      actionLabel: 'Simpan lokasi',
+      actionType: 'profile_places'
     },
     {
       id: 'cust_first_order',
@@ -128,7 +132,9 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
       desc: 'Selesaikan 1 pesanan Anjem atau Jastip.',
       progress: Math.min(1, custDone.length),
       target: 1,
-      xp: 120
+      xp: 120,
+      actionLabel: 'Buat order',
+      actionType: 'create_anjem'
     },
     {
       id: 'cust_try_jastip',
@@ -139,7 +145,9 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
       desc: 'Buat 1 pesanan Jastip makanan atau barang.',
       progress: Math.min(1, custJastip.length),
       target: 1,
-      xp: 90
+      xp: 90,
+      actionLabel: 'Pesan jastip',
+      actionType: 'create_jastip'
     },
     {
       id: 'cust_try_anjem',
@@ -150,7 +158,9 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
       desc: 'Buat 1 pesanan Anjem dari/ke area UNNES.',
       progress: Math.min(1, custAnjem.length),
       target: 1,
-      xp: 90
+      xp: 90,
+      actionLabel: 'Pesan anjem',
+      actionType: 'create_anjem'
     },
     {
       id: 'cust_map_pin',
@@ -161,7 +171,9 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
       desc: 'Buat 1 pesanan dengan titik peta atau link Google Maps.',
       progress: Math.min(1, custMapOrders.length),
       target: 1,
-      xp: 80
+      xp: 80,
+      actionLabel: 'Buka order',
+      actionType: 'create_anjem'
     },
     {
       id: 'cust_give_rating',
@@ -172,7 +184,9 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
       desc: 'Beri rating ke driver setelah pesanan selesai.',
       progress: Math.min(1, custRated.length),
       target: 1,
-      xp: 70
+      xp: 70,
+      actionLabel: 'Cek pesanan',
+      actionType: 'orders'
     },
     {
       id: 'cust_three_done',
@@ -183,7 +197,9 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
       desc: 'Selesaikan total 3 pesanan di Nesstip.',
       progress: Math.min(3, custDone.length),
       target: 3,
-      xp: 220
+      xp: 220,
+      actionLabel: 'Buat order',
+      actionType: 'create_anjem'
     }
   ];
 
@@ -197,7 +213,9 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
       desc: 'Isi info kendaraan & nomor WA aktif di profil.',
       progress: (hasVehicle ? 1 : 0) + (hasValidWa ? 1 : 0),
       target: 2,
-      xp: 60
+      xp: 60,
+      actionLabel: 'Lengkapi',
+      actionType: hasValidWa ? 'profile_vehicle' : 'profile_wa'
     },
     {
       id: 'drv_qris_dynamic',
@@ -208,7 +226,9 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
       desc: 'Unggah QRIS asli yang lolos validasi dinamis.',
       progress: hasValidQris ? 1 : 0,
       target: 1,
-      xp: 120
+      xp: 120,
+      actionLabel: 'Upload QRIS',
+      actionType: 'profile_qris'
     },
     {
       id: 'drv_go_online',
@@ -219,7 +239,9 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
       desc: 'Aktifkan status Online di tab Driver.',
       progress: isOnline ? 1 : 0,
       target: 1,
-      xp: 45
+      xp: 45,
+      actionLabel: 'Buka Driver',
+      actionType: 'driver'
     },
     {
       id: 'drv_first_done',
@@ -230,7 +252,9 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
       desc: 'Selesaikan 1 order sebagai driver.',
       progress: Math.min(1, drvCompletedTotal),
       target: 1,
-      xp: 140
+      xp: 140,
+      actionLabel: 'Cari order',
+      actionType: 'driver'
     },
     {
       id: 'drv_jastip_pro',
@@ -241,7 +265,9 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
       desc: 'Selesaikan 2 order Jastip.',
       progress: Math.min(2, drvJastipDone.length),
       target: 2,
-      xp: 160
+      xp: 160,
+      actionLabel: 'Cari jastip',
+      actionType: 'driver'
     },
     {
       id: 'drv_top_rating',
@@ -252,7 +278,9 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
       desc: 'Pertahankan rating ≥ 4.7 (minimal 1 order selesai).',
       progress: drvCompletedTotal >= 1 && drvRating >= 4.7 ? 1 : 0,
       target: 1,
-      xp: 200
+      xp: 200,
+      actionLabel: 'Panel Driver',
+      actionType: 'driver'
     },
     {
       id: 'drv_five_done',
@@ -263,7 +291,9 @@ export function buildUserQuests({ profile, orders = [], savedPlaces = [] }) {
       desc: 'Selesaikan total 5 order sebagai driver.',
       progress: Math.min(5, drvCompletedTotal),
       target: 5,
-      xp: 320
+      xp: 320,
+      actionLabel: 'Panel Driver',
+      actionType: 'driver'
     }
   ];
 
@@ -277,12 +307,19 @@ export function getQuestSummary({ profile, orders = [], savedPlaces = [], claime
   const xp = all.reduce((sum, q) => sum + (claimedSet.has(q.id) ? q.xp : 0), 0);
   const claimableCount = all.filter((q) => q.progress >= q.target && !claimedSet.has(q.id)).length;
   const completedCount = all.filter((q) => q.progress >= q.target).length;
+  const claimedCount = all.filter((q) => claimedSet.has(q.id)).length;
+  const claimableXp = all.reduce(
+    (sum, q) => sum + (q.progress >= q.target && !claimedSet.has(q.id) ? q.xp : 0),
+    0
+  );
   return {
     customerQuests,
     driverQuests,
     rankInfo: getQuestRank(xp),
     claimableCount,
+    claimableXp,
     completedCount,
+    claimedCount,
     totalQuests: all.length
   };
 }

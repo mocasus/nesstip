@@ -2162,6 +2162,8 @@ export function App() {
             onOpenPatchNotes={() => setPatchNotesOpen(true)}
             onOpenSupport={() => setSupportOpen(true)}
             onGoDriver={() => setActiveTab('driver')}
+            onGoOrders={() => setActiveTab('orders')}
+            onCreateOrder={(type) => openCreateWithCheck(type)}
             onToast={showToast}
           />
         )}

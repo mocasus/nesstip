@@ -7,6 +7,24 @@
  */
 export const DEFAULT_PATCH_NOTES = [
   {
+    id: 'pn_v3_5_1',
+    version: 'v3.5.1',
+    title: 'Halaman Profil & Quest Hunter Lebih Rapi',
+    summary: 'Tampilan Profil kini dibagi per tab agar lega dan nyaman dipakai, dengan pengalaman Quest Hunter yang lebih jelas.',
+    items: [
+      {
+        type: 'adjust',
+        text: 'Halaman Profil dirapikan menjadi 3 tab (Akun, Driver, Pengaturan) agar lebih fokus dan tidak menumpuk. Kode teknis QRIS EMVCo dan pengajuan Badge Rekomendasi Admin kini bisa dibuka-tutup.'
+      },
+      {
+        type: 'adjust',
+        text: 'Quest Hunter diperbarui dengan ringkasan stat (XP, misi tercapai, peserta tergabung), jenjang Rank E–S, filter status misi, tombol Klaim Semua, serta pintasan langsung ke misi yang belum selesai.'
+      }
+    ],
+    published: true,
+    released_at: '2026-12-29T21:26:00+07:00'
+  },
+  {
     id: 'pn_v3_5_0',
     version: 'v3.5.0',
     notify: true,
